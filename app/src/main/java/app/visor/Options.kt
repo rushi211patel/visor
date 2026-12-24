@@ -94,6 +94,7 @@ class Options(private val activity: Activity, private val videos: List<Video>, p
         val line = LinearLayout(activity).also(into::addView)
         repeat(columns) { place ->
             val button = ChoiceBinding.inflate(activity.layoutInflater, line, true).root
+            button.squeezeToFit()
             button.isInvisible = place >= part.size
             if (place < part.size) { button.text = label(part[place]); connect(part[place], button) }
         }

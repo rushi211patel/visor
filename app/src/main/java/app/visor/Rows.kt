@@ -6,6 +6,7 @@ import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
+import android.text.Layout
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
@@ -124,9 +125,14 @@ fun View.fullWidth(grid: View) = updateLayoutParams<ViewGroup.MarginLayoutParams
 /** Makes the letters a little narrower where a word would not fit, on a small phone or with large text. */
 fun TextView.squeezeToFit() {
     val fit = Runnable {
-        val longest = text.lines().maxOf { paint.measureText(it) } / textScaleX
-        val scale = ((width - compoundPaddingLeft - compoundPaddingRight) / longest.coerceAtLeast(1f)).coerceIn(0.78f, 1f)
-        if (width > 0 && kotlin.math.abs(scale - textScaleX) > 0.01f) textScaleX = scale
+        val now = textScaleX
+        paint.textScaleX = 1f
+        // The longest line, with any sign in the text, which does not get narrower. So a little more is taken off the letters.
+        val longest = Layout.getDesiredWidth(text, paint)
+        paint.textScaleX = now
+        val room = width - compoundPaddingLeft - compoundPaddingRight
+        val scale = if (longest <= room) 1f else (room / longest * 0.96f).coerceAtLeast(0.76f)
+        if (width > 0 && kotlin.math.abs(scale - now) > 0.01f) textScaleX = scale
     }
     // Not in the middle of a layout, and only once for several changes.
     val main = Handler(Looper.getMainLooper())

@@ -197,6 +197,8 @@ class VisorTest : PhoneTest() {
         waitFor("the long page") { first.takeIf { it.progress == 100 && it.title == "Test" } }
         call("openBehind", website.address + "/named", "A film")
         assertTrue("The page stays", onScreen { Tabs.current === first })
+        waitFor("the message with a way there") { seen<android.widget.TextView>(R.id.message_text)?.takeIf { it.text == "Opened in the background" } }
+        Thread.sleep(800)
         picture("behind")
         val behind = onScreen { Tabs.all.first { it.parent === first } }
         waitFor("the video of the page in the background") { Found.of(behind.number).firstOrNull() }
@@ -214,7 +216,7 @@ class VisorTest : PhoneTest() {
         picture("tabs")
         call("closeForNow", onScreen { Tabs.pages }, first)
         assertEquals(0, onScreen { Tabs.pages.size })
-        Thread.sleep(500)
+        Thread.sleep(1500)
         picture("tabs-closed")
         press(R.id.message_action)
         assertEquals(listOf("/script", "/named"), onScreen { Tabs.pages.map { Uri.parse(it.url).path } })

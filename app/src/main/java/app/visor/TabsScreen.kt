@@ -44,7 +44,7 @@ class TabsScreen(list: RecyclerView, private val actions: Actions) {
     init {
         grid.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() { override fun getSpanSize(position: Int) = if (items.getItemViewType(position) == Kind.TAB.ordinal) 1 else grid.spanCount }
         list.layoutManager = grid
-        list.itemAnimator = DefaultItemAnimator().apply { removeDuration = 120; moveDuration = 180; addDuration = 120; supportsChangeAnimations = false }
+        list.itemAnimator = DefaultItemAnimator().apply { removeDuration = 90; moveDuration = 150; addDuration = 90; supportsChangeAnimations = false }
         list.adapter = items
         ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(0, ItemTouchHelper.START or ItemTouchHelper.END) {
             override fun getSwipeDirs(list: RecyclerView, holder: RecyclerView.ViewHolder) = if (holder.itemViewType == Kind.TAB.ordinal) super.getSwipeDirs(list, holder) else 0
@@ -71,7 +71,7 @@ class TabsScreen(list: RecyclerView, private val actions: Actions) {
     }
 
     private inner class Items : ListAdapter<Item, RecyclerView.ViewHolder>(object : DiffUtil.ItemCallback<Item>() {
-        override fun areItemsTheSame(old: Item, new: Item) = old.kind == new.kind && old.tab === new.tab && (old.tab != null || old.word == new.word)
+        override fun areItemsTheSame(old: Item, new: Item) = old.kind == new.kind && old.tab === new.tab
         // A tab changes while its card stays the same object, so every card is filled in again.
         @SuppressLint("DiffUtilEquals") override fun areContentsTheSame(old: Item, new: Item) = false
         override fun getChangePayload(old: Item, new: Item) = Unit
