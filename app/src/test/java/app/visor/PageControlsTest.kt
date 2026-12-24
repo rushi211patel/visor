@@ -42,6 +42,9 @@ class PageControlsTest {
     private val volume get() = sound.getStreamVolume(AudioManager.STREAM_MUSIC)
 
     @Before fun start() {
+        // Nothing left over from another test.
+        Memory.keepsLevels = false
+        Memory.keepsLevels = true
         frame = PageFrame(activity)
         frame.addView(View(activity).apply { setOnTouchListener { _, event -> toPage += event.actionMasked; true } })
         frame.layout(0, 0, 1720, 822)
@@ -99,6 +102,25 @@ class PageControlsTest {
         assertEquals(false, view.root.isVisible)
         slide(1400, 600, 1400, 300)
         assertEquals(0, volume)
+    }
+
+    @Test fun `what was set over one video is there again for the next`() {
+        slide(1400, 600, 1400, 300)
+        val loud = volume
+        slide(300, 200, 300, 700)
+        val dim = brightness
+        controls.follow(null)
+        sound.setStreamVolume(AudioManager.STREAM_MUSIC, 2, 0)
+        controls.follow(port)
+        assertEquals(dim to loud, brightness to volume)
+        // The change in loudness is said, so it does not come as a surprise.
+        assertTrue(view.hint.text.toString(), view.hint.text.startsWith("Volume") && view.hint.text.endsWith("as you left it"))
+        // With the switch off, the phone decides again.
+        controls.follow(null)
+        Memory.keepsLevels = false
+        sound.setStreamVolume(AudioManager.STREAM_MUSIC, 2, 0)
+        controls.follow(port)
+        assertEquals(-1f to 2, brightness to volume)
     }
 
     @Test fun `the page keeps slides sideways, slides from the edge, and its own lists`() {

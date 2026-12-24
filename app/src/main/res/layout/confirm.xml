@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Before something that cannot be taken back: keep it on the left, do it on the right. -->
+<!-- The room around the buttons is padding, because a sheet does not keep the margins of what is put on it. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingHorizontal="16dp" android:paddingTop="14dp" android:paddingBottom="6dp" android:baselineAligned="false">
+    <FrameLayout android:id="@+id/keep" android:layout_width="0dp" android:layout_height="56dp" android:layout_weight="1" android:background="@drawable/pill_well" android:stateListAnimator="@animator/press" android:contentDescription="@string/keep_it">
+        <TextView style="@style/Label" android:textSize="17sp" android:text="@string/keep_it" android:importantForAccessibility="no" />
+    </FrameLayout>
+    <FrameLayout android:id="@+id/delete" android:layout_width="0dp" android:layout_height="56dp" android:layout_weight="1" android:layout_marginStart="10dp" android:background="@drawable/pill_accent" android:stateListAnimator="@animator/press" android:contentDescription="@string/delete">
+        <TextView style="@style/Label" android:textSize="17sp" android:drawableStart="@drawable/ic_delete" android:drawableTint="@color/on_accent" android:textColor="@color/on_accent" android:text="@string/delete" android:importantForAccessibility="no" />
+    </FrameLayout>
+</LinearLayout>

@@ -22,6 +22,7 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import app.visor.databinding.ChipBinding
 import app.visor.databinding.ClipBinding
+import app.visor.databinding.StepBinding
 import app.visor.databinding.VideosBinding
 import java.util.Date
 
@@ -36,6 +37,8 @@ class Videos(private val view: VideosBinding, private val activity: ComponentAct
 
     private val items = Items()
     private val grid = GridLayoutManager(activity, 1)
+    /** To the start screen, where a video is looked for. */
+    var findVideo: () -> Unit = {}
     private var clips: List<Clip> = emptyList()
     private var shown: List<Clip> = emptyList()
     private var isLoaded = false
@@ -52,6 +55,14 @@ class Videos(private val view: VideosBinding, private val activity: ComponentAct
         view.phone.layoutManager = grid
         view.phone.itemAnimator = null
         view.phone.adapter = items
+        saved.onEmpty = ::lay
+        view.savedEmpty.run {
+            listOf(R.string.step_open, R.string.step_start, R.string.step_save).forEachIndexed { index, words ->
+                StepBinding.inflate(activity.layoutInflater, steps, true).run { number.text = "${index + 1}"; this.words.setText(words) }
+            }
+            findVideo.setOnClickListener { this@Videos.findVideo() }
+            watchPhone.setOnClickListener { switchTo(true) }
+        }
         view.partSaved.setOnClickListener { switchTo(false) }
         view.partPhone.setOnClickListener { switchTo(true) }
         view.askYes.setOnClickListener { ask() }
@@ -91,6 +102,9 @@ class Videos(private val view: VideosBinding, private val activity: ComponentAct
         // Beside three buttons on a small phone, the name of the screen is smaller, so it stays on one line.
         view.heading.textSize = if (hasClips && activity.resources.configuration.isNarrow) 22f else 32f
         view.saved.isVisible = !isPhone
+        view.savedEmpty.root.isVisible = !isPhone && saved.isEmpty
+        // On a short screen the next step matters more than the drawing.
+        view.savedEmpty.art.isVisible = !activity.resources.configuration.isShort
         view.phone.isVisible = hasClips
         view.foldersLine.isVisible = hasClips && view.folders.childCount > 2
         view.ask.isVisible = isPhone && !hasClips && (access == PhoneVideos.Access.NONE || isLoaded)
@@ -175,7 +189,7 @@ class Videos(private val view: VideosBinding, private val activity: ComponentAct
 
     /** The others in the list come after it, in the order of the screen. */
     private fun play(clip: Clip) {
-        val list = (if (clip in shown) shown else listOf(clip)).map { PlayerActivity.Item(it.toVideo(), null) }
+        val list = (if (clip in shown) shown else listOf(clip)).map { each -> PlayerActivity.Item(each.toVideo(), null).apply { file = each.title; folder = each.folder } }
         PlayerActivity.open(activity, list.first { it.key == clip.key }.apply { list.forEach { it.list = list } })
     }
 
@@ -186,7 +200,9 @@ class Videos(private val view: VideosBinding, private val activity: ComponentAct
     }
 
     private fun more(clip: Clip) {
-        val sheet = Sheet(activity, clip.title, listOf(clip.describe(), DateFormat.getMediumDateFormat(activity).format(Date(clip.added))).joinToString(" · ")).setPicture(PhoneVideos.still(clip.uri))
+        // A made-up name already says the day. The file's own name stays findable here.
+        val note = if (clip.name == clip.title) DateFormat.getMediumDateFormat(activity).format(Date(clip.added)) else clip.title
+        val sheet = Sheet(activity, clip.name, listOf(clip.describe(), note).joinToString(" · ")).setPicture(PhoneVideos.still(clip.uri))
         sheet.show(listOfNotNull(
             Row("Play", icon = R.drawable.ic_play, onClick = { sheet.close(); play(clip) }),
             if (Memory.position(clip.key) > 0) Row("Play from the start", icon = R.drawable.ic_reload, onClick = { sheet.close(); Memory.setPosition(clip.key, 0); play(clip) }) else null,
@@ -215,15 +231,15 @@ class Videos(private val view: VideosBinding, private val activity: ComponentAct
             val watched = if (clip.length > 0) (Memory.position(clip.key) * 100 / clip.length).toInt() else 0
             frame.clipToOutline = true
             PhoneVideos.paint(clip.uri, picture)
-            title.text = clip.title
+            title.text = clip.name
             detail.text = clip.describe()
             length.text = android.text.format.DateUtils.formatElapsedTime(clip.length / 1000).removePrefix("0")
             length.isVisible = clip.length > 0
             progress.progress = watched
             progress.isVisible = watched > 0
-            more.contentDescription = "More for ${clip.title}"
+            more.contentDescription = "More for ${clip.name}"
             more.setOnClickListener { more(clip) }
-            root.contentDescription = listOf("Play ${clip.title}", readableTime(clip.length), clip.describe()).joinToString(", ")
+            root.contentDescription = listOf("Play ${clip.name}", readableTime(clip.length), clip.describe()).joinToString(", ")
             root.setOnClickListener { play(clip) }
             root.setOnLongClickListener { more(clip); true }
             Unit

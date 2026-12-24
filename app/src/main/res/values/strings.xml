@@ -8,7 +8,6 @@
     <string name="saved">Saved</string>
     <string name="more">More</string>
     <string name="clear">Clear</string>
-    <string name="paste">Paste</string>
     <string name="close">Close</string>
     <string name="retry">Try again</string>
     <string name="return_page">Go back</string>
@@ -75,7 +74,6 @@
     <string name="next_is">Next: %1$s</string>
     <string name="search_hint">Search or paste a link</string>
     <string name="paste_open">Paste a link and open it</string>
-    <string name="now_playing">Now playing</string>
     <!-- Headlines: the first part light, the second heavy. -->
     <string name="ask_light">What shall we</string>
     <string name="ask_heavy">watch today?</string>
@@ -90,4 +88,24 @@
     <string name="first_detail">Play it, or save it for later.</string>
     <string name="your">Your</string>
     <string name="videos_word">videos</string>
+    <string name="theme">Theme</string>
+    <string name="when_opened">When a video opens</string>
+    <string name="start_over_from">Start over</string>
+    <string name="resume_from">Resume at %1$s</string>
+    <string name="keep_it">Keep it</string>
+    <string name="delete">Delete</string>
+    <string name="your_websites">Your websites</string>
+    <string name="nothing_saved">Nothing saved yet</string>
+    <string name="nothing_saved_detail">Saved videos play without internet.</string>
+    <string name="step_open">Open a website with a video</string>
+    <string name="step_start">Start the video</string>
+    <string name="step_save">Tap Save on the orange card</string>
+    <string name="find_a_video">Find a video</string>
+    <string name="watch_on_phone">Watch videos on this phone</string>
+    <string name="no_tabs">No open tabs</string>
+    <string name="no_tabs_detail">Start a new one, or hold a link on any page to open it in the background.</string>
+    <string name="where_to">Where to?</string>
+    <string name="where_to_note">Searches go to DuckDuckGo. Result pages never stay in your history.</string>
+    <string name="where_to_private">A private tab. Nothing you type here is kept.</string>
+    <string name="open_copied">Open the link you copied</string>
 </resources>

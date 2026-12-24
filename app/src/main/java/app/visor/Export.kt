@@ -41,7 +41,7 @@ object Export {
         if (bytes * (if (video.kind == "file") 1 else 2) > Downloads.freeSpace) return done("There is not enough free space for a copy.")
         if (video.kind == "file") {
             val source = Downloads.source(video).setUpstreamDataSourceFactory(null).createDataSource()
-            return store(DataSourceInputStream(source, DataSpec.Builder().setUri(request.uri).setKey(request.customCacheKey).build()), fileName(video.title, video.extension()), video.type, video.isAudio, done)
+            return store(DataSourceInputStream(source, DataSpec.Builder().setUri(request.uri).setKey(request.customCacheKey).build()), fileName(video.title, video.extension()), video.type, video.isAudio, done) { Memory.setCopy(request.id, it.toString()) }
         }
         // Several copies can be made at the same time.
         val copy = File.createTempFile(COPY, ".mp4", folder)
@@ -61,11 +61,11 @@ object Export {
             override fun onCompleted(composition: Composition, result: ExportResult) {
                 main.removeCallbacks(watch)
                 val changed = listOf(result.videoConversionProcess, result.audioConversionProcess).any { it == ExportResult.CONVERSION_PROCESS_TRANSCODED || it == ExportResult.CONVERSION_PROCESS_TRANSMUXED_AND_TRANSCODED }
-                store(copy.inputStream(), fileName(video.title, "mp4"), "video/mp4", false) { said ->
+                store(copy.inputStream(), fileName(video.title, "mp4"), "video/mp4", false, done = { said ->
                     copy.delete()
                     // The picture and the sound are only put into another file. If this phone could not do that, it says so.
                     done(if (changed) "$said. Your phone had to convert it, so the original in Visor is better." else said)
-                }
+                }) { Memory.setCopy(request.id, it.toString()) }
             }
 
             override fun onError(composition: Composition, result: ExportResult, error: ExportException) {
@@ -92,8 +92,13 @@ object Export {
     fun fileName(title: String, extension: String) =
         title.replace(Regex("""[\\/:*?"<>|\p{Cntrl}]"""), " ").replace(Regex("""\s+"""), " ").trim().trimEnd('.').take(90).ifEmpty { "Video" } + ".$extension"
 
-    /** [isAudio] is null for a file that is neither video nor music. */
-    private fun store(input: InputStream, name: String, type: String, isAudio: Boolean?, done: (String) -> Unit) { thread {
+    /** Whether the copy of a saved video is still in the gallery. It may have been deleted there since. */
+    fun hasCopy(id: String): Boolean = Memory.copy(id)?.let { place ->
+        runCatching { App.context.contentResolver.query(Uri.parse(place), arrayOf(MediaStore.MediaColumns._ID), null, null, null)?.use { it.count > 0 } }.getOrNull()
+    } == true
+
+    /** [isAudio] is null for a file that is neither video nor music. [kept] learns where the file is, once it is there. */
+    private fun store(input: InputStream, name: String, type: String, isAudio: Boolean?, done: (String) -> Unit, kept: (Uri) -> Unit = {}) { thread {
         val (collection, folder) = when (isAudio) {
             null -> MediaStore.Downloads.EXTERNAL_CONTENT_URI to Environment.DIRECTORY_DOWNLOADS
             true -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI to "${Environment.DIRECTORY_MUSIC}/Visor"
@@ -111,6 +116,7 @@ object Export {
             place = files.insert(collection, values)
             input.use { from -> files.openOutputStream(place!!)!!.use { from.copyTo(it, 1 shl 18) } }
             files.update(place!!, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            kept(place!!)
             "Saved in the ${folder.substringBefore('/')} folder"
         }.getOrElse {
             place?.let { unfinished -> runCatching { files.delete(unfinished, null, null) } }

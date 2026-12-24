@@ -3,6 +3,7 @@ package app.visor
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.ActivityInfo
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.util.AttributeSet
 import android.view.MotionEvent
@@ -20,24 +21,67 @@ import kotlin.math.abs
 val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
 fun speedName(speed: Float) = if (speed == 1f) "Normal" else "${speed.toString().removeSuffix(".0")}×"
 
+/** Where the sound goes to the ears, and not into the room. */
+private val HEADPHONES = setOf(AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_USB_HEADSET,
+    AudioDeviceInfo.TYPE_HEARING_AID, AudioDeviceInfo.TYPE_BLE_HEADSET)
+
 /** A slide up or down on a film: brightness on its left half and volume on its right. The same in Visor's own player and over the video of a page. */
 class Levels(private val activity: ComponentActivity) {
     private val sound = activity.getSystemService(AudioManager::class.java)
     private var isBrightness = false
     private var start = 0f
+    /** The volume as it was before the user touched it, and where it came out then. */
+    private var volumeBefore = -1f
+    private var wasOnHeadphones = false
 
     fun begin(isLeft: Boolean) {
         isBrightness = isLeft
-        start = if (isLeft) brightness() else sound.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / sound.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        start = if (isLeft) brightness() else volume()
+        if (!isLeft) { volumeBefore = start; wasOnHeadphones = isOnHeadphones() }
     }
 
     /** [part] is how much of the screen's height the finger has moved up. Returns what to tell about it. */
     fun move(part: Float): String {
         val level = (start + part / 0.7f).coerceIn(0f, 1f)
-        if (isBrightness) activity.window.attributes = activity.window.attributes.apply { screenBrightness = level.coerceAtLeast(0.01f) }
-        else sound.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(level * sound.getStreamMaxVolume(AudioManager.STREAM_MUSIC)), 0)
+        if (isBrightness) setBrightness(level) else setVolume(level)
         return "${if (isBrightness) "Brightness" else "Volume"} ${(level * 100).toInt()}%"
     }
+
+    /** Sets brightness and volume as they were left over the last video. Returns what to say when the volume changed, or null. */
+    fun restore(): String? {
+        wasOnHeadphones = isOnHeadphones()
+        var said: String? = null
+        if (Memory.keepsLevels) {
+            Memory.brightness.takeIf { it >= 0 }?.let(::setBrightness)
+            Memory.volume(wasOnHeadphones).takeIf { it >= 0 }?.let { wanted ->
+                val before = volume()
+                setVolume(wanted)
+                if (volume() != before) said = "Volume ${Math.round(volume() * 100)}%, as you left it"
+            }
+        }
+        volumeBefore = volume()
+        return said
+    }
+
+    /** Keeps what was set here. A volume that nobody touched is no wish, so it is left to the phone. */
+    fun keep() {
+        if (!Memory.keepsLevels) return
+        activity.window.attributes.screenBrightness.takeIf { it >= 0 }?.let { Memory.brightness = it }
+        val now = volume()
+        // Not after headphones came or went, which changes the volume by itself. Silence is for the moment only.
+        if (volumeBefore < 0 || now == volumeBefore || now == 0f || isOnHeadphones() != wasOnHeadphones) return
+        Memory.setVolume(wasOnHeadphones, now)
+        volumeBefore = now
+    }
+
+    private fun setBrightness(level: Float) { activity.window.attributes = activity.window.attributes.apply { screenBrightness = level.coerceAtLeast(0.01f) } }
+
+    private fun volume() = sound.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / sound.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+
+    // Android refuses this while Do Not Disturb forbids it.
+    private fun setVolume(level: Float) { runCatching { sound.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(level * sound.getStreamMaxVolume(AudioManager.STREAM_MUSIC)), 0) } }
+
+    private fun isOnHeadphones() = sound.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type in HEADPHONES }
 
     /** From here on, the phone decides about the brightness again. */
     fun leave() { activity.window.attributes = activity.window.attributes.apply { screenBrightness = -1f } }
@@ -83,6 +127,8 @@ class PageControls(private val activity: ComponentActivity, private val frame: P
     /** [next] leads to the video that fills the screen now, or is null without one. */
     fun follow(next: WebExtension.Port?) {
         if (next === page) return
+        val restored = if (page == null) levels.restore() else null
+        if (next == null) levels.keep()
         page = next
         frame.controls = if (next != null) this else null
         view.root.isVisible = next != null
@@ -97,7 +143,11 @@ class PageControls(private val activity: ComponentActivity, private val frame: P
         // Whatever the page said before this moment may be lost, so it is asked once more.
         next.postMessage(JSONObject())
         show(true)
+        restored?.let(::hint)
     }
+
+    /** For when Visor leaves the screen while the video still fills it. */
+    fun keep() { if (page != null) levels.keep() }
 
     /** What the page says about its video. */
     fun receive(message: JSONObject) {
@@ -223,7 +273,7 @@ class PageControls(private val activity: ComponentActivity, private val frame: P
                 if (isInList) isAdjusting = false
                 if (isAdjusting) hint(levels.move((startY - event.y) / frame.height))
             }
-            MotionEvent.ACTION_UP -> if (isLocked && !isMoving) show(true)
+            MotionEvent.ACTION_UP -> { if (isAdjusting) levels.keep(); if (isLocked && !isMoving) show(true) }
         }
         return true
     }

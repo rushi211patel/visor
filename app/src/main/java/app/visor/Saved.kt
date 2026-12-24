@@ -12,14 +12,14 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import app.visor.databinding.ConfirmBinding
 import app.visor.databinding.HeadingBinding
 import app.visor.databinding.SavedCardBinding
 import app.visor.databinding.SavedFilmBinding
-import app.visor.databinding.WelcomeBinding
 
 /** Saved videos: what is being saved now on top, then the films that are ready, with a picture each. */
 class Saved(private val list: RecyclerView, private val activity: ComponentActivity, private val tell: (String) -> Unit, private val offerUndo: (text: String, undo: () -> Unit, otherwise: () -> Unit) -> Unit) {
-    private enum class Kind { NOW, WAITING, HEADING, FILM, EMPTY }
+    private enum class Kind { NOW, WAITING, HEADING, FILM }
     private class Item(val kind: Kind, val title: String = "", val detail: String = "", val download: Download? = null, val percent: Int = 0, val sign: Int = 0, val label: String = "", val onAction: () -> Unit = {}) {
         val id get() = download?.request?.id ?: title
     }
@@ -33,6 +33,10 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
     private val leaving = mutableSetOf<String>()
     /** How far each running download was in the last moments, to say how fast it is and how long it still takes. */
     private val paces = HashMap<String, Pace>()
+    /** Nothing saved and nothing on its way. The screen then says so in its own way, in place of the list. */
+    var isEmpty = false
+        private set
+    var onEmpty: () -> Unit = {}
     /** Opens the page that a video is from, where a fresh link waits. */
     var openPage: (url: String, isPrivate: Boolean) -> Unit = { _, _ -> }
 
@@ -51,8 +55,8 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         grid.spanCount = (activity.resources.configuration.screenWidthDp / 360).coerceAtLeast(1)
         val (ready, unfinished) = downloads.partition { it.state == Download.STATE_COMPLETED }
         paces.keys.retainAll(unfinished.map { it.request.id }.toSet())
+        if (isEmpty != downloads.isEmpty()) { isEmpty = downloads.isEmpty(); onEmpty() }
         items.submitList(buildList {
-            if (downloads.isEmpty()) add(Item(Kind.EMPTY, "Nothing saved yet", "Open a page with a video. When the orange card appears, tap Save."))
             unfinished.forEach { add(unfinished(it)) }
             if (ready.isNotEmpty()) add(Item(Kind.HEADING, "Ready offline"))
             ready.forEach { add(film(it)) }
@@ -105,9 +109,11 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
     }
 
     /** The other films that are ready come after it by name, so the episodes of a series follow each other. */
-    fun play(download: Download) {
+    fun play(download: Download, /** From "Continue watching", which goes on where the film was. */ continues: Boolean = false) {
         val list = Downloads.all().filter { it.state == Download.STATE_COMPLETED && it.request.id !in leaving }.map { PlayerActivity.Item(Video.from(it.request.data), it.request) }.sortedBy { PhoneVideos.inOrder(it.video.title) }
-        PlayerActivity.open(activity, (list.firstOrNull { it.key == download.request.id } ?: PlayerActivity.Item(Video.from(download.request.data), download.request)).apply { list.forEach { it.list = list } })
+        val item = list.firstOrNull { it.key == download.request.id } ?: PlayerActivity.Item(Video.from(download.request.data), download.request)
+        item.continues = continues
+        PlayerActivity.open(activity, item.apply { list.forEach { it.list = list } })
     }
 
     private fun more(download: Download) {
@@ -122,8 +128,21 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
             if (isDone) Row("Copy to phone", "Puts it in your gallery, for other apps and sharing", R.drawable.ic_phone, onClick = { sheet.close(); chooseLanguage(download, video) }) else null,
             if (lower > 0) Row("Save in ${lower}p instead", if (quality != null) "Smaller and less sharp than $quality" else "Smaller and less sharp", R.drawable.ic_download, onClick = { sheet.close(); paces -= download.request.id; Downloads.saveLower(download) { if (!activity.isDestroyed) tell(it) } }) else null,
             if (!isDone && video.page.startsWith("http")) Row("Open its page", icon = R.drawable.ic_globe, onClick = { sheet.close(); openPage(video.page, video.isPrivate) }) else null,
-            Row(if (isDone) "Delete" else "Cancel", if (isDone) "Frees ${readableSize(download.bytesDownloaded)}" else "Stops saving and removes the part that is here", R.drawable.ic_delete, onClick = { sheet.close(); remove(download, video.title) }),
+            Row(if (isDone) "Delete" else "Cancel", if (isDone) "Frees ${readableSize(download.bytesDownloaded)}" else "Stops saving and removes the part that is here", R.drawable.ic_delete, onClick = { sheet.close(); askToRemove(download, video) }),
         ))
+    }
+
+    /** A film with a copy in the gallery goes at once, with Undo. One that is only here would be gone for good, so Visor asks first. */
+    private fun askToRemove(download: Download, video: Video) {
+        val id = download.request.id
+        if (download.state != Download.STATE_COMPLETED) return remove(download, video.title)
+        if (id in copies) return tell("It is still being copied to your phone.")
+        if (Export.hasCopy(id)) return remove(download, video.title)
+        val sheet = Sheet(activity, "Delete this video?", "“${video.title}” is only in Visor. Once deleted, it has to be saved from its website again.").setPicture(Pictures.of(id))
+        val buttons = ConfirmBinding.inflate(activity.layoutInflater)
+        buttons.keep.setOnClickListener { sheet.close() }
+        buttons.delete.setOnClickListener { sheet.close(); remove(download, video.title) }
+        sheet.add(buttons.root).show(listOf(Row("Copy it to the phone first", "It then stays in your gallery", R.drawable.ic_phone, onClick = { sheet.close(); chooseLanguage(download, video) })))
     }
 
     /** The film leaves the list at once and the phone a moment later, so a wrong tap costs nothing. */
@@ -161,7 +180,6 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
                 Kind.NOW, Kind.WAITING -> SavedCardBinding.inflate(inflater, parent, false).root
                 Kind.HEADING -> HeadingBinding.inflate(inflater, parent, false).root.apply { fullWidth(parent) }
                 Kind.FILM -> SavedFilmBinding.inflate(inflater, parent, false).root
-                Kind.EMPTY -> WelcomeBinding.inflate(inflater, parent, false).root.apply { fullWidth(parent) }
             }) {}
         }
 
@@ -169,7 +187,6 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
             val item = getItem(position)
             when (item.kind) {
                 Kind.HEADING -> HeadingBinding.bind(holder.itemView).title.text = item.title
-                Kind.EMPTY -> WelcomeBinding.bind(holder.itemView).run { title.text = item.title; detail.text = item.detail }
                 Kind.NOW, Kind.WAITING -> SavedCardBinding.bind(holder.itemView).fill(item)
                 Kind.FILM -> SavedFilmBinding.bind(holder.itemView).fill(item)
             }

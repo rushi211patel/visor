@@ -20,18 +20,22 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import app.visor.databinding.EmptyTabsBinding
 import app.visor.databinding.HeadingBinding
 import app.visor.databinding.RowBinding
 import app.visor.databinding.TabCardBinding
 import app.visor.databinding.WelcomeBinding
 
-/** All open tabs with a picture each, and below them the ones that were closed. A tab closes with its cross or by sliding it away. */
-class TabsScreen(list: RecyclerView, private val actions: Actions) {
+/** All open tabs with a picture each, and below them the ones that were closed. A tab closes with its cross or by sliding it away.
+ *  With neither, [empty] takes the screen. */
+class TabsScreen(list: RecyclerView, private val empty: EmptyTabsBinding, private val actions: Actions) {
     interface Actions {
         fun open(tab: Tab) {}
         fun close(tabs: List<Tab>) {}
         fun reopen(tab: Tab) {}
         fun forgetClosed() {}
+        /** A website in a new tab. */
+        fun openSite(url: String) {}
     }
 
     private enum class Kind { TITLE, HEADING, TAB, EMPTY, CLOSED }
@@ -59,10 +63,18 @@ class TabsScreen(list: RecyclerView, private val actions: Actions) {
         }).attachToRecyclerView(list)
     }
 
-    fun show(open: List<Tab>, closed: List<Tab>, current: Tab?, screenWidth: Int) {
+    fun show(open: List<Tab>, closed: List<Tab>, current: Tab?, screenWidth: Int, sites: List<Memory.Visit> = emptyList()) {
         grid.spanCount = (screenWidth / 190).coerceAtLeast(2)
         this.current = current
-        items.submitList(buildList {
+        val isBare = open.isEmpty() && closed.isEmpty()
+        empty.root.isVisible = isBare
+        if (isBare) {
+            empty.heading.text = empty.root.context.headline("Your", "tabs")
+            // On a short screen the websites and the button matter more than the drawing.
+            empty.art.isVisible = !empty.root.resources.configuration.isShort
+            empty.websites.showSites(sites, actions::openSite)
+        }
+        items.submitList(if (isBare) emptyList() else buildList {
             add(Item(Kind.TITLE, when (open.size) { 0 -> "tabs"; 1 -> "tab"; else -> "tabs" }, count = when (open.size) { 0 -> "Your"; else -> "${open.size} open" }, word = if (open.size > 1) "Close all" else "", onWord = { actions.close(open) }))
             if (open.isEmpty()) add(Item(Kind.EMPTY, "No open tabs"))
             open.forEach { add(Item(Kind.TAB, tab = it)) }
@@ -134,10 +146,10 @@ class TabsScreen(list: RecyclerView, private val actions: Actions) {
     }
 
     companion object {
-        /** The upper part of a page, small enough to keep one of every tab. */
+        /** The upper part of a page in the tall shape of a tab's card, small enough to keep one of every tab. */
         fun shrink(page: Bitmap): Bitmap {
-            val top = Bitmap.createBitmap(page, 0, 0, page.width, minOf(page.height, page.width * 2 / 3))
-            return top.scale(420, 420 * top.height / top.width).copy(Bitmap.Config.RGB_565, false)
+            val top = Bitmap.createBitmap(page, 0, 0, page.width, minOf(page.height, page.width * 4 / 3))
+            return top.scale(360, 360 * top.height / top.width).copy(Bitmap.Config.RGB_565, false)
         }
     }
 }

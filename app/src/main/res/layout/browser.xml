@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/background"
-    android:focusableInTouchMode="true" android:descendantFocusability="beforeDescendants">
+    android:focusableInTouchMode="true" android:descendantFocusability="beforeDescendants" android:clipChildren="false">
 
     <app.visor.PageFrame android:id="@+id/page_frame" android:layout_width="match_parent" android:layout_height="match_parent" android:layout_marginBottom="@dimen/page_bar">
         <org.mozilla.geckoview.GeckoView android:id="@+id/page" android:layout_width="match_parent" android:layout_height="match_parent" />
@@ -9,15 +9,17 @@
     <include android:id="@+id/home" layout="@layout/home" />
     <androidx.recyclerview.widget.RecyclerView android:id="@+id/open_tabs" android:layout_width="match_parent" android:layout_height="match_parent"
         android:paddingHorizontal="13dp" android:paddingTop="12dp" android:clipToPadding="false" android:visibility="gone" />
+    <include android:id="@+id/tabs_empty" layout="@layout/empty_tabs" android:visibility="gone" />
     <include android:id="@+id/videos" layout="@layout/videos" android:visibility="gone" />
     <include android:id="@+id/protection" layout="@layout/protection" android:visibility="gone" />
     <androidx.recyclerview.widget.RecyclerView android:id="@+id/suggestions" android:layout_width="match_parent" android:layout_height="match_parent"
         android:background="@color/background" android:clipToPadding="false" android:visibility="gone" />
+    <include android:id="@+id/typing_empty" layout="@layout/empty_typing" android:visibility="gone" />
     <ProgressBar android:id="@+id/progress" style="@android:style/Widget.Material.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="3dp"
         android:progressDrawable="@drawable/progress" android:max="100" android:visibility="invisible" android:importantForAccessibility="no" />
 
     <!-- Everything to touch is down here, within reach of the thumb. -->
-    <LinearLayout android:id="@+id/stack" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom" android:orientation="vertical" android:paddingHorizontal="12dp" android:paddingTop="6dp" android:paddingBottom="8dp" android:clipToPadding="false">
+    <LinearLayout android:id="@+id/stack" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom" android:orientation="vertical" android:paddingHorizontal="12dp" android:paddingTop="6dp" android:paddingBottom="8dp" android:clipToPadding="false" android:clipChildren="false">
         <LinearLayout android:id="@+id/message" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp" android:layout_marginBottom="8dp" android:gravity="center_vertical"
             android:paddingStart="20dp" android:paddingEnd="8dp" android:background="@drawable/card_solid" android:elevation="6dp" android:visibility="gone">
             <TextView android:id="@+id/message_text" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:paddingVertical="12dp" android:layout_marginEnd="8dp"
@@ -90,8 +92,7 @@
                 <EditText android:id="@+id/address" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:paddingHorizontal="10dp" android:background="@null"
                     android:hint="@string/address" android:textSize="16sp" android:textColor="@color/text" android:textColorHint="@color/soft" android:inputType="textUri|textNoSuggestions"
                     android:imeOptions="actionGo|flagNoExtractUi|flagNoPersonalizedLearning" android:singleLine="true" android:selectAllOnFocus="true" android:importantForAutofill="no" />
-                <TextView android:id="@+id/paste" style="@style/Button" android:layout_height="44dp" android:paddingStart="14dp" android:paddingEnd="18dp" android:drawablePadding="6dp"
-                    android:drawableStart="@drawable/ic_link" android:text="@string/paste" android:textSize="14sp" />
+                <ImageButton android:id="@+id/paste" style="@style/Tool" android:background="@drawable/round_well_inset" android:src="@drawable/ic_paste" android:contentDescription="@string/paste_open" />
                 <ImageButton android:id="@+id/clear" style="@style/Tool" android:src="@drawable/ic_close" android:contentDescription="@string/clear" android:visibility="gone" />
             </LinearLayout>
 

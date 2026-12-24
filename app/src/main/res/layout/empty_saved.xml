@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nothing saved yet: what will be here, how it gets here, and the next step within reach of the thumb. Scrolls only where the screen is too small. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true" android:clipToPadding="false" android:scrollbars="none">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center_horizontal" android:paddingHorizontal="@dimen/gutter" android:paddingTop="12dp">
+        <Space android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
+        <ImageView android:id="@+id/art" android:layout_width="180dp" android:layout_height="136dp" android:src="@drawable/art_saved" android:importantForAccessibility="no" />
+        <TextView style="@style/Text.Headline" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:gravity="center" android:textSize="24sp" android:text="@string/nothing_saved" android:accessibilityHeading="true" />
+        <TextView style="@style/Text.Detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:gravity="center" android:textSize="15sp" android:text="@string/nothing_saved_detail" />
+        <LinearLayout android:id="@+id/steps" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="18dp" android:paddingHorizontal="18dp" android:paddingVertical="6dp" android:background="@drawable/card_dim" />
+        <Space android:layout_width="1dp" android:layout_height="16dp" android:layout_weight="1" />
+        <FrameLayout android:id="@+id/find_video" android:layout_width="match_parent" android:layout_height="56dp" android:background="@drawable/pill_accent" android:stateListAnimator="@animator/press" android:contentDescription="@string/find_a_video">
+            <TextView style="@style/Label" android:textSize="17sp" android:drawableStart="@drawable/ic_search" android:drawableTint="@color/on_accent" android:textColor="@color/on_accent" android:text="@string/find_a_video" android:importantForAccessibility="no" />
+        </FrameLayout>
+        <TextView android:id="@+id/watch_phone" style="@style/Label" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="4dp" android:background="@drawable/press" android:textSize="15sp" android:text="@string/watch_on_phone" />
+    </LinearLayout>
+</ScrollView>

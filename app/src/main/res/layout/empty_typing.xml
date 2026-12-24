@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The address field is open and there is nothing to suggest yet: the websites, and the link that was copied, right above the field. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true" android:clipToPadding="false" android:scrollbars="none" android:background="@color/background">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center_horizontal">
+        <Space android:layout_width="1dp" android:layout_height="12dp" android:layout_weight="1" />
+        <ImageView android:id="@+id/art" android:layout_width="72dp" android:layout_height="72dp" android:padding="20dp" android:background="@drawable/round_card" android:src="@drawable/ic_search" android:tint="@color/accent_text" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+        <TextView style="@style/Text.Headline" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:paddingHorizontal="@dimen/gutter" android:gravity="center" android:textSize="24sp" android:text="@string/where_to" android:accessibilityHeading="true" />
+        <TextView android:id="@+id/note" style="@style/Text.Detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:paddingHorizontal="32dp" android:gravity="center" android:textSize="15sp" android:lineSpacingExtra="3dp" />
+        <Space android:layout_width="1dp" android:layout_height="12dp" android:layout_weight="1" />
+        <include android:id="@+id/websites" layout="@layout/websites" />
+        <TextView android:id="@+id/copied" style="@style/Button.Card" android:layout_width="wrap_content" android:layout_height="48dp" android:layout_gravity="start" android:layout_marginStart="12dp" android:paddingHorizontal="18dp" android:drawableStart="@drawable/ic_link" android:textSize="15sp" android:text="@string/open_copied" android:visibility="gone" />
+    </LinearLayout>
+</ScrollView>
