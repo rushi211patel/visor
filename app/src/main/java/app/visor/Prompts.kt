@@ -25,11 +25,6 @@ class Prompts(private val activity: ComponentActivity) : PromptDelegate, Permiss
     private var onFiles: ((List<Uri>) -> Unit)? = null
     private val oneFile = activity.registerForActivityResult(ActivityResultContracts.OpenDocument()) { finishFiles(listOfNotNull(it)) }
     private val manyFiles = activity.registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { finishFiles(it) }
-    private var onPermission: ((Boolean) -> Unit)? = null
-    private val permission = activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
-        onPermission?.invoke(answers.values.any { it })
-        onPermission = null
-    }
 
     private fun finishFiles(files: List<Uri>) { onFiles?.invoke(files); onFiles = null }
 
@@ -114,18 +109,13 @@ class Prompts(private val activity: ComponentActivity) : PromptDelegate, Permiss
             PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE -> GeckoResult.fromValue(allow)
             // The service's own, licensed player needs this to show protected films on its page.
             PermissionDelegate.PERMISSION_MEDIA_KEY_SYSTEM_ACCESS -> question("Allow $site to play protected video on its page?")
-            PermissionDelegate.PERMISSION_GEOLOCATION -> question("Allow $site to see your location?")
             PermissionDelegate.PERMISSION_STORAGE_ACCESS -> question("Allow ${Uri.parse(request.thirdPartyOrigin.orEmpty()).host ?: "another website"} to use its cookies on $site?")
+            // Location, notifications, and other devices at home: Visor has no access to them or gives none.
             else -> GeckoResult.fromValue(deny)
         }
     }
 
-    override fun onAndroidPermissionsRequest(session: GeckoSession, permissions: Array<String>?, callback: PermissionDelegate.Callback) {
-        val wanted = permissions.orEmpty().filter { it == android.Manifest.permission.ACCESS_COARSE_LOCATION || it == android.Manifest.permission.ACCESS_FINE_LOCATION }
-        if (wanted.isEmpty()) return callback.reject()
-        onPermission = { if (it) callback.grant() else callback.reject() }
-        permission.launch(wanted.toTypedArray())
-    }
+    override fun onAndroidPermissionsRequest(session: GeckoSession, permissions: Array<String>?, callback: PermissionDelegate.Callback) = callback.reject()
 
     private fun field(hint: String, value: String?) = EditText(activity).apply { this.hint = hint; setText(value.orEmpty()); isSingleLine = true }
 
