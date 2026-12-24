@@ -152,6 +152,12 @@ class SavingTest {
         return Downloads.all().first { it.request.id !in before }
     }
 
+    /** The only download, once it has failed. The list knows that a moment before the reason is known, so this waits for both. */
+    private fun failed(): Download {
+        waitFor("it to fail") { Downloads.all().singleOrNull()?.run { state == Download.STATE_FAILED && Memory.trouble(request.id) != Downloads.Trouble.NONE } == true }
+        return Downloads.all().single()
+    }
+
     private fun stream(name: String, kind: String) = Video("${site.one}/media/$name", kind, title = "Test film", page = "${site.one}/film", heights = listOf(1080, 720, 360), languages = listOf("eng", "hin"))
 
     /** What is in a saved video, read without any website. */
@@ -258,8 +264,7 @@ class SavingTest {
         // Without the address that led to it, only the page can give a new one.
         Downloads.manager.minRetryCount = 0
         save(video.copy(asked = ""))
-        waitFor("it to fail") { Downloads.all().singleOrNull()?.state == Download.STATE_FAILED }
-        val failed = Downloads.all().single()
+        val failed = failed()
         assertEquals(Downloads.Trouble.LINK, Memory.trouble(failed.request.id))
         assertEquals(SAVING, save(video.copy(url = "${site.one}/v.mp4?token=2", asked = "")))
         waitFor("it to be saved") { Downloads.all().singleOrNull()?.state == Download.STATE_COMPLETED }
@@ -271,8 +276,7 @@ class SavingTest {
         Downloads.manager.minRetryCount = 0
         site.answer = { if ("hls-1080-1.ts" in it.path) Answer(500) else null }
         save(stream("hls.m3u8", "hls"))
-        waitFor("it to fail") { Downloads.all().singleOrNull()?.state == Download.STATE_FAILED }
-        val failed = Downloads.all().single()
+        val failed = failed()
         assertEquals(Downloads.Trouble.CONNECTION, Memory.trouble(failed.request.id))
         assertTrue(site.asked.none { "720" in it.path && it.path.endsWith(".ts") })
         var said = ""
