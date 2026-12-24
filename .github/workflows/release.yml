@@ -36,7 +36,8 @@ jobs:
 
       - name: Name the tests that failed
         if: failure()
-        run: awk -F'"' '/<testcase /{name=$2} /<failure /{print "::error::" name ": " substr($2, 1, 300)}' app/build/test-results/testDebugUnitTest/*.xml || true
+        run: |
+          awk -F'"' '/<testcase /{name=$2} /<failure /{print "::error::" name ": " substr($2, 1, 300)}' app/build/test-results/testDebugUnitTest/*.xml || true
 
       - name: Build
         env:
