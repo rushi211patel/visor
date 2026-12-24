@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="20dp" android:paddingBottom="8dp">
+    <TextView android:id="@+id/notes" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:lineSpacingExtra="4dp" android:maxLines="10" android:ellipsize="end" android:textSize="17sp" android:textColor="@color/text" />
+    <ProgressBar android:id="@+id/progress" style="@android:style/Widget.Material.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="10dp" android:layout_marginTop="18dp" android:max="100" android:progressDrawable="@drawable/progress_paused" android:importantForAccessibility="no" />
+    <TextView android:id="@+id/detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:textSize="15sp" android:textColor="@color/soft" />
+    <LinearLayout android:id="@+id/buttons" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="18dp" android:baselineAligned="false">
+        <TextView android:id="@+id/later" style="@style/Label" android:layout_width="0dp" android:layout_height="60dp" android:layout_weight="1" android:gravity="center" android:background="@drawable/button_field" android:text="@string/later" />
+        <TextView android:id="@+id/install" style="@style/Label" android:layout_width="0dp" android:layout_height="60dp" android:layout_weight="1.4" android:layout_marginStart="8dp" android:gravity="center" android:background="@drawable/button_action" android:text="@string/update" android:textColor="@color/ink" />
+    </LinearLayout>
+</LinearLayout>

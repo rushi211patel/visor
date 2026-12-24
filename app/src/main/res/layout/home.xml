@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/background" android:clipToPadding="false" android:scrollbars="none">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingStart="10dp" android:paddingEnd="8dp" android:paddingTop="6dp">
+            <ImageView android:layout_width="42dp" android:layout_height="42dp" android:src="@drawable/logo" android:importantForAccessibility="no" />
+            <TextView style="@style/Wide" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="2dp" android:text="@string/app_name" android:textSize="25sp" android:accessibilityHeading="true" />
+            <TextView android:id="@+id/status" style="@style/Label" android:layout_height="48dp" android:paddingHorizontal="10dp" android:drawablePadding="7dp" android:background="?android:attr/selectableItemBackground"
+                android:drawableStart="@drawable/ic_shield" android:text="@string/protected_now" android:textSize="15sp" />
+        </LinearLayout>
+        <app.visor.VisorView android:id="@+id/visor" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="center_horizontal" android:layout_marginTop="6dp" />
+        <LinearLayout android:id="@+id/film" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingHorizontal="20dp" android:gravity="top">
+            <TextView android:id="@+id/title" style="@style/Wide" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textSize="28sp" android:maxLines="2" android:ellipsize="end" />
+            <TextView android:id="@+id/left" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="14dp" android:textSize="16sp" android:textColor="@color/soft" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/sites" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="11dp" android:layout_marginTop="24dp" />
+        <TextView android:id="@+id/visited" style="@style/Section" android:layout_marginHorizontal="20dp" android:layout_marginTop="28dp" android:text="@string/visited" android:textSize="18sp" />
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/visits" android:layout_width="match_parent" android:layout_height="wrap_content" android:nestedScrollingEnabled="false" />
+    </LinearLayout>
+</ScrollView>

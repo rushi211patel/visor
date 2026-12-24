@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <bool name="is_light">false</bool>
+    <style name="Base" parent="android:Theme.Material.NoActionBar" />
+    <style name="Base.Sheet" parent="android:Theme.Material.Dialog.NoActionBar" />
+</resources>

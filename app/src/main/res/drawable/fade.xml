@@ -1,0 +1,2 @@
+<!-- What scrolls behind the bar fades out, so nothing shows below it. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"><gradient android:angle="270" android:startColor="@color/background_clear" android:centerColor="@color/background" android:centerY="0.35" android:endColor="@color/background" /></shape>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="6dp" android:layout_marginBottom="10dp" android:orientation="vertical" android:paddingHorizontal="14dp" android:paddingTop="14dp" android:paddingBottom="16dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+        <FrameLayout android:id="@+id/frame" android:layout_width="92dp" android:layout_height="62dp" android:layout_marginEnd="14dp" android:background="@drawable/picture_small">
+            <ImageView android:id="@+id/sign" android:layout_width="26dp" android:layout_height="26dp" android:layout_gravity="center" android:src="@drawable/ic_film" android:tint="@color/text" android:importantForAccessibility="no" />
+            <ImageView android:id="@+id/picture" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:importantForAccessibility="no" />
+        </FrameLayout>
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+            <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/archivo_bold" android:textSize="18sp" android:maxLines="2" android:ellipsize="end" />
+            <TextView android:id="@+id/detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:textSize="15sp" />
+        </LinearLayout>
+        <ImageButton android:id="@+id/action" android:layout_width="54dp" android:layout_height="54dp" android:layout_marginStart="10dp" />
+    </LinearLayout>
+    <ProgressBar android:id="@+id/progress" style="@android:style/Widget.Material.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="10dp" android:layout_marginTop="14dp" android:max="100" android:importantForAccessibility="no" />
+</LinearLayout>

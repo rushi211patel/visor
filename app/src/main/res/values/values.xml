@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <bool name="is_light">true</bool>
+    <!-- The bottom bar with only the address in it, and its distance from the page and the edge. -->
+    <dimen name="page_bar">74dp</dimen>
+
+    <style name="Base" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Base.Sheet" parent="android:Theme.Material.Light.Dialog.NoActionBar" />
+
+    <style name="Theme.Visor" parent="Base">
+        <item name="android:windowBackground">@color/background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">@bool/is_light</item>
+        <item name="android:windowLightNavigationBar">@bool/is_light</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+        <item name="android:colorAccent">@color/strong</item>
+        <item name="android:colorControlHighlight">@color/ripple</item>
+        <item name="android:textColorPrimary">@color/text</item>
+        <item name="android:textColorSecondary">@color/soft</item>
+        <item name="android:colorBackgroundFloating">@color/bar</item>
+        <item name="android:fontFamily">@font/archivo_regular</item>
+    </style>
+    <style name="Theme.Visor.Sheet" parent="Base.Sheet">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsFloating">true</item>
+        <item name="android:backgroundDimAmount">0.62</item>
+        <item name="android:colorControlHighlight">@color/ripple</item>
+        <item name="android:colorAccent">@color/strong</item>
+        <item name="android:fontFamily">@font/archivo_regular</item>
+        <item name="android:textColorPrimary">@color/text</item>
+    </style>
+    <style name="SheetMotion">
+        <item name="android:windowEnterAnimation">@anim/sheet_in</item>
+        <item name="android:windowExitAnimation">@anim/sheet_out</item>
+    </style>
+
+    <!-- The wide letters of the name, for headings and the largest buttons. -->
+    <style name="Wide">
+        <item name="android:fontFamily">@font/archivo_wide</item>
+        <item name="android:letterSpacing">-0.035</item>
+        <item name="android:textColor">@color/text</item>
+    </style>
+    <style name="Tool">
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:background">?android:attr/selectableItemBackgroundBorderless</item>
+        <item name="android:scaleType">center</item>
+        <item name="android:tint">@color/text</item>
+    </style>
+    <style name="Nav">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">58dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_marginHorizontal">2dp</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingBottom">6dp</item>
+        <item name="android:gravity">center_horizontal</item>
+        <item name="android:background">@drawable/nav</item>
+        <item name="android:fontFamily">@font/archivo_bold</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:textColor">@color/nav_text</item>
+        <item name="android:drawableTint">@color/nav_text</item>
+        <item name="android:drawablePadding">2dp</item>
+        <item name="android:maxLines">1</item>
+    </style>
+    <!-- A large button with an icon beside its word. The frame centres both together. -->
+    <style name="Large">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_gravity">center</item>
+        <item name="android:gravity">center</item>
+        <item name="android:drawablePadding">10dp</item>
+        <item name="android:fontFamily">@font/archivo_wide</item>
+        <item name="android:letterSpacing">-0.02</item>
+        <item name="android:textSize">22sp</item>
+        <item name="android:maxLines">1</item>
+    </style>
+    <style name="Label" parent="Large">
+        <item name="android:fontFamily">@font/archivo_bold</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:drawablePadding">8dp</item>
+        <item name="android:textColor">@color/text</item>
+        <item name="android:drawableTint">@color/text</item>
+    </style>
+    <style name="Section">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginHorizontal">18dp</item>
+        <item name="android:layout_marginTop">18dp</item>
+        <item name="android:layout_marginBottom">8dp</item>
+        <item name="android:fontFamily">@font/archivo_bold</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:textColor">@color/text</item>
+        <item name="android:accessibilityHeading">true</item>
+    </style>
+    <style name="Rule">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">66dp</item>
+        <item name="android:paddingHorizontal">20dp</item>
+        <item name="android:paddingVertical">12dp</item>
+        <item name="android:background">?android:attr/selectableItemBackground</item>
+        <item name="android:fontFamily">@font/archivo_bold</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:textColor">@color/text</item>
+        <item name="android:thumb">@drawable/switch_thumb</item>
+        <item name="android:track">@drawable/switch_track</item>
+        <item name="android:switchMinWidth">58dp</item>
+        <item name="android:switchPadding">14dp</item>
+        <item name="android:showText">false</item>
+        <item name="android:thumbTextPadding">0dp</item>
+    </style>
+    <!-- Upright, a choice is a tile with its name above it. Sideways, it is one line over the film. -->
+    <style name="Tile">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:minHeight">78dp</item>
+        <item name="android:layout_margin">5dp</item>
+        <item name="android:paddingHorizontal">16dp</item>
+        <item name="android:paddingVertical">10dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:background">@drawable/button_bar</item>
+        <item name="android:drawablePadding">13dp</item>
+        <item name="android:drawableTint">@color/soft</item>
+        <item name="android:fontFamily">@font/archivo_bold</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:textColor">@color/text</item>
+        <item name="android:maxLines">2</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+    <style name="FilmTool" parent="Tool">
+        <item name="android:tint">@color/white</item>
+    </style>
+    <style name="FilmChoice">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:paddingHorizontal">11dp</item>
+        <item name="android:drawablePadding">8dp</item>
+        <item name="android:background">?android:attr/selectableItemBackground</item>
+        <item name="android:fontFamily">@font/archivo_bold</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:textColor">@color/white</item>
+        <item name="android:drawableTint">@color/white</item>
+        <item name="android:maxLines">1</item>
+    </style>
+</resources>

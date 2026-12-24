@@ -1,0 +1,70 @@
+plugins { id("com.android.application") }
+
+// Every published build gets the next number. A build on the laptop is number 1 and does not look for updates.
+val number = providers.gradleProperty("visor.build").getOrElse("1").toInt()
+val updates = providers.gradleProperty("visor.updates").getOrElse("")
+val keyFile = providers.environmentVariable("VISOR_KEY_FILE").orNull
+
+android {
+    namespace = "app.visor"
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
+
+    defaultConfig {
+        // Never change this. A phone treats another name as another app.
+        applicationId = "app.visor.browser"
+        minSdk = 29
+        targetSdk = 37
+        versionCode = number
+        versionName = if (updates.isEmpty()) "1.0 from the laptop" else "1.$number"
+        buildConfigField("String", "UPDATES", "\"$updates\"")
+        // Every phone sold in recent years uses this chip type. Add others here if an older phone needs them.
+        ndk { abiFilters += "arm64-v8a" }
+    }
+    // A phone accepts an update only with the same signature, so the key must never be lost. It is not part of this project.
+    if (keyFile != null) signingConfigs.create("visor") {
+        storeFile = file(keyFile)
+        storePassword = providers.environmentVariable("VISOR_KEY_PASSWORD").get()
+        keyAlias = "visor"
+        keyPassword = storePassword
+    }
+    buildTypes {
+        release {
+            // Smaller and faster than the debug version.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            signingConfig = signingConfigs.getByName(if (keyFile != null) "visor" else "debug")
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    buildFeatures { viewBinding = true; buildConfig = true }
+    // Media3 marks much of its interface as "may change". The version is fixed here, so that is safe.
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all { it.maxHeapSize = "1g" }
+    }
+    lint { disable += listOf("UnsafeOptInUsageError") }
+}
+
+dependencies {
+    implementation("androidx.activity:activity:1.13.1")
+    implementation("androidx.core:core:1.20.0")
+    implementation("androidx.recyclerview:recyclerview:1.4.0")
+    val media3 = "1.11.2"
+    implementation("androidx.media3:media3-exoplayer:$media3")
+    implementation("androidx.media3:media3-exoplayer-hls:$media3")
+    implementation("androidx.media3:media3-exoplayer-dash:$media3")
+    implementation("androidx.media3:media3-datasource-okhttp:$media3")
+    implementation("androidx.media3:media3-ui:$media3")
+    implementation("androidx.media3:media3-transformer:$media3")
+    // The length and a still of a saved film.
+    implementation("androidx.media3:media3-inspector:$media3")
+    implementation("androidx.media3:media3-inspector-frame:$media3")
+    // The browser engine of Firefox. It runs uBlock Origin, which Android's own web view cannot.
+    implementation("org.mozilla.geckoview:geckoview-arm64-v8a:162.0.20261218144139")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.18.1")
+}

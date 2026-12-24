@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="background">#0B1538</color>
+    <color name="background_clear">#000B1538</color>
+    <color name="bar">#17244F</color>
+    <color name="field">#25376F</color>
+    <color name="text">#FFFFFF</color>
+    <color name="soft">#BCCAEE</color>
+    <color name="line">#33468A</color>
+    <color name="strong">#A9DEFA</color>
+    <color name="on_strong">#0B1538</color>
+    <color name="shell">#A9DEFA</color>
+    <color name="glint">#8CFFFFFF</color>
+    <color name="second">#FFFFFF</color>
+    <color name="switch_off">#BCCAEE</color>
+    <color name="ripple">#33FFFFFF</color>
+</resources>

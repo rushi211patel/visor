@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Light. The dark set is in values-night. Orange means one thing only: something you can do or that is happening now. -->
+    <color name="background">#E6F4FC</color>
+    <color name="background_clear">#00E6F4FC</color>
+    <color name="bar">#FFFFFF</color>
+    <color name="field">#D8EDF9</color>
+    <color name="text">#0B1538</color>
+    <color name="soft">#3D4D7A</color>
+    <color name="line">#B5D7EA</color>
+    <color name="strong">#0B1538</color>
+    <color name="on_strong">#FFFFFF</color>
+    <color name="shell">#0B1538</color>
+    <color name="glint">#24FFFFFF</color>
+    <color name="second">#A9DEFA</color>
+    <color name="switch_off">#3D4D7A</color>
+    <color name="ripple">#220B1538</color>
+
+    <!-- The same in light and dark. The player over a film is always dark. -->
+    <color name="ink">#0B1538</color>
+    <color name="ice">#A9DEFA</color>
+    <color name="white">#FFFFFF</color>
+    <color name="night_bar">#17244F</color>
+    <color name="night_field">#25376F</color>
+    <color name="night_soft">#BCCAEE</color>
+    <color name="action">#FF7430</color>
+    <color name="action_track">#FFC3A1</color>
+</resources>
