@@ -22,7 +22,6 @@
     <color name="white">#FFFFFF</color>
     <color name="night_bar">#17244F</color>
     <color name="night_field">#25376F</color>
-    <color name="night_soft">#BCCAEE</color>
     <color name="action">#FF7430</color>
     <color name="action_track">#FFC3A1</color>
 </resources>
