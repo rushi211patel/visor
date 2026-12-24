@@ -26,10 +26,23 @@ Videos play and save in the original quality: the best picture and sound that th
 
 Files are saved over six connections at once where the website allows it, and over one where it does not.
 
+### Privacy
+
+Visor has no account and sends nothing about its user to anyone. Android gives it no access to photos, files, contacts, messages, location, camera, microphone or other apps, and a test fails if a permission is ever added. "What Visor can see" under Protection lists what is left: internet, notifications and its own updates.
+
+- Searches go to DuckDuckGo. Pages with search results never appear in the history.
+- A private tab, under Tabs, has its own cookies, stays out of the history and forgets which film was watched. "Make every tab private" under Protection does that always. Videos saved from a private tab stay saved.
+- uBlock Origin blocks ads and trackers. On top of that the engine blocks known trackers, keeps the cookies of every website apart, makes the phone harder to recognise, removes tracking marks from links and asks websites not to share data. "Stop sites following you" switches this second part off, for a website that does not work with it.
+- Pages open encrypted wherever the website can. Their addresses are looked up encrypted at Cloudflare, or in the usual way when that does not answer.
+- Nothing goes into an online backup or to a new phone.
+
+What remains visible: a website sees the phone's internet address, as with every browser without a VPN. The internet provider can often still see which websites are visited, but not which pages. The warning about dangerous sites uses Google's lists, which the phone downloads and compares itself. For a suspicious address it asks Google with a small part of a scrambled code.
+
 ## What it cannot do
 
 - Netflix, Prime Video, JioHotstar and similar services protect their videos. Those play only on the service's own page, and only where the service supports this browser. They cannot be saved.
 - YouTube plays on its page. It cannot be saved.
+- A website may hand over its video in a way that the finder does not recognise. It still plays on the page.
 - No ad blocker stops every advertisement.
 
 ## Installing it on a phone
@@ -41,6 +54,10 @@ It needs Android 10 or newer and a 64-bit ARM phone, which is almost every phone
 3. Start Visor with an internet connection, so it can fetch the ad blocker.
 
 During 2027 Google will ask for one more step on phones with Google services, for every app whose maker is not registered with Google. Either the phone's owner allows such apps once in Android's developer settings, which includes a wait of one day, or the maker registers the app with a free account for up to 50 devices. Without one of them, updates would stop too. See https://developer.android.com/developer-verification.
+
+## Trying a version first
+
+A push to the branch `try` runs Visor on a virtual phone, see `.github/workflows/phone.yml`. It gets the ad blocker, finds, plays and saves a test film, checks what a page can learn and opens a few known websites. The report and its pictures are put in the branch `report`. No phone is offered such a version.
 
 ## Updates
 
@@ -80,8 +97,8 @@ Such a build does not look for updates. Run the tests in `tests/` before the oth
 
 | File | What it does |
 | --- | --- |
-| `assets/finder/` | Browser add-on that sees which videos a page loads |
-| `Engine.kt` | Firefox's engine (GeckoView), uBlock Origin and the finder |
+| `assets/finder/` | Browser add-on that sees which videos a page loads or names |
+| `Engine.kt` | Firefox's engine (GeckoView), its privacy rules, uBlock Origin and the finder |
 | `BrowserActivity.kt`, `Tabs.kt`, `Prompts.kt` | The browser and its bottom bar |
 | `Home.kt`, `VisorView.kt` | The start screen and its picture |
 | `Protection.kt` | The protection screen and its switches |

@@ -14,6 +14,9 @@ jobs:
   phone:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    env:
+      # Android's tools would otherwise look for the virtual phone in different folders.
+      ANDROID_AVD_HOME: /home/runner/avd
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -29,15 +32,17 @@ jobs:
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
           image="system-images;android-36;google_apis;x86_64"
           (yes || true) | "$tools/sdkmanager" emulator platform-tools "$image" > /dev/null
+          mkdir -p "$ANDROID_AVD_HOME" report
           echo no | "$tools/avdmanager" create avd -n phone -k "$image" -d pixel_6
-          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > phone.log 2>&1 &
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > report/phone.txt 2>&1 &
+          # Without a phone there is no point in building.
+          timeout 60 "$ANDROID_HOME/platform-tools/adb" wait-for-device || { cat report/phone.txt; df -h / >> report/phone.txt; echo "::error::The virtual phone did not start."; exit 1; }
 
       - name: Build
         run: sh gradlew assembleDebug assembleDebugAndroidTest -Pvisor.chip=x86_64
 
       - name: Try
         run: |
-          mkdir -p report
           adb="$ANDROID_HOME/platform-tools/adb"
           timeout 300 "$adb" wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 1; done'
           "$adb" shell settings put global window_animation_scale 0
