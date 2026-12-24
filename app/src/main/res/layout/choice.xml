@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <TextView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:layout_margin="3dp" android:gravity="center" android:background="@drawable/choice"
+    android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:layout_margin="3dp" android:paddingHorizontal="6dp" android:gravity="center" android:background="@drawable/choice"
     android:fontFamily="@font/archivo_bold" android:textSize="14sp" android:textColor="@color/choice_text" android:maxLines="1" android:ellipsize="end" />

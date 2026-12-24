@@ -29,7 +29,8 @@ class PartsDownloader(private val item: MediaItem, private val source: CacheData
     override fun download(listener: Downloader.ProgressListener?) {
         val size = measure()
         if (size > SMALLEST_PART) try { downloadParts(size, listener) } catch (_: IOException) {
-            // Some websites accept only one connection. It goes on with what is missing.
+            // Some websites accept only one connection. It goes on with what is missing, once the website has noticed that the others are gone.
+            if (!isCanceled) Thread.sleep(1000)
         }
         // Finds nothing left to do after the parts, or saves the whole file by itself.
         if (!isCanceled) whole.download(listener)
