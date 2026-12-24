@@ -90,7 +90,7 @@ class PhoneTest {
     }
 
     @Before fun start() {
-        if (activity<Activity>() == null) app.startActivity(Intent(app, BrowserActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        if (onScreen { activity<Activity>() } == null) app.startActivity(Intent(app, BrowserActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         waitFor("the start screen") { activity<BrowserActivity>() }
         waitFor("the finder") { Engine.finder }
         waitFor("the ad blocker", 120) { Engine.blocker?.takeIf { Engine.shield == Engine.Shield.ON } }
