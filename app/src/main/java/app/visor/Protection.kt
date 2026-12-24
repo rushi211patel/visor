@@ -3,14 +3,18 @@ package app.visor
 import android.widget.CompoundButton
 import androidx.core.view.isVisible
 import app.visor.databinding.ProtectionBinding
+import app.visor.databinding.RowBinding
 
-/** The protection screen: what was blocked on this page, and four switches. */
-class Protection(private val view: ProtectionBinding, private val reload: () -> Unit, allowAds: () -> Unit, clearHistory: () -> Unit) {
+/** The protection screen: what was blocked on this page, the switches, and what Visor may see on the phone. */
+class Protection(private val view: ProtectionBinding, private val reload: () -> Unit, allowAds: () -> Unit, clearHistory: () -> Unit, switchPrivate: (Boolean) -> Unit, showBlocker: () -> Unit, showAccess: () -> Unit) {
     init {
         view.ads.whenSwitched { on -> if (Engine.blocker == null) Engine.getBlocker() else Engine.setBlocking(on); reload() }
         connect(view.popups, Memory.Rule.POPUPS)
         connect(view.danger, Memory.Rule.DANGER)
         connect(view.follow, Memory.Rule.FOLLOWING)
+        view.alwaysPrivate.whenSwitched { on -> Memory.set(Memory.Rule.PRIVATE, on); switchPrivate(on) }
+        view.access.fill("What Visor can see", "No photos, contacts, location or other apps", R.drawable.ic_phone, showAccess)
+        view.blocker.fill("Ad blocker settings", "More filter lists, for example against cookie questions", R.drawable.ic_settings, showBlocker)
         view.allow.setOnClickListener { allowAds() }
         view.forget.setOnClickListener { clearHistory() }
     }
@@ -19,6 +23,14 @@ class Protection(private val view: ProtectionBinding, private val reload: () -> 
         Memory.set(rule, on)
         Engine.applyRules()
         if (rule != Memory.Rule.POPUPS) reload()
+    }
+
+    private fun RowBinding.fill(name: String, about: String, picture: Int, open: () -> Unit) {
+        title.text = name
+        detail.text = about
+        icon.setImageResource(picture)
+        action.isVisible = false
+        root.setOnClickListener { open() }
     }
 
     private var isFillingIn = false
@@ -44,7 +56,9 @@ class Protection(private val view: ProtectionBinding, private val reload: () -> 
         popups.isChecked = Memory.has(Memory.Rule.POPUPS)
         danger.isChecked = Memory.has(Memory.Rule.DANGER)
         follow.isChecked = Memory.has(Memory.Rule.FOLLOWING)
+        alwaysPrivate.isChecked = Memory.has(Memory.Rule.PRIVATE)
         isFillingIn = false
+        blocker.root.isVisible = isOn
         allow.isVisible = isOn && site.isNotEmpty()
     }
 }

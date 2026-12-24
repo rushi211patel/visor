@@ -60,7 +60,7 @@ import kotlin.math.abs
 
 /** Upright, the film is on top and its controls are below it. Sideways, the film fills the screen. One player runs on while the two layouts change places. */
 class PlayerActivity : ComponentActivity() {
-    class Item(val video: Video, val download: DownloadRequest?, val wish: Wish = Wish()) {
+    class Item(val video: Video, val download: DownloadRequest?, val wish: Wish = Wish(), /** From a private tab, so nothing about it is kept. */ val isPrivate: Boolean = false) {
         /** Positions are kept per page, because the address of a video often changes with every visit. */
         val key get() = download?.id ?: video.page.ifEmpty { video.url }
     }
@@ -299,7 +299,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun remember() {
-        if (!::player.isInitialized || item.video.live || problem != null) return
+        if (!::player.isInitialized || item.isPrivate || item.video.live || problem != null) return
         val length = player.duration
         val position = player.currentPosition
         if (length == C.TIME_UNSET) return
@@ -325,6 +325,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun takePicture() {
+        if (item.isPrivate) return
         val surface = view.video.videoSurfaceView as? SurfaceView ?: return
         if (surface.width == 0 || surface.height == 0 || player.videoSize.width == 0 || !surface.holder.surface.isValid) return
         val width = minOf(720, surface.width)

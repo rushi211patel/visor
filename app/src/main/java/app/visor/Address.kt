@@ -7,7 +7,11 @@ class Address private constructor(val url: String, /** True when "https://" was 
     companion object {
         private val full = Regex("""https?://\S+""", RegexOption.IGNORE_CASE)
         private val number = Regex("""\d{1,3}(\.\d{1,3}){3}|localhost""")
+        private val search = Regex("""https://([\w-]+\.)*(duckduckgo|google|bing|yahoo|startpage|ecosia|qwant|brave)\.[a-z]{2,3}(\.[a-z]{2})?/.*[?&](q|p|query)=.*""", RegexOption.IGNORE_CASE)
         private val name = Regex("""([\p{L}\p{N}-]+\.)+\p{L}[\p{L}\p{N}-]+""")
+
+        /** Whether this page shows what someone searched for. Visor never keeps those. */
+        fun isSearch(url: String) = search.matches(url)
 
         fun read(text: String): Address {
             val typed = text.trim()

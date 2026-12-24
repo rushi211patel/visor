@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.transition.AutoTransition
@@ -68,7 +69,7 @@ class BrowserActivity : ComponentActivity() {
         prompts = Prompts(this)
         home = Home(view.home, ::openInNewTab, ::addSite)
         saved = Saved(view.saved, this) { tell(it) }
-        protection = Protection(view.protection, ::offerReload, ::allowAds, ::confirmClear)
+        protection = Protection(view.protection, ::offerReload, ::allowAds, ::confirmClear, ::switchPrivate, ::showBlockerSettings, ::showAccess)
         suggestions = view.suggestions.showRows(fromBottom = true)
         connectButtons()
         placeBar()
@@ -84,7 +85,7 @@ class BrowserActivity : ComponentActivity() {
 
         val isNew = Tabs.all.isEmpty()
         if (isNew) {
-            Memory.openTabs.forEach { visit -> Tabs.all += Tab(visit.url, visit.title).apply { waiting = visit.url } }
+            Memory.openTabs.forEach { visit -> Tabs.all += Tab(visit.url, visit.title, false).apply { waiting = visit.url } }
             Tabs.all += Tab()
         }
         Tabs.all.forEach(::connect)
@@ -104,7 +105,7 @@ class BrowserActivity : ComponentActivity() {
         val text = if (intent.action == Intent.ACTION_SEND) intent.getStringExtra(Intent.EXTRA_TEXT) else intent.dataString
         val link = Regex("""https?://\S+""").find(text.orEmpty())?.value ?: return
         intent.action = Intent.ACTION_MAIN
-        openInNewTab(link)
+        load(homeTab(Memory.has(Memory.Rule.PRIVATE)), link)
     }
 
     override fun onStart() { super.onStart(); if (!tab.isHome) tab.session.setActive(true); go(screen) }
@@ -176,7 +177,7 @@ class BrowserActivity : ComponentActivity() {
         go(Regex("""https?://\S+""").find(text)?.value ?: text.take(500))
     }
 
-    private fun goHome() { screen = Screen.WEB; saved.stop(); show(Tabs.all.firstOrNull { it.isHome } ?: newTab()); offerUpdate() }
+    private fun goHome(isPrivate: Boolean = tab.isPrivate) { screen = Screen.WEB; saved.stop(); show(homeTab(isPrivate)); offerUpdate() }
 
     private fun goBack() {
         when {
@@ -184,8 +185,9 @@ class BrowserActivity : ComponentActivity() {
             isFullScreen -> tab.session.exitFullScreen()
             screen != Screen.WEB -> go(Screen.WEB)
             tab.canGoBack -> tab.session.goBack()
-            tab.isHome -> moveTaskToBack(true)
-            else -> { val old = tab; show(Tabs.all.firstOrNull { it.isHome } ?: newTab()); close(old) }
+            tab.isHome && (!tab.isPrivate || Memory.has(Memory.Rule.PRIVATE)) -> moveTaskToBack(true)
+            // From a page to its start screen, and from the private start screen to the usual one.
+            else -> { val old = tab; show(homeTab(old.isPrivate && !old.isHome)); close(old) }
         }
     }
 
@@ -214,9 +216,11 @@ class BrowserActivity : ComponentActivity() {
         show(tab)
     }
 
-    private fun openInNewTab(url: String) = load(Tabs.all.firstOrNull { it.isHome } ?: newTab(), url)
+    private fun openInNewTab(url: String) = load(homeTab(tab.isPrivate), url)
 
-    private fun newTab() = Tab().also { Tabs.all += it; connect(it) }
+    private fun newTab(isPrivate: Boolean) = Tab(isPrivate = isPrivate).also { Tabs.all += it; connect(it) }
+
+    private fun homeTab(isPrivate: Boolean) = Tabs.all.firstOrNull { it.isHome && it.isPrivate == isPrivate } ?: newTab(isPrivate)
 
     private fun show(next: Tab) {
         if (Tabs.all.any { it === next } && view.page.session !== next.session) {
@@ -226,6 +230,8 @@ class BrowserActivity : ComponentActivity() {
             view.page.setSession(next.session)
             next.session.setActive(true)
             Engine.runtime.webExtensionController.setTabActive(next.session, true)
+            // The list of open apps shows a picture of each. A private page stays out of it.
+            if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!next.isPrivate)
         }
         if (!next.session.isOpen) next.session.open(Engine.runtime)
         next.waiting?.let { next.session.loadUri(it) }
@@ -244,8 +250,9 @@ class BrowserActivity : ComponentActivity() {
         val index = Tabs.all.indexOf(old)
         Tabs.all.remove(old)
         Found.forget(old.number)
-        if (old === tab) show(Tabs.all.getOrNull(index - 1) ?: Tabs.all.firstOrNull() ?: newTab())
+        if (old === tab) show(Tabs.all.getOrNull(index - 1) ?: Tabs.all.firstOrNull() ?: newTab(Memory.has(Memory.Rule.PRIVATE)))
         old.session.close()
+        if (old.isPrivate && Tabs.all.none { it.isPrivate }) Network.forgetCookies()
         Tabs.remember()
         refresh()
     }
@@ -283,7 +290,7 @@ class BrowserActivity : ComponentActivity() {
             override fun onProgressChange(session: GeckoSession, progress: Int) { tab.progress = progress; refresh() }
             override fun onPageStop(session: GeckoSession, success: Boolean) {
                 tab.progress = 100
-                if (success) Memory.visited(tab.url, tab.title)
+                if (success && !tab.isPrivate) Memory.visited(tab.url, tab.title)
                 refresh()
             }
             override fun onSecurityChange(session: GeckoSession, info: GeckoSession.ProgressDelegate.SecurityInformation) { tab.isSecure = info.isSecure; refresh() }
@@ -346,7 +353,7 @@ class BrowserActivity : ComponentActivity() {
         val target = Uri.parse(url).host.orEmpty()
         val isSignIn = target in listOf("accounts.google.com", "appleid.apple.com", "www.facebook.com", "login.microsoftonline.com", "github.com")
         if (isAllowed || site in allowedWindows || isSignIn || target.isNotEmpty() && Network.site(target) == site) {
-            val opened = newTab().apply { this.url = url.takeIf { it.startsWith("http") } ?: from.url }
+            val opened = newTab(from.isPrivate).apply { this.url = url.takeIf { it.startsWith("http") } ?: from.url }
             showWhenOpen(opened)
             return GeckoResult.fromValue(opened.session)
         }
@@ -403,8 +410,8 @@ class BrowserActivity : ComponentActivity() {
         view.progress.isInvisible = !isLoading || !isWeb || isFullScreen
         view.progress.progress = tab.progress
         view.host.text = tab.host
-        view.host.setCompoundDrawablesRelativeWithIntrinsicBounds(if (tab.isSecure) R.drawable.ic_secure_small else R.drawable.ic_globe_small, 0, 0, 0)
-        view.place.contentDescription = "Address: ${tab.host}" + if (tab.isSecure) ", secure" else ""
+        view.host.setCompoundDrawablesRelativeWithIntrinsicBounds(if (!tab.isSecure) R.drawable.ic_globe_small else if (tab.isPrivate) R.drawable.ic_private_small else R.drawable.ic_secure_small, 0, 0, 0)
+        view.place.contentDescription = "Address: ${tab.host}" + (if (tab.isSecure) ", secure" else "") + if (tab.isPrivate) ", private tab" else ""
         val isOn = Engine.shield == Engine.Shield.ON
         view.shield.text = if (isOn) blocked else ""
         view.shield.setCompoundDrawablesRelativeWithIntrinsicBounds(if (isOn) R.drawable.ic_shield else R.drawable.ic_shield_off, 0, 0, 0)
@@ -471,13 +478,13 @@ class BrowserActivity : ComponentActivity() {
 
     private fun fillHome() {
         val film = Memory.last
-        home.show(film, film?.let { Pictures.of(it.key) }, Memory.sites, Memory.visits.distinctBy { Uri.parse(it.url).host }.take(5))
+        if (tab.isPrivate) home.showPrivate(Memory.sites) else home.show(film, film?.let { Pictures.of(it.key) }, Memory.sites, Memory.visits.distinctBy { Uri.parse(it.url).host }.take(5))
         home.showShield(Engine.shield)
     }
 
     /** Goes on where the film stopped: from the phone, from the link that is still known, or on its page. */
     private fun continueFilm() {
-        val film = Memory.last ?: return startTyping()
+        val film = Memory.last.takeIf { !tab.isPrivate } ?: return startTyping()
         val download = if (film.isSaved) Downloads.find(film.key) else null
         val known = PlayerActivity.last?.takeIf { it.key == film.key }
         when {
@@ -489,7 +496,7 @@ class BrowserActivity : ComponentActivity() {
     }
 
     private fun forgetFilm(): Boolean {
-        val film = Memory.last ?: return false
+        val film = Memory.last.takeIf { !tab.isPrivate } ?: return false
         val sheet = Sheet(this, film.title)
         sheet.show(listOf(Row("Remove from the start screen", icon = R.drawable.ic_close, onClick = { sheet.close(); if (!film.isSaved) Pictures.forget(film.key); Memory.last = null; refresh() })))
         return true
@@ -543,7 +550,7 @@ class BrowserActivity : ComponentActivity() {
     private fun play(video: Video, wish: Wish) {
         // Otherwise the page would start playing again on the way back.
         tab.media?.pause()
-        PlayerActivity.open(this, PlayerActivity.Item(video, null, wish))
+        PlayerActivity.open(this, PlayerActivity.Item(video, null, wish, tab.isPrivate))
     }
 
     private fun save(video: Video) = save(video, Wish())
@@ -578,7 +585,7 @@ class BrowserActivity : ComponentActivity() {
         val sheet = Sheet(this, element.linkText?.trim()?.ifEmpty { null } ?: "Link", (link ?: media).orEmpty().take(140))
         sheet.show(listOfNotNull(
             media?.let { url -> Row("Play in Visor", icon = R.drawable.ic_play, onClick = { sheet.close(); play(Found.of(tab.number).firstOrNull { it.url == url } ?: Video(url, "file", title = tab.name, page = tab.url, referer = tab.url)) }) },
-            link?.let { Row("Open in a new tab", icon = R.drawable.ic_add, onClick = { sheet.close(); load(newTab(), it) }) },
+            link?.let { Row("Open in a new tab", icon = R.drawable.ic_add, onClick = { sheet.close(); load(newTab(tab.isPrivate), it) }) },
             link?.let { Row("Copy the link", icon = R.drawable.ic_globe, onClick = { sheet.close(); getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Link", it)) }) },
             link?.let { Row("Share", icon = R.drawable.ic_share, onClick = { sheet.close(); share(it) }) },
         ))
@@ -589,9 +596,12 @@ class BrowserActivity : ComponentActivity() {
     private fun showTabs() {
         val sheet = Sheet(this, "Tabs")
         fun fill() {
-            sheet.show(listOf(Row("New tab", icon = R.drawable.ic_add, onClick = { sheet.close(); goHome() })) +
-                Tabs.all.map { item ->
-                    Row(item.name, item.host, if (item.isHome) R.drawable.ic_home else R.drawable.ic_globe, isChosen = item === tab && screen == Screen.WEB, action = R.drawable.ic_close, actionLabel = "Close ${item.name}",
+            val isAlwaysPrivate = Memory.has(Memory.Rule.PRIVATE)
+            sheet.show(listOfNotNull(
+                Row("New tab", if (isAlwaysPrivate) "Private" else "", R.drawable.ic_add, onClick = { sheet.close(); goHome(isAlwaysPrivate) }),
+                if (isAlwaysPrivate) null else Row("New private tab", "Keeps no history, cookies or sign-ins", R.drawable.ic_private, onClick = { sheet.close(); goHome(true) }),
+            ) + Tabs.all.map { item ->
+                    Row(item.name, listOfNotNull("Private".takeIf { item.isPrivate && !item.isHome }, item.host.ifEmpty { null }).joinToString(" · "), if (item.isPrivate) R.drawable.ic_private else if (item.isHome) R.drawable.ic_home else R.drawable.ic_globe, isChosen = item === tab && screen == Screen.WEB, action = R.drawable.ic_close, actionLabel = "Close ${item.name}",
                         onAction = { close(item); fill() }, onClick = { sheet.close(); screen = Screen.WEB; saved.stop(); show(item) })
                 })
         }
@@ -616,7 +626,7 @@ class BrowserActivity : ComponentActivity() {
             Row("Desktop version", if (tab.isDesktop) "On for this tab" else "Off for this tab", R.drawable.ic_globe, isChosen = tab.isDesktop, onClick = choose(::switchDesktop)),
         ) else listOfNotNull(
             Updates.next?.let { Row("Update to Visor ${it.name}", readableSize(it.toGet), R.drawable.ic_download, onClick = choose { showUpdate(it) }) },
-            Row("Protection", "Ads, pop-ups and dangerous sites", R.drawable.ic_shield, onClick = choose { go(Screen.PROTECTION) }),
+            Row("Protection", "Ads, trackers, pop-ups and private tabs", R.drawable.ic_shield, onClick = choose { go(Screen.PROTECTION) }),
             Row("Quality for saving", qualityName(Memory.downloadHeight), R.drawable.ic_settings, onClick = choose(::chooseQuality)),
             Row("Your websites", "Change what is on the start screen", R.drawable.ic_globe, onClick = choose(::addSite)),
             Row("Clear history", "Closes tabs, signs you out of websites and forgets what you watched", R.drawable.ic_delete, onClick = choose(::confirmClear)),
@@ -653,6 +663,7 @@ class BrowserActivity : ComponentActivity() {
             sheet.close()
             Memory.clear()
             PlayerActivity.last = null
+            Network.forgetCookies()
             Pictures.clear(Downloads.all().map { it.request.id })
             Tabs.all.toList().forEach(::close)
             Engine.runtime.storageController.clearData(StorageController.ClearFlags.ALL).accept({ tell("History cleared") }, { tell("Some of it could not be cleared") })
@@ -696,13 +707,36 @@ class BrowserActivity : ComponentActivity() {
         }
     }
 
+    // Privacy
+
+    /** The empty start screen changes at once. Pages that are open stay as they are. */
+    private fun switchPrivate(isOn: Boolean) {
+        if (tab.isHome && tab.isPrivate != isOn) { val old = tab; show(homeTab(isOn)); close(old) }
+        tell(if (isOn) "New tabs are private now. They keep no history, cookies or sign-ins." else "New tabs keep your history and sign-ins again.")
+    }
+
+    private fun showAccess() {
+        val sheet = Sheet(this, "What Visor can see", "Your photos, files, contacts, messages, location, camera, microphone and other apps are closed to Visor, and to every website in it. Android makes sure of that.")
+        sheet.show(listOf(
+            Row("Internet", "To open websites and save videos", R.drawable.ic_globe),
+            Row("Notifications", "Only to show how saving goes, and new versions of Visor", R.drawable.ic_download),
+            Row("Its own updates", "Android checks that each one comes from the same maker", R.drawable.ic_reload),
+            Row("Check it in Android's settings", icon = R.drawable.ic_settings, onClick = { sheet.close(); runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) } }),
+        ))
+    }
+
+    private fun showBlockerSettings() {
+        val page = Engine.blocker?.metaData?.optionsPageUrl?.ifEmpty { null } ?: return tell("The ad blocker is not ready yet.")
+        load(homeTab(false), page)
+    }
+
     // Ad blocking
 
     private fun connectBlocker() {
         val blocker = Engine.blocker ?: return
         blocker.setTabDelegate(object : WebExtension.TabDelegate {
             override fun onNewTab(extension: WebExtension, details: WebExtension.CreateTabDetails): GeckoResult<GeckoSession> {
-                val opened = newTab().apply { url = details.url.orEmpty().ifEmpty { "about:blank" }; title = "uBlock Origin" }
+                val opened = newTab(false).apply { url = details.url.orEmpty().ifEmpty { "about:blank" }; title = "uBlock Origin" }
                 showWhenOpen(opened)
                 return GeckoResult.fromValue(opened.session)
             }

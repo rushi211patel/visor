@@ -27,9 +27,9 @@ object Memory {
     /** The film to continue on the start screen. It says where the film was, never the address of the video itself. */
     data class Film(val title: String, /** The page, or the number of the download. */ val key: String, val isSaved: Boolean, val position: Long, val length: Long)
 
-    /** The switches of the protection screen. All start on. */
-    enum class Rule { POPUPS, DANGER, FOLLOWING }
-    fun has(rule: Rule) = store.getBoolean("rule_$rule", true)
+    /** The switches of the protection screen. All start on, except that every tab is private. */
+    enum class Rule { POPUPS, DANGER, FOLLOWING, PRIVATE }
+    fun has(rule: Rule) = store.getBoolean("rule_$rule", rule != Rule.PRIVATE)
     fun set(rule: Rule, on: Boolean) = store.edit { putBoolean("rule_$rule", on) }
 
     var audioLanguage: String?
@@ -74,8 +74,8 @@ object Memory {
         set(value) = store.edit { putString("last", value?.run { JSONObject().put("title", title).put("key", key).put("saved", isSaved).put("position", position).put("length", length).toString() }) }
 
     fun visited(url: String, title: String) {
-        if (!url.startsWith("http")) return
-        visits = (listOf(Visit(url, title.ifBlank { url })) + visits.filter { it.url != url }).take(200)
+        if (!url.startsWith("http") || Address.isSearch(url)) return
+        visits = (listOf(Visit(url, title.ifBlank { url })) + visits.filter { it.url != url && !Address.isSearch(it.url) }).take(200)
     }
 
     fun position(of: String): Long = positions.getLong(of, 0)

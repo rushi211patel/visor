@@ -62,7 +62,7 @@
                 <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_search" android:tint="@color/text" android:importantForAccessibility="no" />
                 <EditText android:id="@+id/address" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:paddingHorizontal="10dp" android:background="@null"
                     android:hint="@string/address" android:textSize="17sp" android:textColor="@color/text" android:textColorHint="@color/soft" android:inputType="textUri|textNoSuggestions"
-                    android:imeOptions="actionGo|flagNoExtractUi" android:singleLine="true" android:selectAllOnFocus="true" android:importantForAutofill="no" />
+                    android:imeOptions="actionGo|flagNoExtractUi|flagNoPersonalizedLearning" android:singleLine="true" android:selectAllOnFocus="true" android:importantForAutofill="no" />
                 <TextView android:id="@+id/paste" style="@style/Label" android:layout_height="48dp" android:paddingHorizontal="16dp" android:drawablePadding="7dp" android:background="@drawable/small_strong"
                     android:drawableStart="@drawable/ic_link" android:text="@string/paste" android:textColor="@color/on_strong" android:drawableTint="@color/on_strong" />
                 <ImageButton android:id="@+id/clear" style="@style/Tool" android:src="@drawable/ic_close" android:contentDescription="@string/clear" android:visibility="gone" />

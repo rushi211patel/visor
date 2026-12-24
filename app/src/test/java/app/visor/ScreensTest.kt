@@ -72,6 +72,13 @@ abstract class ScreensTest(private val theme: String) {
             home.showShield(if (film == null) Engine.Shield.GETTING else Engine.Shield.ON)
             draw(view.root, name)
         }
+        val view = browser()
+        view.home.root.isVisible = true
+        view.field.isVisible = true
+        view.nav.isVisible = true
+        view.navHome.isActivated = true
+        Home(view.home, {}, {}).run { showPrivate(Memory.sites); showShield(Engine.Shield.ON) }
+        draw(view.root, "home-private")
     }
 
     @Test fun page() {
@@ -113,7 +120,7 @@ abstract class ScreensTest(private val theme: String) {
         view.protection.root.isVisible = true
         view.nav.isVisible = true
         view.nav.setPadding(16, 20, 16, 20)
-        val screen = Protection(view.protection, {}, {}, {})
+        val screen = Protection(view.protection, {}, {}, {}, {}, {}, {})
         screen.show(Engine.Shield.ON, "archive.org", "31")
         draw(view.root, "protection")
         screen.show(Engine.Shield.FAILED, "", "")
@@ -159,6 +166,9 @@ abstract class ScreensTest(private val theme: String) {
         Sheet(activity, "Night of the Living Dead", "No video found yet. Start it on the page, and Play and Save appear.").show(listOf(Row("Reload", icon = R.drawable.ic_reload, onClick = {}), Row("Home", icon = R.drawable.ic_home, onClick = {}),
             Row("Add to the start screen", icon = R.drawable.ic_add, onClick = {}), Row("Desktop version", "On for this tab", R.drawable.ic_globe, isChosen = true, onClick = {})))
         drawSheet("more")
+        Sheet(activity, "Tabs").show(listOf(Row("New tab", icon = R.drawable.ic_add, onClick = {}), Row("New private tab", "Keeps no history, cookies or sign-ins", R.drawable.ic_private, onClick = {}),
+            Row("Sintel, a short film", "archive.org", R.drawable.ic_globe, action = R.drawable.ic_close, onClick = {}), Row("NASA Live", "Private · nasa.gov", R.drawable.ic_private, isChosen = true, action = R.drawable.ic_close, onClick = {})))
+        drawSheet("tabs")
         val version = Updates.Version(7, "1.7", listOf("Original quality is now the rule for playing and saving", "Files save over several connections, which is faster"), 202_000_000, "", Updates.Part("small", 1_400_000), Updates.Part("whole", 95_000_000))
         UpdateSheet(activity, version, {}, {}).show()
         drawSheet("update")
