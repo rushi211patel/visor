@@ -37,6 +37,8 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /** Saves the test films from a small website on this computer with the app's own code, as far as a computer without a video chip can. */
@@ -54,6 +56,8 @@ class SavingTest {
         val two = "http://localhost:${door.localPort}"
         val asked = ConcurrentLinkedQueue<Question>()
         @Volatile var answer: (Question) -> Answer? = { null }
+        /** While this is closed, every answer stops in its middle. */
+        @Volatile var gate = CountDownLatch(0)
 
         init { thread(isDaemon = true) { try { while (true) { val visitor = door.accept(); thread(isDaemon = true) { try { visitor.use(::serve) } catch (_: Exception) {} } } } catch (_: Exception) {} } }
 
@@ -74,7 +78,11 @@ class SavingTest {
                     answer.more.forEach { (name, value) -> append("$name: $value\r\n") }
                     append("\r\n")
                 }.toByteArray())
-                output.write(answer.body, from, to - from + 1)
+                val half = (to - from + 1) / 2
+                output.write(answer.body, from, half)
+                output.flush()
+                gate.await(20, TimeUnit.SECONDS)
+                output.write(answer.body, from + half, to - from + 1 - half)
                 output.flush()
             }
         }
@@ -142,6 +150,12 @@ class SavingTest {
         assertEquals(if (video.isPrivate) SAVING_PRIVATE else SAVING, save(video, height, languages))
         waitFor("${video.url} to be saved") { Downloads.all().any { it.request.id !in before && it.state == Download.STATE_COMPLETED } }
         return Downloads.all().first { it.request.id !in before }
+    }
+
+    /** The only download, once it has failed. The list knows that a moment before the reason is known, so this waits for both. */
+    private fun failed(): Download {
+        waitFor("it to fail") { Downloads.all().singleOrNull()?.run { state == Download.STATE_FAILED && Memory.trouble(request.id) != Downloads.Trouble.NONE } == true }
+        return Downloads.all().single()
     }
 
     private fun stream(name: String, kind: String) = Video("${site.one}/media/$name", kind, title = "Test film", page = "${site.one}/film", heights = listOf(1080, 720, 360), languages = listOf("eng", "hin"))
@@ -250,8 +264,7 @@ class SavingTest {
         // Without the address that led to it, only the page can give a new one.
         Downloads.manager.minRetryCount = 0
         save(video.copy(asked = ""))
-        waitFor("it to fail") { Downloads.all().singleOrNull()?.state == Download.STATE_FAILED }
-        val failed = Downloads.all().single()
+        val failed = failed()
         assertEquals(Downloads.Trouble.LINK, Memory.trouble(failed.request.id))
         assertEquals(SAVING, save(video.copy(url = "${site.one}/v.mp4?token=2", asked = "")))
         waitFor("it to be saved") { Downloads.all().singleOrNull()?.state == Download.STATE_COMPLETED }
@@ -263,8 +276,7 @@ class SavingTest {
         Downloads.manager.minRetryCount = 0
         site.answer = { if ("hls-1080-1.ts" in it.path) Answer(500) else null }
         save(stream("hls.m3u8", "hls"))
-        waitFor("it to fail") { Downloads.all().singleOrNull()?.state == Download.STATE_FAILED }
-        val failed = Downloads.all().single()
+        val failed = failed()
         assertEquals(Downloads.Trouble.CONNECTION, Memory.trouble(failed.request.id))
         assertTrue(site.asked.none { "720" in it.path && it.path.endsWith(".ts") })
         var said = ""
@@ -279,8 +291,11 @@ class SavingTest {
         site.answer = { if (it.path == "/large.mp4") Answer(body = film) else null }
         val video = Video("${site.one}/large.mp4", "file", "video/mp4", 0, "Film", "${site.one}/film")
         room(100_000_000)
+        // However fast this computer is, the file cannot be complete before Visor has looked at the room that is left.
+        site.gate = CountDownLatch(1)
         save(video)
         waitFor("it to stop") { Downloads.all().singleOrNull()?.run { state == Download.STATE_STOPPED && stopReason == NO_SPACE } == true }
+        site.gate.countDown()
         room(64_000_000_000)
         Downloads.continueUnfinished()
         waitFor("it to be saved") { Downloads.all().single().state == Download.STATE_COMPLETED }

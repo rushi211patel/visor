@@ -51,6 +51,7 @@ const pages = {
   '/named': other => `<script>const settings = { file: "${other}/film/film-720.mp4" };</script>`,
   '/slow': () => `<script>fetch('/slow/film-1080.mp4')</script>`,
   '/restless': () => `<script>let number = 0; setInterval(() => fetch('/film/film-720.mp4?' + number++), 5)</script>`,
+  '/dripping': () => `<script>let number = 0; setInterval(() => fetch('/drip/hls.m3u8?' + number++), 100)</script>`,
   '/leads-away': () => `<video controls preload=auto><source src="/film/film-360.mp4" label="360p"><source src="/away.mp4" label="1080p"></video>`,
   '/locked': () => `<video id=v></video><script>setTimeout(() => v.dispatchEvent(new Event('encrypted')), 300)</script>`,
   '/signed-in': other => `<script>fetch('/media/hls.m3u8').then(() => fetch('${other}/media/hls-720-0.ts', { credentials: 'include' }))</script>`,
@@ -85,6 +86,11 @@ export async function openWebsite() {
       if (path === '/data') return send('application/octet-stream', media(part === '0' ? `dash-${id}-init.mp4` : `dash-${id}-${part}.m4s`));
       const name = { 'clip.mp4': 'film-1080.mp4', 'clip_512kb.mp4': 'film-360.mp4', 'clip-two.mp4': 'film-720.mp4' }[path.split('/').pop()] || path.split('/').pop(), type = types[name.split('.').pop()];
       if (path.startsWith('/slow/')) return setTimeout(() => send(type, large(name)), 700);
+      // It begins at once and hands over the rest a moment later.
+      const begin = (head, body) => { response.writeHead(200, head).write(body.subarray(0, 15)); setTimeout(() => response.end(body.subarray(15)), 500); };
+      if (path.startsWith('/drip/')) return begin({ 'content-type': type }, media(name));
+      // Without a type, the browser waits for the first words of this page. Until then, the page before lives on.
+      if (path === '/late') return begin({}, Buffer.from('<!doctype html><title>/late</title><body>A page without a video'));
       if (path.startsWith('/film/')) return send(type, large(name));
       if (path.startsWith('/media/')) return send(type, media(name));
     } catch { /* There is no such film. */ }

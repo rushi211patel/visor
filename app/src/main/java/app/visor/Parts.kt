@@ -54,8 +54,9 @@ class PartsDownloader(private val item: MediaItem, private val source: CacheData
         val saved = AtomicLongArray(LongArray(parts.size) { cache.getCachedBytes(key, parts[it].first, parts[it].second) })
         val waiting = ConcurrentLinkedQueue(parts.indices.toList())
         val inUse = AtomicInteger(CONNECTIONS)
-        val connections = List(CONNECTIONS) {
+        val connections = List(CONNECTIONS) { number ->
             threads.submit {
+                var refusals = 0
                 while (!isCanceled) {
                     val index = waiting.poll() ?: break
                     val (start, length) = parts[index]
@@ -67,12 +68,16 @@ class PartsDownloader(private val item: MediaItem, private val source: CacheData
                             val total = (0 until saved.length()).sumOf(saved::get)
                             listener?.onProgress(size, total, total * 100f / size)
                         }
+                        refusals = 0
                     } catch (problem: IOException) {
-                        // A website that wants fewer connections gets them: this one ends, and the others take over its part.
                         val status = generateSequence<Throwable>(problem) { it.cause }.filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
-                        if (status !in TOO_MANY || inUse.decrementAndGet() < 1) throw problem
+                        if (status !in TOO_MANY) throw problem
                         waiting += index
-                        break
+                        // Many websites count a connection for a moment longer than it lasts, so the first refusal may be a mistake.
+                        // After the second one the website gets the fewer connections that it wants: this one ends, and the others take over its part.
+                        if (++refusals > 1) { if (inUse.decrementAndGet() < 1) throw problem; break }
+                        // Each waits a little longer than the one before, so that they do not all come back at once.
+                        Thread.sleep(300L + 90 * number)
                     } finally { running -= part }
                 }
             }
