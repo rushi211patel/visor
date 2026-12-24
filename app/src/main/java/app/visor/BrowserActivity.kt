@@ -602,7 +602,10 @@ class BrowserActivity : ComponentActivity() {
         controls.follow(if (on) tab.film else null)
         if (!on) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         // Beside the camera, black belongs to the film. Visor's blue would look like a strip on it.
-        view.root.setBackgroundColor(getColor(if (on) R.color.black else R.color.background))
+        val behind = getColor(if (on) R.color.black else R.color.background)
+        view.root.setBackgroundColor(behind)
+        // While the phone turns, the page does not reach over the whole screen yet. The engine fills the rest.
+        view.page.session?.compositorController?.clearColor = behind
         ViewCompat.requestApplyInsets(view.root)
         refresh()
     }

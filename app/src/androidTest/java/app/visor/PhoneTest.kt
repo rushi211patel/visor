@@ -1,5 +1,6 @@
 package app.visor
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Activity
 import android.content.Intent
 import android.content.res.Configuration
@@ -10,6 +11,7 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.offline.Download
 import androidx.test.platform.app.InstrumentationRegistry
@@ -315,6 +317,17 @@ class VisorTest : PhoneTest() {
         send(MotionEvent.ACTION_UP, places.last())
     }
 
+    /** The first time that an app fills the screen, Android lays a note over it that says how to leave. It takes every touch until someone has read it. */
+    private fun closeNoteAboutFullScreen() {
+        val hand = tools.uiAutomation
+        hand.serviceInfo = hand.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
+        repeat(20) {
+            val button = hand.windows.firstNotNullOfOrNull { window -> window.root?.findAccessibilityNodeInfosByText("Got it")?.firstOrNull() }
+            if (button?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true) return
+            Thread.sleep(150)
+        }
+    }
+
     private fun slide(across: Float, from: Float, to: Float) = finger(*Array(15) { across to from + (to - from) * it / 14 })
 
     @Test fun h_laysControlsOverAPageInFullScreen() {
@@ -330,8 +343,17 @@ class VisorTest : PhoneTest() {
         fun part(id: Int) = over.findViewById<View>(id)
         waitFor("the controls") { part(R.id.buttons).takeIf { it.isShown } }
         waitFor("the phone to turn") { screen.takeIf { it.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE } }
+        closeNoteAboutFullScreen()
+        Thread.sleep(1000)
+        // The page knows its new width by now, and says whether there are bars.
+        onScreen { screen.window.decorView.run { assertTrue("$width x $height", width > height) } }
+        finger(0.5f to 0.5f)
+        if (onScreen { !part(R.id.buttons).isShown }) finger(0.5f to 0.5f)
         waitFor("the zoom button") { part(R.id.fit).takeIf { it.isShown } }
+        // The page counts its taps five times a second.
+        Thread.sleep(500)
         picture("page-controls")
+        val taps = onScreen { page()!!.getInt("taps") }
 
         slide(0.8f, 0.75f, 0.35f)
         val loud = sound.getStreamVolume(AudioManager.STREAM_MUSIC)
@@ -348,11 +370,11 @@ class VisorTest : PhoneTest() {
         picture("page-locked")
         onScreen { screen.onBackPressedDispatcher.onBackPressed() }
         Thread.sleep(800)
-        // Only the first tap was for the page.
-        assertEquals(listOf(true, 1), onScreen { page()!!.run { listOf(getBoolean("isFull"), getInt("taps")) } })
+        // Neither the slides nor a tap on the locked film reached the page.
+        assertEquals(listOf(true, taps), onScreen { page()!!.run { listOf(getBoolean("isFull"), getInt("taps")) } })
         onScreen { part(R.id.unlock).performClick() }
         finger(0.5f to 0.5f)
-        waitFor("a tap for the page") { page()?.takeIf { it.getInt("taps") == 2 } }
+        waitFor("a tap for the page") { page()?.takeIf { it.getInt("taps") == taps + 1 } }
         onScreen { screen.onBackPressedDispatcher.onBackPressed() }
         waitFor("the page as before") { page()?.takeIf { !it.getBoolean("isFull") && it.getString("scale") == "none" && !over.isShown } }
         assertEquals(-1f, onScreen { screen.window.attributes.screenBrightness })

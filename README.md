@@ -104,6 +104,8 @@ When all of that went well, the same code becomes a new version of **Visor Test*
 2. Visor Test on the phone offers the update. Use it for a while, also to see whether saved videos and tabs survive the update.
 3. When it is good, the same code goes to `main`, and Visor offers it.
 
+While the virtual phone is busy, another computer runs the tests and builds the app, so nothing waits without need. `release/app-files` names what is in the app. A push that changes nothing of it, such as one to the tests, is tried but makes no new version, neither of Visor Test nor of Visor.
+
 To get Visor Test the first time, open the release called "Visor Test" on GitHub with the phone and tap the newest `Visor-Test-….apk`. After that it finds its updates by itself. It can be removed without losing anything in Visor.
 
 All test versions share that one release, which `release/test.sh` fills and which keeps the last three. It is marked as a pre-release, and Visor asks only for the newest finished release, so the two never mix.
@@ -112,12 +114,12 @@ All test versions share that one release, which `release/test.sh` fills and whic
 
 Every push to `main` becomes a new version, see `.github/workflows/release.yml`:
 
-1. GitHub runs the tests, builds the app with the next number and signs it.
+1. GitHub runs the tests, unless the very same files have passed them as Visor Test. Then it builds the app with the next number and signs it.
 2. `release/pack.mjs` compares it with the last three versions and writes a small file for each, with only what changed.
 3. Everything is put in a new release. The subjects of the commits become the notes that Visor shows.
 4. Visor looks for a new version when it opens and asks on the start screen. "Later" means tomorrow. The update is also under More.
 
-The first time, Android asks whether Visor may install its own updates. A push that changes only `.md` files makes no new version.
+The first time, Android asks whether Visor may install its own updates. A push that changes nothing in the app makes no new version.
 
 The build needs two secrets in the settings of the repository, under Secrets and variables, Actions:
 

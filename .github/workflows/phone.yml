@@ -1,5 +1,6 @@
 # Runs Visor on a virtual phone before it becomes a new version. Push to the branch "try" to start it.
-# When that went well, the same code becomes a new version of Visor Test, which offers it on the user's phone.
+# Meanwhile, another computer runs the tests and builds the app. When all of that went well, it becomes a new version of Visor Test.
+# A push without a change in the app itself, such as one to the tests or to these steps, is tried as well but makes no new version.
 # The report and its pictures are put in the branch "report", which always holds only the last one.
 name: Try on a phone
 on:
@@ -8,7 +9,7 @@ on:
     paths-ignore: ['**.md', 'licenses/**']
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: phone
   cancel-in-progress: true
@@ -16,6 +17,9 @@ jobs:
   phone:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    # For the branch "report".
+    permissions:
+      contents: write
     env:
       # Android's tools would otherwise look for the virtual phone in different folders.
       ANDROID_AVD_HOME: /home/runner/avd
@@ -25,7 +29,15 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-          cache: gradle
+      # What was downloaded for building. Each job needs other parts of it, so each has its own.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.m2/repository
+          key: phone-${{ hashFiles('**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: phone-
       # The limits in gradle.properties are for a small laptop. This computer has more.
       - run: mkdir -p ~/.gradle && printf 'org.gradle.workers.max=4\norg.gradle.jvmargs=-Xmx5g\n' >> ~/.gradle/gradle.properties
 
@@ -39,8 +51,9 @@ jobs:
           mkdir -p "$ANDROID_AVD_HOME" report
           echo no | "$tools/avdmanager" create avd -n phone -k "$image" -d pixel_6
           nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -memory 4096 -cores 4 > report/phone.txt 2>&1 &
-          # Without a phone there is no point in building.
-          timeout 60 "$ANDROID_HOME/platform-tools/adb" wait-for-device || { cat report/phone.txt; df -h / >> report/phone.txt; echo "::error::The virtual phone did not start."; exit 1; }
+          # It starts while the app is being built. Only if it stopped at once, there is no point in building.
+          sleep 5
+          kill -0 $! || { cat report/phone.txt; df -h / >> report/phone.txt; echo "::error::The virtual phone did not start."; exit 1; }
 
       - name: Build
         run: sh gradlew assembleDebug assembleDebugAndroidTest -Pvisor.chip=x86_64
@@ -48,8 +61,10 @@ jobs:
       - name: Try
         run: |
           adb="$ANDROID_HOME/platform-tools/adb"
-          timeout 150 "$adb" wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 1; done'
+          timeout 150 "$adb" wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 1; done' || { tail -40 report/phone.txt; echo "::error::The virtual phone did not start."; exit 1; }
           "$adb" shell settings put global window_animation_scale 0
+          # Android's own note about the full screen has been read. It would lie over the film and take the taps.
+          "$adb" shell settings put secure immersive_mode_confirmations confirmed
           "$adb" install -g app/build/outputs/apk/debug/app-debug.apk
           "$adb" install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           # A virtual phone has no graphics chip, so the engine draws without one. This is read only in test builds.
@@ -80,15 +95,13 @@ jobs:
           git -c user.name=visor -c user.email=visor@users.noreply.github.com commit -q -m "The last try, of $GITHUB_SHA"
           git push -q --force "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" report
 
-  test-version:
-    # Only what the virtual phone found no fault with, and only from this branch.
-    needs: phone
-    if: github.ref == 'refs/heads/try'
+  build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 30
     env:
       NUMBER: ${{ github.run_number }}
-      GH_TOKEN: ${{ github.token }}
+    outputs:
+      new: ${{ steps.app.outputs.new }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -97,7 +110,15 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-          cache: gradle
+      # What was downloaded for building. Each job needs other parts of it, so each has its own.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.m2/repository
+          key: build-${{ hashFiles('**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: build-
       - run: mkdir -p ~/.gradle && printf 'org.gradle.workers.max=4\norg.gradle.jvmargs=-Xmx5g\n' >> ~/.gradle/gradle.properties
 
       - name: Test
@@ -110,7 +131,19 @@ jobs:
         run: |
           awk -F'"' '/<testcase /{name=$2} /<failure /{print "::error::" name ": " substr($2, 1, 300)}' app/build/test-results/testDebugUnitTest/*.xml || true
 
+      # The tag "test" is at the last version of Visor Test. A phone would otherwise be offered the app that it already has.
+      - name: Look for a change in the app
+        id: app
+        if: github.ref == 'refs/heads/try'
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] && git diff --quiet refs/tags/test HEAD -- $(cat release/app-files); then
+            echo "::notice::Nothing changed in the app itself, so there is no new version of Visor Test."
+          else
+            echo "new=yes" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Build
+        if: steps.app.outputs.new == 'yes'
         env:
           KEY: ${{ secrets.VISOR_KEY }}
           VISOR_KEY_PASSWORD: ${{ secrets.VISOR_KEY_PASSWORD }}
@@ -124,5 +157,34 @@ jobs:
           signer=$("$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner" verify --print-certs app/build/outputs/apk/trial/app-trial.apk)
           grep -qi "SHA-256 digest: $(cat release/key.sha256)" <<< "$signer" || { echo "::error::The app is not signed with Visor's key."; exit 1; }
 
+      - name: Hand over
+        if: steps.app.outputs.new == 'yes'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app
+          path: app/build/outputs/apk/trial/app-trial.apk
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  test-version:
+    # Only what the tests and the virtual phone found no fault with.
+    needs: [phone, build]
+    if: needs.build.outputs.new == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      NUMBER: ${{ github.run_number }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: app
+          path: ${{ runner.temp }}/app
       - name: Publish
-        run: bash release/test.sh app/build/outputs/apk/trial/app-trial.apk
+        run: bash release/test.sh "$RUNNER_TEMP/app/app-trial.apk"

@@ -18,6 +18,7 @@ import app.visor.databinding.PageControlsBinding
 import app.visor.databinding.PlayerBinding
 import app.visor.databinding.SegmentBinding
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -109,9 +110,23 @@ abstract class ScreensTest(private val theme: String) {
 
         // One film is at the top, and nothing below it. Without a film there is nothing to remove.
         home.show(films.take(1), emptyList(), emptyList())
+        view.root.isVisible = true
+        draw(view.root, "home-one")
         assertEquals(listOf(true, false, false), listOf(view.remove, view.watching, view.filmsLine).map { it.isVisible })
         home.show(emptyList(), emptyList(), emptyList())
         assertEquals(listOf(false, false), listOf(view.remove, view.watching).map { it.isVisible })
+        // The long question has its own place below the button. On a phone that lies on its side, it fits beside the button, until the phone is turned.
+        // The screen here is so wide that this is true for large text as well.
+        fun isClear() = view.title.top + view.film.top >= view.visor.bottom
+        draw(view.root, "home-cleared")
+        assertTrue("Below the button", isClear())
+        val screen = activity.resources.displayMetrics
+        draw(view.root, "home-sideways", width = (1000 * screen.density).toInt(), height = screen.widthPixels)
+        assertEquals("Beside the button, where there is room", false, isClear())
+        // The app fills the screen in once more as soon as the phone turns, when the layout is still the wide one.
+        home.show(emptyList(), emptyList(), emptyList())
+        draw(view.root, "home-turned")
+        assertTrue("Below the button again", isClear())
         home.showPrivate(emptyList())
         assertEquals(false, view.remove.isVisible)
     }

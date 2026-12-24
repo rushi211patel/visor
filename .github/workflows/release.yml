@@ -3,7 +3,8 @@ name: New version
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md', 'licenses/**']
+    # What is not in the app makes no new version.
+    paths-ignore: ['**.md', 'licenses/**', 'tests/**', 'app/src/test/**', 'app/src/androidTest/**', '.github/**', '.gitignore', '.gitattributes']
   workflow_dispatch:
 permissions:
   contents: write
@@ -25,12 +26,22 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-          cache: gradle
+      # What was downloaded for building. Each job needs other parts of it, so each has its own.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.m2/repository
+          key: release-${{ hashFiles('**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: release-
       # The limits in gradle.properties are for a small laptop. This computer has more.
       - run: mkdir -p ~/.gradle && printf 'org.gradle.workers.max=4\norg.gradle.jvmargs=-Xmx5g\n' >> ~/.gradle/gradle.properties
 
       - name: Test
         run: |
+          # The tag "test" is at the last version of Visor Test. The very same files have passed every test on the way there.
+          if git diff --quiet refs/tags/test HEAD; then echo "::notice::Tested already, as Visor Test."; exit 0; fi
           node --test tests/*.mjs
           sh gradlew testDebugUnitTest
 
@@ -59,7 +70,8 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk out/Visor.apk
           # The tag "test" belongs to Visor Test.
           last=$(git describe --tags --match 'v*' --abbrev=0 2>/dev/null || true)
-          git log --format=%s ${last:+"$last..HEAD"} | head -5 > notes.txt
+          git log --format=%s ${last:+"$last..HEAD"} -- $(cat release/app-files) > all.txt
+          head -5 all.txt > notes.txt
           # Phones on one of the last three versions get only what changed. Older ones get the whole app.
           known=()
           for tag in $(gh release list --exclude-drafts --exclude-pre-releases --limit 3 --json tagName --jq '.[].tagName'); do

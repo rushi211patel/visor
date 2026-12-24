@@ -13,7 +13,8 @@ names() { gh release view test --json assets --jq '.assets[].name' | tr -d '\r';
 
 # What is new since the last test version. The first time, or when a version is made once more, what Visor does not have yet.
 if last=$(git rev-parse --quiet --verify 'refs/tags/test^{commit}') && [ "$last" != "$(git rev-parse HEAD)" ]; then range=("$last..HEAD"); else range=(--cherry-pick --right-only origin/main...HEAD); fi
-git log --no-merges --format=%s "${range[@]}" > "$work/all.txt"
+# Only what changed in the app: whoever reads this does not see the tests.
+git log --no-merges --format=%s "${range[@]}" -- $(cat release/app-files) > "$work/all.txt"
 head -5 "$work/all.txt" > "$work/notes.txt"
 
 cat > "$work/about.md" <<TEXT
