@@ -109,6 +109,14 @@ abstract class ScreensTest(private val theme: String) {
             view.messageText.text = "Opened in the background"
             view.messageAction.text = "Show"
             draw(view.root, if (isSmall) "page-small" else "page")
+            if (!isSmall) continue
+            view.foundSmallText.text = "Protected video"
+            view.foundSmallText.setBackgroundResource(R.drawable.button_bar)
+            view.foundSmallText.setTextColor(activity.getColor(R.color.text))
+            view.foundSmallText.compoundDrawableTintList = android.content.res.ColorStateList.valueOf(activity.getColor(R.color.text))
+            view.foundSmallText.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_secure, 0, 0, 0)
+            view.message.isVisible = false
+            draw(view.root, "page-note")
         }
     }
 
@@ -136,11 +144,11 @@ abstract class ScreensTest(private val theme: String) {
         draw(view.root, "protection-off")
     }
 
-    private fun download(title: String, state: Int, percent: Float = 100f, bytes: Long = 1_200_000_000): Download {
-        val video = Video("https://a.example/$title", "hls", title = title, languages = listOf("hi", "en"))
+    private fun download(title: String, state: Int, percent: Float = 100f, bytes: Long = 1_200_000_000, stop: Int = PAUSED_BY_USER): Download {
+        val video = Video("https://a.example/$title", "hls", title = title, page = "https://a.example/", languages = listOf("hi", "en"), heights = listOf(1080, 720), height = 1080)
         val progress = DownloadProgress().apply { bytesDownloaded = bytes; percentDownloaded = percent }
         val reason = if (state == Download.STATE_FAILED) Download.FAILURE_REASON_UNKNOWN else Download.FAILURE_REASON_NONE
-        return Download(DownloadRequest.Builder(title, android.net.Uri.parse(video.url)).setData(video.toBytes()).build(), state, 0, 0, C.LENGTH_UNSET.toLong(), if (state == Download.STATE_STOPPED) PAUSED_BY_USER else 0, reason, progress)
+        return Download(DownloadRequest.Builder(title, android.net.Uri.parse(video.url)).setData(video.toBytes()).build(), state, 0, 0, C.LENGTH_UNSET.toLong(), if (state == Download.STATE_STOPPED) stop else 0, reason, progress)
     }
 
     @Test fun saved() {
@@ -152,7 +160,10 @@ abstract class ScreensTest(private val theme: String) {
         val lists = mapOf(
             "saved" to listOf(download("Night of the Living Dead", Download.STATE_DOWNLOADING, 62f, 740_000_000)) + ready,
             "saved-stopped" to listOf(download("Newton", Download.STATE_STOPPED, 40f), download("A film with a rather long name that needs a second line", Download.STATE_FAILED, 12f)) + ready.take(1),
+            "saved-trouble" to listOf(download("Newton", Download.STATE_FAILED, 12f), download("Rebecca", Download.STATE_FAILED, 71f), download("Metropolis", Download.STATE_STOPPED, 40f, stop = NO_SPACE)),
             "saved-empty" to emptyList())
+        Memory.setTrouble("Newton", Downloads.Trouble.LINK)
+        Memory.setTrouble("Rebecca", Downloads.Trouble.CONNECTION)
         for ((name, list) in lists) {
             val view = browser()
             view.videos.root.isVisible = true
@@ -162,17 +173,34 @@ abstract class ScreensTest(private val theme: String) {
             view.videos.partSaved.isActivated = true
             listOf(view.videos.find, view.videos.sort, view.videos.file).forEach { it.isVisible = false }
             view.videos.free.text = "64 GB free"
-            Saved(view.videos.saved, activity, {}) { _, _, _ -> }.fill(list)
+            val saved = Saved(view.videos.saved, activity, {}) { _, _, _ -> }
+            // Three seconds of saving, so that it knows how fast it goes.
+            if (name == "saved") for (second in 9 downTo 1) {
+                saved.fill(listOf(download("Night of the Living Dead", Download.STATE_DOWNLOADING, 62f - second, 740_000_000L - second * 4_100_000)) + ready)
+                org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(1))
+            }
+            saved.fill(list)
             draw(view.root, name)
         }
+        // What can be done with one that failed.
+        val view = browser()
+        view.videos.root.isVisible = true
+        listOf(view.videos.find, view.videos.sort, view.videos.file).forEach { it.isVisible = false }
+        Saved(view.videos.saved, activity, {}) { _, _, _ -> }.fill(lists.getValue("saved-trouble"))
+        draw(view.root, "saved-trouble")
+        view.videos.saved.findViewHolderForAdapterPosition(1)!!.itemView.performClick()
+        drawSheet("saved-more")
     }
 
     @Test fun sheets() {
-        val video = Video("https://media.example/x.m3u8", "hls", title = "Night of the Living Dead", heights = listOf(1080, 720, 480), languages = listOf("en", "hi", "ta"))
+        val video = Video("https://media.example/x.m3u8", "hls", title = "Night of the Living Dead", heights = listOf(1080, 720, 480), languages = listOf("en", "hi", "ta"), rates = listOf(5_200_000, 2_800_000, 1_100_000), duration = 5_760_000)
         Options(activity, listOf(video, Video("https://media.example/trailer.mp4", "file", "video/mp4", 24_000_000)), { _, _ -> }, { _, _ -> }).show()
         drawSheet("options")
         Options(activity, listOf(Video("https://media.example/x.mp4", "file", "video/mp4", 424_000_000, title = "Newton")), { _, _ -> }, { _, _ -> }).show()
         drawSheet("options-simple")
+        val files = listOf(2160 to 2_400_000_000L, 1080 to 900_000_000L, 720 to 424_000_000L, 480 to 210_000_000L, 360 to 98_000_000L).map { (height, size) -> Version("https://media.example/$height.mp4", height, size, "video/mp4") }
+        Options(activity, listOf(Video("https://media.example/360.mp4", "file", "video/mp4", 98_000_000, title = "Newton", versions = files)), { _, _ -> }, { _, _ -> }).show()
+        drawSheet("options-files")
         Sheet(activity, "Language").show(listOf(Row("Hindi", isChosen = true, onClick = {}), Row("Tamil", onClick = {}), Row("English", "5.1 surround", onClick = {})))
         drawSheet("language")
         Sheet(activity, "Night of the Living Dead", "No video found yet. Start it on the page, and Play and Save appear.")
@@ -272,6 +300,12 @@ abstract class ScreensTest(private val theme: String) {
         view.problemRetry.isVisible = false
         view.problem.isVisible = true
         draw(view.root, "problem", 1720, 822)
+        view.problemTitle.text = "The original quality does not play"
+        view.problemDetail.text = "The website did not hand it over. You can try again, or watch it a little less sharp."
+        view.problemRetry.isVisible = true
+        view.problemLower.isVisible = true
+        view.problemLower.text = activity.getString(R.string.play_lower, 720)
+        draw(view.root, "problem-lower", 1720, 822)
     }
 
     @Test fun icon() {

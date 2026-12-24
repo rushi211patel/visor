@@ -1,0 +1,332 @@
+package app.visor
+
+import android.media.MediaCodecInfo
+import android.media.MediaFormat
+import android.net.Uri
+import android.os.Looper
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSourceInputStream
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.exoplayer.offline.Download
+import androidx.media3.exoplayer.offline.DownloadRequest
+import androidx.media3.exoplayer.offline.DownloadService
+import androidx.media3.exoplayer.scheduler.Requirements
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.inspector.MetadataRetriever
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.MediaCodecInfoBuilder
+import org.robolectric.shadows.ShadowMediaCodecList
+import org.robolectric.shadows.ShadowStatFs
+import java.io.File
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.concurrent.thread
+
+/** Saves the test films from a small website on this computer with the app's own code, as far as a computer without a video chip can. */
+@UnstableApi
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class SavingTest {
+    private class Answer(val status: Int = 200, val type: String = "video/mp4", val body: ByteArray = ByteArray(0), val more: Map<String, String> = emptyMap())
+    private class Question(val host: String, val path: String, val headers: Map<String, String>)
+
+    /** It answers under two names, 127.0.0.1 and localhost, which are two websites. */
+    private inner class Site : AutoCloseable {
+        private val door = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+        val one = "http://127.0.0.1:${door.localPort}"
+        val two = "http://localhost:${door.localPort}"
+        val asked = ConcurrentLinkedQueue<Question>()
+        @Volatile var answer: (Question) -> Answer? = { null }
+
+        init { thread(isDaemon = true) { try { while (true) { val visitor = door.accept(); thread(isDaemon = true) { try { visitor.use(::serve) } catch (_: Exception) {} } } } catch (_: Exception) {} } }
+
+        private fun serve(visitor: Socket) {
+            val input = visitor.getInputStream().bufferedReader()
+            val output = visitor.getOutputStream()
+            while (true) {
+                val path = input.readLine()?.split(' ')?.getOrNull(1) ?: return
+                val headers = generateSequence { input.readLine()?.ifEmpty { null } }.associate { it.substringBefore(':').lowercase() to it.substringAfter(':').trim() }
+                val question = Question(headers["host"].orEmpty().substringBefore(':'), path, headers).also(asked::add)
+                val answer = answer(question) ?: file(path) ?: Answer(404)
+                val part = Regex("""bytes=(\d+)-(\d*)""").find(headers["range"].orEmpty())?.takeIf { answer.status == 200 }
+                val from = part?.groupValues?.get(1)?.toInt() ?: 0
+                val to = minOf(part?.groupValues?.get(2)?.toIntOrNull() ?: answer.body.lastIndex, answer.body.lastIndex)
+                output.write(buildString {
+                    append("HTTP/1.1 ${if (part != null) 206 else answer.status} X\r\nContent-Type: ${answer.type}\r\nContent-Length: ${to - from + 1}\r\n")
+                    if (part != null) append("Content-Range: bytes $from-$to/${answer.body.size}\r\n")
+                    answer.more.forEach { (name, value) -> append("$name: $value\r\n") }
+                    append("\r\n")
+                }.toByteArray())
+                output.write(answer.body, from, to - from + 1)
+                output.flush()
+            }
+        }
+
+        private fun file(path: String): Answer? = File("../tests/media/${path.substringAfterLast('/').substringBefore('?')}").takeIf { path.startsWith("/media/") && it.isFile }?.let {
+            Answer(type = when (it.extension) { "m3u8" -> "application/vnd.apple.mpegurl"; "mpd" -> "application/dash+xml"; "ts" -> "video/mp2t"; "webm" -> "video/webm"; else -> "video/mp4" }, body = it.readBytes())
+        }
+
+        override fun close() = door.close()
+    }
+
+    private val site = Site()
+    private val main get() = shadowOf(Looper.getMainLooper())
+
+    private fun decoder(name: String, type: String, setUp: MediaCodecInfoBuilder.CodecCapabilitiesBuilder.() -> Unit) = ShadowMediaCodecList.addCodec(MediaCodecInfoBuilder.newBuilder().setName(name).setCapabilities(
+        MediaCodecInfoBuilder.CodecCapabilitiesBuilder.newBuilder().setMediaFormat(MediaFormat().apply { setString(MediaFormat.KEY_MIME, type) }).apply(setUp).build()).build())
+
+    @Before fun start() {
+        val level = MediaCodecInfo.CodecProfileLevel().apply { profile = MediaCodecInfo.CodecProfileLevel.AVCProfileHigh; level = MediaCodecInfo.CodecProfileLevel.AVCLevel52 }
+        decoder("test.avc", "video/avc") { setProfileLevels(arrayOf(level)); setColorFormats(intArrayOf(MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)) }
+        decoder("test.aac", "audio/mp4a-latm") { setProfileLevels(arrayOf(MediaCodecInfo.CodecProfileLevel().apply { profile = MediaCodecInfo.CodecProfileLevel.AACObjectLC })) }
+        room(64_000_000_000)
+        Downloads.manager.requirements = Requirements(0)
+        Downloads.manager.resumeDownloads()
+        waitFor("a start") { Downloads.manager.isInitialized }
+    }
+
+    @After fun stop() {
+        Downloads.all().forEach { Downloads.manager.removeDownload(it.request.id) }
+        waitFor("an empty list") { Downloads.all().isEmpty() && Downloads.manager.isIdle }
+        site.close()
+    }
+
+    /** How much is free on this phone. */
+    private fun room(bytes: Long) = ShadowStatFs.registerStats(RuntimeEnvironment.getApplication().filesDir, (100_000_000_000 / 4096).toInt(), (bytes / 4096).toInt(), (bytes / 4096).toInt())
+
+    private fun waitFor(what: String, isDone: () -> Boolean) {
+        val end = System.currentTimeMillis() + 20_000
+        while (!isDone()) {
+            if (System.currentTimeMillis() > end) throw AssertionError("Not in time: $what. ${Downloads.all().map { "${it.state} ${it.percentDownloaded}% ${Memory.trouble(it.request.id)}" }}")
+            // The clock of this pretended phone stands still unless it is moved.
+            main.idleFor(java.time.Duration.ofMillis(10))
+            // The service has no phone to run on here, so what it was asked for is handed over.
+            generateSequence { shadowOf(RuntimeEnvironment.getApplication()).nextStartedService }.forEach { wish ->
+                val id = wish.getStringExtra(DownloadService.KEY_CONTENT_ID)
+                when (wish.action) {
+                    DownloadService.ACTION_ADD_DOWNLOAD -> Downloads.manager.addDownload(wish.getParcelableExtra(DownloadService.KEY_DOWNLOAD_REQUEST, DownloadRequest::class.java)!!)
+                    DownloadService.ACTION_REMOVE_DOWNLOAD -> Downloads.manager.removeDownload(id!!)
+                    DownloadService.ACTION_SET_STOP_REASON -> Downloads.manager.setStopReason(id, wish.getIntExtra(DownloadService.KEY_STOP_REASON, 0))
+                }
+            }
+            Thread.sleep(5)
+        }
+    }
+
+    private fun save(video: Video, height: Int = ORIGINAL, languages: Set<String> = emptySet()): String {
+        var said = ""
+        Downloads.add(video, height, languages) { said = it }
+        waitFor("an answer") { said.isNotEmpty() }
+        return said
+    }
+
+    private fun saved(video: Video, height: Int = ORIGINAL, languages: Set<String> = emptySet()): Download {
+        val before = Downloads.all().map { it.request.id }
+        assertEquals(if (video.isPrivate) SAVING_PRIVATE else SAVING, save(video, height, languages))
+        waitFor("${video.url} to be saved") { Downloads.all().any { it.request.id !in before && it.state == Download.STATE_COMPLETED } }
+        return Downloads.all().first { it.request.id !in before }
+    }
+
+    private fun stream(name: String, kind: String) = Video("${site.one}/media/$name", kind, title = "Test film", page = "${site.one}/film", heights = listOf(1080, 720, 360), languages = listOf("eng", "hin"))
+
+    /** What is in a saved video, read without any website. */
+    private fun formats(download: Download): List<Format> {
+        val sources = DefaultMediaSourceFactory(RuntimeEnvironment.getApplication()).setDataSourceFactory(Downloads.source(Video.from(download.request.data)).setUpstreamDataSourceFactory(null))
+        return MetadataRetriever.Builder(RuntimeEnvironment.getApplication(), download.request.toMediaItem()).setMediaSourceFactory(sources).build().use { reader ->
+            val groups = reader.retrieveTrackGroups()
+            waitFor("its tracks") { groups.isDone }
+            groups.get().let { list -> (0 until list.length).flatMap { index -> list[index].let { group -> List(group.length) { group.getFormat(it) } } } }
+        }
+    }
+
+    private fun check(download: Download, height: Int, languages: Set<String>) {
+        val formats = formats(download)
+        assertEquals(setOf(height), formats.filter { it.height > 0 }.map { it.height }.toSet())
+        assertEquals(languages, formats.filter { it.sampleMimeType.orEmpty().startsWith("audio") || it.channelCount > 0 }.mapNotNull { it.language }.toSet())
+        assertEquals(height, Video.from(download.request.data).height)
+    }
+
+    @Test fun `streams with separate sound are saved in the best quality with every language`() {
+        check(saved(stream("hls.m3u8", "hls")), 1080, setOf("en", "hi"))
+        assertTrue(site.asked.none { "720" in it.path && it.path.endsWith(".ts") })
+        check(saved(stream("dash.mpd", "dash").copy(heights = listOf(1080, 360))), 1080, setOf("en", "hi"))
+        // Nothing is asked for again to play it.
+        val count = site.asked.size
+        Downloads.all().forEach(::formats)
+        assertEquals(count, site.asked.size)
+    }
+
+    @Test fun `a lower quality and one language when that was picked`() = check(saved(stream("hls.m3u8", "hls"), 720, setOf("Hindi")), 720, setOf("hi"))
+
+    @Test fun `an ordinary encrypted stream is saved with its key`() {
+        val download = saved(stream("aes.m3u8", "hls").copy(heights = emptyList(), languages = emptyList()))
+        assertEquals(setOf(360), formats(download).map { it.height }.filter { it > 0 }.toSet())
+    }
+
+    @Test fun `the copy for the phone has the original picture and sound, and two at once do not mix`() {
+        val hls = saved(stream("hls.m3u8", "hls"))
+        val dash = saved(stream("dash.mpd", "dash").copy(title = "Second film"))
+        val answers = mutableListOf<String>()
+        // The gallery of this computer takes files but keeps no list, so the finished file is caught on its way.
+        val folder = File("build/copies").apply { mkdirs() }
+        val files = shadowOf(RuntimeEnvironment.getApplication().contentResolver)
+        val outputs = listOf("hls", "dash").map { File(folder, "$it.mp4") }
+        outputs.forEachIndexed { index, file -> files.registerOutputStream(Uri.parse("content://media/external/video/media/${index + 1}"), file.outputStream()) }
+        Export.toPhone(hls.request, "hin", hls.bytesDownloaded, {}) { answers += it }
+        Export.toPhone(dash.request, "eng", dash.bytesDownloaded, {}) { answers += it }
+        waitFor("both copies: $answers") { answers.size == 2 }
+        println("Copies: $answers, ${outputs.map { it.length() }}")
+        assertEquals(listOf("Saved in the Movies folder", "Saved in the Movies folder"), answers)
+        // Either one can be ready first, and gets the first place in the gallery.
+        val languages = outputs.map { file -> MetadataRetriever.Builder(RuntimeEnvironment.getApplication(), androidx.media3.common.MediaItem.fromUri(Uri.fromFile(file))).build().use { reader ->
+            val groups = reader.retrieveTrackGroups()
+            waitFor("what is in ${file.name}") { groups.isDone }
+            val formats = groups.get().let { list -> List(list.length) { list[it].getFormat(0) } }
+            assertEquals(setOf(1920 to 1080, -1 to -1), formats.map { it.width to it.height }.toSet())
+            formats.single { it.sampleMimeType == "audio/mp4a-latm" }.language
+        } }
+        assertEquals(setOf("hi", "en"), languages.toSet())
+    }
+
+    @Test fun `the same video is saved once, and only its own size of room is needed`() {
+        val video = Video("${site.one}/media/film-1080.mp4", "file", "video/mp4", 141_729, "Film", "${site.one}/film")
+        saved(video)
+        assertEquals("This video is already saved.", save(video))
+        val stream = stream("hls.m3u8", "hls")
+        saved(stream)
+        assertEquals("This video is already saved.", save(stream))
+        assertEquals("There is not enough free space for 90.0 GB.", save(video.copy(url = "${site.one}/large.mp4", size = 90_000_000_000)))
+        assertEquals("There is not enough free space for 90.0 GB.", save(stream.copy(url = "${site.one}/large.m3u8", rates = listOf(100_000_000), duration = 7_200_000)))
+        assertEquals("This video is protected, so it plays only on its own page.", save(video.copy(url = "x", isProtected = true)))
+    }
+
+    @Test fun `the best file is saved, and nothing of the sign-in stays`() {
+        val video = Video("${site.one}/media/film-360.mp4", "file", "video/mp4", 102_258, "Film", "${site.one}/secret", referer = "${site.one}/secret", sessions = mapOf(site.one to Session("id=7", "Bearer z")), isPrivate = true,
+            versions = listOf(Version("${site.one}/media/film-1080.mp4", 1080, 141_729, "video/mp4"), Version("${site.one}/media/film-360.mp4", 360, 102_258, "video/mp4")))
+        val download = saved(video)
+        val bytes = DataSourceInputStream(Downloads.source(video).setUpstreamDataSourceFactory(null).createDataSource(), DataSpec.Builder().setUri(download.request.uri).setKey(download.request.customCacheKey).build()).use { it.readBytes() }
+        assertArrayEquals(File("../tests/media/film-1080.mp4").readBytes(), bytes)
+        assertEquals("id=7", site.asked.last().headers["cookie"])
+        waitFor("the sign-in to be gone") { Video.from(Downloads.find(download.request.id)!!.request.data).sessions.isEmpty() }
+        val kept = String(Downloads.find(download.request.id)!!.request.data)
+        for (secret in listOf("id=7", "Bearer", "/secret")) assertTrue(kept, secret !in kept)
+        assertTrue("/" !in download.request.id && "film" !in download.request.id)
+    }
+
+    @Test fun `an expired link is renewed, or says so, and a fresh one goes on in its place`() {
+        val film = File("../tests/media/film-720.mp4").readBytes()
+        var token = 1
+        site.answer = { question ->
+            when {
+                question.path == "/get" -> Answer(302, more = mapOf("Location" to "/v.mp4?token=$token"))
+                question.path.startsWith("/v.mp4") -> if (question.path.endsWith("token=$token")) Answer(body = film) else Answer(403)
+                else -> null
+            }
+        }
+        val video = Video("${site.one}/v.mp4?token=1", "file", "video/mp4", film.size.toLong(), "Film", "${site.one}/film", asked = "${site.one}/get")
+        token = 2
+        val renewed = saved(video)
+        assertEquals(film.size.toLong(), renewed.bytesDownloaded)
+        Downloads.remove(renewed.request.id)
+        waitFor("it to be gone") { Downloads.all().isEmpty() }
+
+        // Without the address that led to it, only the page can give a new one.
+        Downloads.manager.minRetryCount = 0
+        save(video.copy(asked = ""))
+        waitFor("it to fail") { Downloads.all().singleOrNull()?.state == Download.STATE_FAILED }
+        val failed = Downloads.all().single()
+        assertEquals(Downloads.Trouble.LINK, Memory.trouble(failed.request.id))
+        assertEquals(SAVING, save(video.copy(url = "${site.one}/v.mp4?token=2", asked = "")))
+        waitFor("it to be saved") { Downloads.all().singleOrNull()?.state == Download.STATE_COMPLETED }
+        assertEquals(failed.request.id, Downloads.all().single().request.id)
+        Downloads.manager.minRetryCount = 5
+    }
+
+    @Test fun `a lower quality is saved only after someone asked for it`() {
+        Downloads.manager.minRetryCount = 0
+        site.answer = { if ("hls-1080-1.ts" in it.path) Answer(500) else null }
+        save(stream("hls.m3u8", "hls"))
+        waitFor("it to fail") { Downloads.all().singleOrNull()?.state == Download.STATE_FAILED }
+        val failed = Downloads.all().single()
+        assertEquals(Downloads.Trouble.CONNECTION, Memory.trouble(failed.request.id))
+        assertTrue(site.asked.none { "720" in it.path && it.path.endsWith(".ts") })
+        var said = ""
+        Downloads.saveLower(failed) { said = it }
+        waitFor("the lower one") { said == SAVING && Downloads.all().singleOrNull()?.state == Download.STATE_COMPLETED }
+        check(Downloads.all().single(), 720, setOf("en", "hi"))
+        Downloads.manager.minRetryCount = 5
+    }
+
+    @Test fun `saving stops before the phone is full, and goes on when there is room`() {
+        val film = ByteArray(24 shl 20) { it.toByte() }
+        site.answer = { if (it.path == "/large.mp4") Answer(body = film) else null }
+        val video = Video("${site.one}/large.mp4", "file", "video/mp4", 0, "Film", "${site.one}/film")
+        room(100_000_000)
+        save(video)
+        waitFor("it to stop") { Downloads.all().singleOrNull()?.run { state == Download.STATE_STOPPED && stopReason == NO_SPACE } == true }
+        room(64_000_000_000)
+        Downloads.continueUnfinished()
+        waitFor("it to be saved") { Downloads.all().single().state == Download.STATE_COMPLETED }
+        assertEquals(film.size.toLong(), Downloads.all().single().bytesDownloaded)
+    }
+
+    // Sign-ins
+
+    private fun ask(video: Video, address: String) = Network.source(video).createDataSource().run { open(DataSpec(Uri.parse(address))); close() }
+
+    @Test fun `a sign-in goes to its own website only, also after a redirect`() {
+        site.answer = { question ->
+            when (question.path) {
+                "/away" -> Answer(302, more = mapOf("Location" to "${if (question.host == "localhost") site.one else site.two}/landed"))
+                "/set" -> Answer(body = ByteArray(9), more = mapOf("Set-Cookie" to "id=new; Path=/"))
+                else -> Answer(body = ByteArray(9))
+            }
+        }
+        val video = Video("${site.one}/film.m3u8", "hls", referer = "${site.one}/page?secret=1", origin = site.one, sessions = mapOf(site.one to Session("id=7; theme=dark", "Bearer z")), agent = "test")
+        fun last() = site.asked.last().headers.run { listOf(this["cookie"], this["authorization"], this["referer"]) }
+        ask(video, "${site.one}/film.m3u8")
+        assertEquals(listOf("id=7; theme=dark", "Bearer z", "${site.one}/page?secret=1"), last())
+        ask(video, "${site.two}/part.ts")
+        assertEquals(listOf(null, null, "${site.one}/"), last())
+        ask(video, "${site.one}/away")
+        assertEquals("/landed", site.asked.last().path)
+        assertEquals(listOf(null, null, "${site.one}/"), last())
+        // Another website with a sign-in of its own.
+        ask(video.copy(sessions = video.sessions + (site.two to Session("other=1"))), "${site.one}/away")
+        assertEquals(listOf("other=1", null), last().take(2))
+        // Two videos of the same website, such as one from a private tab, know nothing of each other.
+        val source = Network.source(video)
+        for (path in listOf("/set", "/next")) source.createDataSource().run { open(DataSpec(Uri.parse(site.one + path))); close() }
+        assertEquals("theme=dark; id=new", last()[0])
+        ask(video.copy(sessions = emptyMap()), "${site.one}/film.m3u8")
+        assertNull(last()[0])
+    }
+
+    @Test fun `failures are told apart`() {
+        fun trouble(status: Int): Downloads.Trouble {
+            site.answer = { Answer(status) }
+            return Downloads.troubleOf(assertThrows(HttpDataSource.HttpDataSourceException::class.java) { ask(Video("${site.one}/x", "file", agent = "test"), "${site.one}/x") })
+        }
+        assertEquals(listOf(Downloads.Trouble.LINK, Downloads.Trouble.LINK, Downloads.Trouble.CONNECTION), listOf(403, 410, 500).map(::trouble))
+        assertEquals(Downloads.Trouble.SPACE, Downloads.troubleOf(java.io.IOException(java.io.IOException("write failed: ENOSPC (No space left on device)"))))
+        assertEquals(Downloads.Trouble.OTHER, Downloads.troubleOf(IllegalStateException()))
+        assertEquals(C.LENGTH_UNSET, -1)
+    }
+}

@@ -27,16 +27,24 @@ import kotlin.concurrent.thread
 
 /** Copies downloads to the phone's own folders, where the gallery and other players find them. */
 object Export {
+    private const val COPY = "copy-"
     private val main = Handler(Looper.getMainLooper())
+    private val folder get() = App.context.externalCacheDir ?: App.context.cacheDir
+
+    /** Copies that were cut off when Android closed the app. Nothing is being copied yet when this is called. */
+    fun clearLeftovers() { folder.listFiles().orEmpty().filter { it.name.startsWith(COPY) || it.name == "export.mp4" }.forEach { it.delete() } }
 
     /** An ordinary file is copied as it is. A stream becomes one MP4 with the chosen language and no loss of quality. */
-    fun toPhone(request: DownloadRequest, language: String?, progress: (Int) -> Unit, done: (String) -> Unit) {
+    fun toPhone(request: DownloadRequest, language: String?, bytes: Long, progress: (Int) -> Unit, done: (String) -> Unit) {
         val video = Video.from(request.data)
+        // A stream is on the phone three times for a moment: in Visor, as one file, and in the gallery.
+        if (bytes * (if (video.kind == "file") 1 else 2) > Downloads.freeSpace) return done("There is not enough free space for a copy.")
         if (video.kind == "file") {
             val source = Downloads.source(video).setUpstreamDataSourceFactory(null).createDataSource()
-            return store(DataSourceInputStream(source, DataSpec(request.uri)), fileName(video.title, video.extension()), video.type, video.isAudio, done)
+            return store(DataSourceInputStream(source, DataSpec.Builder().setUri(request.uri).setKey(request.customCacheKey).build()), fileName(video.title, video.extension()), video.type, video.isAudio, done)
         }
-        val copy = File(App.context.externalCacheDir ?: App.context.cacheDir, "export.mp4")
+        // Several copies can be made at the same time.
+        val copy = File.createTempFile(COPY, ".mp4", folder)
         val sources = DefaultMediaSourceFactory(App.context).setDataSourceFactory(Downloads.source(video))
         val loader = ExoPlayerAssetLoader.Factory(App.context, DefaultDecoderFactory.Builder(App.context).build(), Clock.DEFAULT, sources, { context ->
             DefaultTrackSelector(context).apply { parameters = buildUponParameters().setForceHighestSupportedBitrate(true).setConstrainAudioChannelCountToDeviceCapabilities(false).setPreferredAudioLanguage(language).build() }
@@ -52,7 +60,12 @@ object Export {
         transformer.addListener(object : Transformer.Listener {
             override fun onCompleted(composition: Composition, result: ExportResult) {
                 main.removeCallbacks(watch)
-                store(copy.inputStream(), fileName(video.title, "mp4"), "video/mp4", false) { copy.delete(); done(it) }
+                val changed = listOf(result.videoConversionProcess, result.audioConversionProcess).any { it == ExportResult.CONVERSION_PROCESS_TRANSCODED || it == ExportResult.CONVERSION_PROCESS_TRANSMUXED_AND_TRANSCODED }
+                store(copy.inputStream(), fileName(video.title, "mp4"), "video/mp4", false) { said ->
+                    copy.delete()
+                    // The picture and the sound are only put into another file. If this phone could not do that, it says so.
+                    done(if (changed) "$said. Your phone had to convert it, so the original in Visor is better." else said)
+                }
             }
 
             override fun onError(composition: Composition, result: ExportResult, error: ExportException) {

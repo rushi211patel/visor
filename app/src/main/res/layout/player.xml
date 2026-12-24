@@ -49,6 +49,7 @@
         <TextView android:id="@+id/problem_title" style="@style/Wide" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:textSize="18sp" android:accessibilityLiveRegion="polite" />
         <TextView android:id="@+id/problem_detail" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxWidth="420dp" android:layout_marginTop="8dp" android:gravity="center" android:textSize="14sp" android:lineSpacingExtra="3dp" android:textColor="@color/soft" />
         <TextView android:id="@+id/problem_retry" style="@style/Label" android:layout_height="48dp" android:layout_marginTop="16dp" android:paddingHorizontal="26dp" android:background="@drawable/button_action" android:textColor="@color/ink" android:text="@string/retry" />
+        <TextView android:id="@+id/problem_lower" style="@style/Label" android:layout_height="48dp" android:layout_marginTop="8dp" android:paddingHorizontal="26dp" android:background="@drawable/button_line" android:visibility="gone" />
         <TextView android:id="@+id/problem_back" style="@style/Label" android:layout_height="48dp" android:layout_marginTop="4dp" android:paddingHorizontal="26dp" android:background="?android:attr/selectableItemBackground" android:text="@string/return_page" />
     </LinearLayout>
 </FrameLayout>

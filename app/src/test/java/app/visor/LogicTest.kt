@@ -166,8 +166,161 @@ class LogicTest {
     }
 
     @Test fun `a saved video keeps everything a download needs`() {
-        val video = Video("https://a.example/x.m3u8", "hls", "t", 5, "Title", "https://a.example/", "r", "o", "c=1", "agent", listOf(1080), listOf("hi"))
+        val video = Video("https://a.example/x.m3u8", "hls", "t", 5, "Title", "https://a.example/", "r", "o", mapOf("https://a.example" to Session("c=1", "Bearer x"), "https://b.example:8443" to Session("d=2")), "agent", listOf(1080), listOf("hi"),
+            rates = listOf(5_000_000), versions = listOf(Version("https://a.example/1.mp4", 1080, 9, "video/mp4")), duration = 60_000, asked = "https://a.example/go", height = 1080, isSilent = true, isPrivate = true)
         assertEquals(video, Video.from(video.toBytes()))
+        // As the finder and older versions of Visor say it.
+        val old = Video.from(org.json.JSONObject("""{"url":"https://a.example/x.mp4","kind":"file","cookie":"c=1","asked":"https://b.example/go","askedCookie":"d=2"}"""))
+        assertEquals(mapOf("https://a.example" to Session("c=1"), "https://b.example" to Session("d=2")), old.sessions)
+    }
+
+    @Test fun `what is saved forgets the sign-in, and a private video also its page`() {
+        val video = Video("https://a.example/x.mp4", "file", title = "Film", page = "https://a.example/film", referer = "r", origin = "o", sessions = mapOf("https://a.example" to Session("c=1")), asked = "https://a.example/go", height = 720)
+        assertEquals(Video("https://a.example/x.mp4", "file", title = "Film", page = "https://a.example/film", height = 720), video.withoutSecrets())
+        assertEquals("", video.copy(isPrivate = true).withoutSecrets().page)
+        assertNull(video.copy(isPrivate = true).publicTitle)
+        assertEquals("Session", video.sessions.values.single().toString())
+    }
+
+    @Test fun `every quality has its file and its size`() {
+        val files = Video("https://a.example/360.mp4", "file", "video/mp4", 30_000_000, versions = listOf(Version("https://b.example/1080.mp4", 1080, 300_000_000), Version("https://a.example/720.mp4", 720, 120_000_000), Version("https://a.example/360.mp4", 360, 30_000_000)))
+        assertEquals("https://b.example/1080.mp4" to 300_000_000L, files.inQuality(ORIGINAL).run { url to size })
+        assertEquals("https://a.example/720.mp4", files.inQuality(900).url)
+        assertEquals("https://a.example/360.mp4", files.inQuality(144).url)
+        assertEquals("Up to 1080p · MP4 · 300 MB", files.describe())
+        assertEquals("720p · MP4 · 120 MB", files.inQuality(720).copy(type = "video/mp4").describe())
+        val stream = Video("https://a.example/x.m3u8", "hls", heights = listOf(1080, 720), rates = listOf(8_000_000, 4_000_000), duration = 600_000)
+        assertEquals(600_000_000L to 300_000_000L, stream.sizeIn(ORIGINAL) to stream.sizeIn(720))
+        assertEquals("Up to 1080p · about 600 MB", stream.describe())
+        assertEquals(0L, stream.copy(duration = 0).sizeIn(ORIGINAL))
+        assertEquals(720, Downloads.lowerThan(stream.copy(height = 1080)))
+        assertEquals(720, Downloads.lowerThan(stream))
+        assertEquals(0, Downloads.lowerThan(stream.copy(height = 720)))
+        assertEquals(0, Downloads.lowerThan(Video("https://a.example/x", "file")))
+    }
+
+    @Test fun `a sign-in belongs to one website, and a page is named only to its own`() {
+        assertEquals("https://a.example", Network.website("https://A.example:443/x?y"))
+        assertEquals("http://a.example:8080", Network.website("http://a.example:8080/x"))
+        assertNull(Network.website("blob:https://a.example/1"))
+        assertEquals("https://a.example/secret?x=1", Network.refererFor("https://a.example/secret?x=1#y", "https://a.example/v.mp4"))
+        assertEquals("https://a.example/", Network.refererFor("https://a.example/secret?x=1", "https://b.example/v.mp4"))
+        assertEquals("", Network.refererFor("https://a.example/secret", "http://a.example/v.mp4"))
+    }
+
+    @Test fun `the speed is said once it is known, and a stop shows`() {
+        val pace = Pace()
+        pace.add(0, 0, 0f)
+        pace.add(1000, 3_000_000, 1f)
+        assertNull(pace.describe())
+        for (second in 2..10) pace.add(second * 1000L, second * 3_000_000L, second.toFloat())
+        assertEquals("3.0 MB/s, about 2 min left", pace.describe())
+        for (second in 11..20) pace.add(second * 1000L, 30_000_000, 10f)
+        assertEquals("waiting for the website", pace.describe())
+        // A pause begins anew.
+        pace.add(90_000, 30_000_000, 10f)
+        assertNull(pace.describe())
+    }
+
+    private fun tell(text: String) = Found.receive(org.json.JSONObject(text))
+    private fun addresses(tab: Int) = Found.of(tab).map { it.url.substringAfterLast('/') }
+
+    @Test fun `a page that changes without loading anew leaves its old video behind`() {
+        tell("""{"event":"page","tab":21,"url":"https://a.example/film/1"}""")
+        tell("""{"event":"video","tab":21,"at":1000,"url":"https://a.example/1.mp4","kind":"file","size":9000000}""")
+        tell("""{"event":"page","tab":21,"url":"https://a.example/film/1?t=5","isSame":true}""")
+        assertEquals(listOf("1.mp4"), addresses(21))
+        tell("""{"event":"video","tab":21,"at":5000,"url":"https://a.example/2.mp4","kind":"file","size":8000000}""")
+        tell("""{"event":"page","tab":21,"url":"https://a.example/film/2","since":4800}""")
+        assertEquals(listOf("2.mp4"), addresses(21))
+        tell("""{"event":"page","tab":21,"url":"https://a.example/#/list","since":9000}""")
+        assertEquals(emptyList<String>(), addresses(21))
+        // Back to the first one, which the website may not ask for again.
+        tell("""{"event":"page","tab":21,"url":"https://a.example/film/1?t=5","since":12000}""")
+        assertEquals(listOf("1.mp4"), addresses(21))
+    }
+
+    @Test fun `another player in the same frame takes the place of the one before`() {
+        tell("""{"event":"page","tab":22,"url":"https://a.example/"}""")
+        tell("""{"event":"video","tab":22,"url":"https://b.example/1.m3u8","kind":"hls","frames":[7,4,0]}""")
+        tell("""{"event":"video","tab":22,"url":"https://b.example/other.m3u8","kind":"hls","frames":[5,0]}""")
+        tell("""{"event":"frame","tab":22,"frame":4}""")
+        assertEquals(listOf("other.m3u8"), addresses(22))
+    }
+
+    @Test fun `the qualities of a film are one video, also when the page changes between them`() {
+        tell("""{"event":"page","tab":23,"url":"https://a.example/"}""")
+        tell("""{"event":"video","tab":23,"url":"https://a.example/360.mp4","kind":"file","size":3000000}""")
+        tell("""{"event":"video","tab":23,"url":"https://a.example/720.mp4","kind":"file","size":6000000}""")
+        tell("""{"event":"about","tab":23,"url":"https://a.example/360.mp4","duration":60000}""")
+        tell("""{"event":"versions","tab":23,"url":"https://a.example/360.mp4","versions":[{"url":"https://a.example/720.mp4","height":720,"size":6000000},{"url":"https://a.example/1080.mp4","height":1080,"size":9000000},{"url":"https://a.example/360.mp4","height":360,"size":3000000}]}""")
+        tell("""{"event":"video","tab":23,"url":"https://a.example/1080.mp4","kind":"file","size":9000000}""")
+        val film = Found.of(23).single()
+        assertEquals(listOf(1080, 720, 360) to 60_000L, film.offered to film.duration)
+        assertEquals("https://a.example/1080.mp4", film.inQuality(ORIGINAL).url)
+        // A second copy, made from the same original.
+        tell("""{"event":"video","tab":23,"url":"https://a.example/480.webm","kind":"file","size":4000000}""")
+        tell("""{"event":"versions","tab":23,"url":"https://a.example/480.webm","versions":[{"url":"https://a.example/1080.mp4","height":1080,"size":9000000},{"url":"https://a.example/480.webm","height":480,"size":4000000}]}""")
+        assertEquals(listOf(1080, 720, 480, 360), Found.of(23).single().offered)
+        // The same file under another address keeps what is known about it.
+        tell("""{"event":"page","tab":27,"url":"https://a.example/"}""")
+        tell("""{"event":"video","tab":27,"url":"https://a.example/a.mp4","kind":"file","size":3000000,"heights":[240]}""")
+        tell("""{"event":"video","tab":27,"url":"https://b.example/a.mp4?x=1","kind":"file","size":3000000}""")
+        assertEquals(listOf(240), Found.of(27).single().offered)
+    }
+
+    @Test fun `a film as a stream and as files is one video, the better of the two`() {
+        fun page(tab: Int, stream: String, best: Int, languages: String = "[]"): List<String> {
+            tell("""{"event":"page","tab":$tab,"url":"https://a.example/"}""")
+            tell("""{"event":"same","tab":$tab,"urls":["https://a.example/x.mpd","https://a.example/x.m3u8","https://a.example/480.webm","https://a.example/1080.webm"]}""")
+            tell("""{"event":"video","tab":$tab,"url":"https://a.example/x.mpd","kind":"dash","heights":$stream,"languages":$languages}""")
+            tell("""{"event":"video","tab":$tab,"url":"https://a.example/480.webm","kind":"file","size":3000000}""")
+            tell("""{"event":"versions","tab":$tab,"url":"https://a.example/480.webm","versions":[{"url":"https://a.example/original.webm","height":$best,"size":90000000},{"url":"https://a.example/480.webm","height":480,"size":3000000}]}""")
+            tell("""{"event":"video","tab":$tab,"url":"https://a.example/other.mp4","kind":"file","size":1000000}""")
+            return addresses(tab)
+        }
+        assertEquals(listOf("480.webm", "other.mp4"), page(31, "[1080,480]", 2160))
+        assertEquals("https://a.example/original.webm" to listOf(2160, 480), Found.of(31).first().run { inQuality(ORIGINAL).url to offered })
+        assertEquals(listOf("x.mpd", "other.mp4"), page(32, "[2160,480]", 1080))
+        // Nothing is lost: the stream has the languages, the file the better picture.
+        assertEquals(listOf("x.mpd", "480.webm", "other.mp4"), page(33, "[1080]", 2160, "[\"en\",\"hi\"]"))
+        assertEquals(listOf("x.mpd", "other.mp4"), page(34, "[1080]", 1080, "[\"en\",\"hi\"]"))
+    }
+
+    @Test fun `previews stay out until someone watches one, and a silent film comes last`() {
+        tell("""{"event":"page","tab":24,"url":"https://a.example/"}""")
+        tell("""{"event":"video","tab":24,"url":"https://a.example/clip.mp4","kind":"file","size":3000000}""")
+        tell("""{"event":"about","tab":24,"url":"https://a.example/clip.mp4","duration":9000,"isPreview":true}""")
+        assertEquals(emptyList<String>(), addresses(24))
+        tell("""{"event":"about","tab":24,"url":"https://a.example/clip.mp4","duration":9000,"isPreview":false}""")
+        tell("""{"event":"video","tab":24,"url":"https://a.example/picture.mp4","kind":"file","size":90000000,"isSilent":true}""")
+        assertEquals(listOf("clip.mp4", "picture.mp4"), addresses(24))
+    }
+
+    @Test fun `what the playlist of one quality says is true for the whole stream`() {
+        tell("""{"event":"page","tab":25,"url":"https://a.example/"}""")
+        tell("""{"event":"video","tab":25,"url":"https://a.example/master.m3u8","kind":"hls","heights":[1080,720],"rates":[8000000,4000000],"children":["https://a.example/1080.m3u8"],"frames":[0]}""")
+        tell("""{"event":"video","tab":25,"url":"https://a.example/1080.m3u8","kind":"hls","duration":600000,"frames":[0]}""")
+        tell("""{"event":"session","tab":25,"origin":"https://keys.example","cookie":"k=1","authorization":"Bearer z"}""")
+        val stream = Found.of(25).single()
+        assertEquals(600_000L to Session("k=1", "Bearer z"), stream.duration to stream.sessions["https://keys.example"])
+        assertEquals(Found.Note.NONE, Found.note(25))
+        // A stream whose lock is named only in the playlist below.
+        tell("""{"event":"video","tab":25,"url":"https://a.example/1080.m3u8","kind":"hls","isProtected":true}""")
+        assertEquals(emptyList<String>() to Found.Note.PROTECTED, addresses(25) to Found.note(25))
+    }
+
+    @Test fun `a page says why there is nothing to save`() {
+        tell("""{"event":"page","tab":26,"url":"https://a.example/"}""")
+        assertEquals(Found.Note.NONE, Found.note(26))
+        tell("""{"event":"unknown","tab":26}""")
+        assertEquals(Found.Note.UNKNOWN, Found.note(26))
+        tell("""{"event":"video","tab":26,"url":"https://a.example/x.m3u8","kind":"hls","frames":[3,0]}""")
+        assertEquals(Found.Note.NONE, Found.note(26))
+        tell("""{"event":"locked","tab":26,"frame":3}""")
+        assertEquals(Found.Note.PROTECTED, Found.note(26))
+        tell("""{"event":"page","tab":26,"url":"https://a.example/next"}""")
+        assertEquals(Found.Note.NONE, Found.note(26))
     }
 
     @Test fun `the finder's reports become a clean list`() {

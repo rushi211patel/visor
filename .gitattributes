@@ -3,3 +3,8 @@
 *.png binary
 *.ttf binary
 *.jar binary
+*.mp4 binary
+*.webm binary
+*.ts binary
+*.m4s binary
+*.key binary

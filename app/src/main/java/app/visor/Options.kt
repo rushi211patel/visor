@@ -1,7 +1,10 @@
 package app.visor
 
 import android.app.Activity
+import android.graphics.Typeface
 import android.text.style.ImageSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -9,6 +12,7 @@ import androidx.core.text.buildSpannedString
 import androidx.core.text.inSpans
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
 import androidx.media3.common.TrackSelectionParameters
 import app.visor.databinding.ChoiceBinding
 import app.visor.databinding.OptionsBinding
@@ -39,16 +43,22 @@ class Options(private val activity: Activity, private val videos: List<Video>, p
         var height = ORIGINAL
         val chosen = names.toMutableSet()
 
-        val heights = video.heights.distinct().sortedDescending()
+        val heights = video.offered.distinct().sortedDescending()
         view.qualityTitle.isVisible = heights.size > 1
         if (heights.size > 1) {
-            // The original is the highest one. "Auto" is for slow connections, and saves in the quality from the settings.
+            // The original is the highest one. "Auto" is for slow connections, and saves in the quality from the settings. Only a stream has it.
+            val picks = listOf(ORIGINAL) + heights.drop(1) + if (video.kind == "file") emptyList() else listOf(AUTO)
+            val details = picks.associateWith { pick -> listOfNotNull(if (pick == ORIGINAL) "${heights.first()}p" else null, video.sizeIn(pick).takeIf { it > 0 && pick != AUTO }?.let(::readableSize)).joinToString(" · ") }
             val buttons = mutableListOf<Pair<Int, TextView>>()
-            grid(view.quality, listOf(ORIGINAL) + heights.drop(1) + AUTO, ::qualityName) { pick, button ->
+            fun mark() = buttons.forEach { (pick, button) -> button.isActivated = pick == height; button.isSelected = pick == height }
+            grid(view.quality, picks, { nameAndDetail(qualityName(it), details.getValue(it)) }) { pick, button ->
                 buttons += pick to button
-                button.isActivated = pick == ORIGINAL
-                button.setOnClickListener { height = pick; buttons.forEach { (other, its) -> its.isActivated = other == pick } }
+                button.contentDescription = listOf(qualityName(pick), details.getValue(pick).replace(" · ", ", ")).filter { it.isNotEmpty() }.joinToString(", ")
+                button.setOnClickListener { height = pick; mark() }
             }
+            mark()
+            // The second line needs a little more room.
+            if (details.values.any { it.isNotEmpty() }) buttons.forEach { (_, button) -> button.maxLines = 2; button.updateLayoutParams { this.height = (50 * activity.resources.displayMetrics.density).toInt() } }
         }
         view.languagesTitle.isVisible = names.size > 1
         if (names.size > 1) grid(view.languages, names, { it }, mostInLine = 3) { name, button ->
@@ -78,6 +88,12 @@ class Options(private val activity: Activity, private val videos: List<Video>, p
         fun qualityName(height: Int) = when (height) { ORIGINAL -> "Original"; AUTO -> "Auto"; else -> "${height}p" }
     }
 
+    /** "720p" with its size in small letters below. */
+    private fun nameAndDetail(name: String, detail: String): CharSequence = if (detail.isEmpty()) name else buildSpannedString {
+        append(name).append("\n")
+        inSpans(RelativeSizeSpan(0.84f), StyleSpan(Typeface.NORMAL)) { append(detail) }
+    }
+
     private fun checked(name: String) = buildSpannedString {
         val check = activity.getDrawable(R.drawable.ic_check)!!.mutate().apply { setTint(activity.getColor(R.color.on_strong)); val size = (20 * activity.resources.displayMetrics.density).toInt(); setBounds(0, 0, size, size) }
         inSpans(ImageSpan(check, ImageSpan.ALIGN_CENTER)) { append(" ") }
@@ -85,13 +101,14 @@ class Options(private val activity: Activity, private val videos: List<Video>, p
     }
 
     /** Even lines: four buttons in one or two lines, five in a line of three and one of two. */
-    private fun <T> grid(into: ViewGroup, list: List<T>, label: (T) -> String, mostInLine: Int = 4, connect: (T, TextView) -> Unit) {
+    private fun <T> grid(into: ViewGroup, list: List<T>, label: (T) -> CharSequence, mostInLine: Int = 4, connect: (T, TextView) -> Unit) {
         val columns = if (list.size <= mostInLine) list.size else if (list.size == 4) 2 else 3
         list.chunked(columns).forEach { part -> line(into, columns, part, label, connect) }
     }
 
-    private fun <T> line(into: ViewGroup, columns: Int, part: List<T>, label: (T) -> String, connect: (T, TextView) -> Unit) {
-        val line = LinearLayout(activity).also(into::addView)
+    private fun <T> line(into: ViewGroup, columns: Int, part: List<T>, label: (T) -> CharSequence, connect: (T, TextView) -> Unit) {
+        // Buttons with one and with two lines of text stay at the same height.
+        val line = LinearLayout(activity).apply { isBaselineAligned = false }.also(into::addView)
         repeat(columns) { place ->
             val button = ChoiceBinding.inflate(activity.layoutInflater, line, true).root
             button.squeezeToFit()

@@ -6,7 +6,9 @@ A browser for Android with strong ad blocking that finds the videos on a page, p
 
 1. Open a website from the start screen, type its address, or copy a link and tap Paste.
 2. Start the video on the page if it does not start by itself. An orange line with Play and Save rises above the address.
-3. Tap Play or Save. A tap on the words beside them has the quality, the languages and the other videos of the page.
+3. Tap Play or Save. A tap on the words beside them has the quality with its size, the languages and the other videos of the page.
+
+"Protected video" or "Plays here only" in the place of the orange line means that Visor cannot save it. A tap says why.
 
 Scrolling down folds the orange line into a small button. Tap that to open it again.
 
@@ -27,6 +29,12 @@ The visor on the start screen continues the film watched last, and "Continue wat
 
 "Saved" has the videos from websites. They play without internet and keep every audio language that was chosen. Their three dots have "Copy to phone", which puts one in the gallery, and "Delete".
 
+While a video is being saved, its card shows the speed and the time that is left. It can be paused, and it goes on by itself after a lost connection or a restart. When something stops it, the card says what:
+
+- **Its link has expired.** Many websites hand out links for a few hours only. Visor first asks for a new one in the way the page did. If that is not enough, the card opens the page. Start the video there and tap Save. A file goes on from where it was, a stream may begin again.
+- **The phone is almost full.** Visor stops while 200 MB are still free, and goes on once there is room.
+- **The website does not hand over this quality.** A tap on the card offers the next lower one. Visor never takes a lower one by itself.
+
 "On this phone" has the videos from the camera, chats and downloads, by folder, with a search and four ways to sort them. Android asks before it shows them to Visor. "Open a file" plays a single video without that, and other apps can open a video with Visor.
 
 ### Player
@@ -46,7 +54,9 @@ Videos play and save in the original quality: the best picture and sound that th
 
 "Copy to phone" does not convert anything either. It only puts the picture and one language into a normal video file.
 
-Files are saved over six connections at once where the website allows it, and over one where it does not.
+Some websites play a small copy and link the original beside it, or name better qualities that they do not play. Visor finds those and offers them too. Sizes with "about" are worked out from the bits a second that a stream names.
+
+Files are saved over six connections at once, or over as many as the website allows.
 
 ### Privacy
 
@@ -54,7 +64,8 @@ Visor has no account and sends nothing about its user to anyone. Android gives i
 
 - Visor asks for the videos only after a tap on "Show my videos". It lists and plays them on the phone itself. Websites cannot see them, and nothing about them is sent anywhere. Android's settings take the permission back at any time.
 - Searches go to DuckDuckGo. Pages with search results never appear in the history.
-- A private tab, under Tabs, has its own cookies, stays out of the history and forgets which film was watched. "Make every tab private" under Protection does that always. Videos saved from a private tab stay saved.
+- A private tab, under Tabs, has its own cookies, stays out of the history and forgets which film was watched. "Make every tab private" under Protection does that always. Videos saved from a private tab stay on the phone after the tab is closed, and Visor says so when it saves one. Their notifications do not show the title.
+- To play or save a video, Visor asks for it with the sign-in that the page used. A sign-in goes only to the website that it came from, also when that website leads on to another one, and is forgotten once the video is saved.
 - uBlock Origin blocks ads and trackers. On top of that the engine blocks known trackers, keeps the cookies of every website apart, makes the phone harder to recognise, removes tracking marks from links and asks websites not to share data. "Stop sites following you" switches this second part off, for a website that does not work with it.
 - Pages open encrypted wherever the website can. Their addresses are looked up encrypted at Cloudflare, or in the usual way when that does not answer.
 - Nothing goes into an online backup or to a new phone.
@@ -63,7 +74,7 @@ What remains visible: a website sees the phone's internet address, as with every
 
 ## What it cannot do
 
-- Netflix, Prime Video, JioHotstar and similar services protect their videos. Those play only on the service's own page, and only where the service supports this browser. They cannot be saved.
+- Netflix, Prime Video, JioHotstar and similar services protect their videos. Those play only on the service's own page, and only where the service supports this browser. They cannot be saved, and Visor does not try to get around the protection.
 - YouTube plays on its page. It cannot be saved.
 - A website may hand over its video in a way that the finder does not recognise. It still plays on the page.
 - No ad blocker stops every advertisement.
@@ -117,6 +128,12 @@ The app is written to `app/build/outputs/apk/release/app-release.apk`. The tests
 `sh /e/Android/build.sh assembleTrial` makes "Visor Test" in `app/build/outputs/apk/trial/`, to try a version on a phone before it is published. It is a separate app next to Visor, with its own tabs and videos, and can be removed without losing anything.
 
 Such a build does not look for updates. Run the tests in `tests/` before the others, because they make files that `TransferTest` reads.
+
+The finder is also tested in the real engine, against a small website with test films from `tests/media`. That needs a Firefox for the computer, of the same version as GeckoView in `app/build.gradle.kts`:
+
+    VISOR_FIREFOX=/path/to/firefox node --test tests/browser/finder.mjs
+
+`SavingTest` saves the same test films with the app's own code and leaves the copies for the gallery in `app/build/copies`.
 
 ## How it is made
 

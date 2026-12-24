@@ -1,6 +1,7 @@
 package app.visor
 
 import android.graphics.Bitmap
+import android.os.SystemClock
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -30,8 +31,10 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
     private val copies = HashMap<String, Int>()
     /** Deleted, but for a moment they can still come back. */
     private val leaving = mutableSetOf<String>()
-    /** When each running download was first seen, and how far it was, to say how long it still takes. */
-    private val starts = HashMap<String, Pair<Long, Float>>()
+    /** How far each running download was in the last moments, to say how fast it is and how long it still takes. */
+    private val paces = HashMap<String, Pace>()
+    /** Opens the page that a video is from, where a fresh link waits. */
+    var openPage: (url: String, isPrivate: Boolean) -> Unit = { _, _ -> }
 
     init {
         grid.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() { override fun getSpanSize(position: Int) = if (items.getItemViewType(position) == Kind.FILM.ordinal) 1 else grid.spanCount }
@@ -47,7 +50,7 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         val downloads = all.filter { it.request.id !in leaving }
         grid.spanCount = (activity.resources.configuration.screenWidthDp / 190).coerceAtLeast(2)
         val (ready, unfinished) = downloads.partition { it.state == Download.STATE_COMPLETED }
-        starts.keys.retainAll(unfinished.map { it.request.id }.toSet())
+        paces.keys.retainAll(unfinished.map { it.request.id }.toSet())
         items.submitList(buildList {
             if (downloads.isEmpty()) add(Item(Kind.EMPTY, "Nothing saved yet", "Open a page with a video. When the orange line appears, tap Save."))
             unfinished.forEach { add(unfinished(it)) }
@@ -60,22 +63,31 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
     private fun unfinished(download: Download): Item {
         val id = download.request.id
         val percent = download.percentDownloaded.coerceAtLeast(0f)
-        val title = Video.from(download.request.data).title
+        val video = Video.from(download.request.data)
+        val title = video.title
         fun item(kind: Kind, detail: String, sign: Int, label: String, action: () -> Unit) = Item(kind, title, detail, download, percent.toInt(), sign, "$label $title", action)
         return when (download.state) {
-            Download.STATE_FAILED -> item(Kind.WAITING, "Stopped. Its link may have expired. Try again, or save it once more from its page.", R.drawable.ic_reload, "Try again to save") { Downloads.start(download.request) }
-            Download.STATE_STOPPED -> item(Kind.WAITING, "Paused at ${percent.toInt()}%", R.drawable.ic_download, "Continue saving") { starts -= id; Downloads.resume(id) }
+            Download.STATE_FAILED -> {
+                val trouble = Memory.trouble(id)
+                if (trouble == Downloads.Trouble.LINK && video.page.startsWith("http"))
+                    item(Kind.WAITING, "Its link has expired. Open its page, start the video and tap Save" + if (video.kind == "file" && percent >= 1) ". It goes on from ${percent.toInt()}%." else " again.", R.drawable.ic_globe, "Open the page of") { openPage(video.page, video.isPrivate) }
+                else item(Kind.WAITING, "Stopped at ${percent.toInt()}%. " + reason(trouble), R.drawable.ic_reload, "Try again to save") { paces -= id; Downloads.start(download.request) }
+            }
+            Download.STATE_STOPPED -> if (download.stopReason == NO_SPACE) item(Kind.WAITING, "Paused at ${percent.toInt()}%. Your phone is almost full. Free some space, then continue.", R.drawable.ic_download, "Continue saving") { paces -= id; if (Downloads.hasRoom) Downloads.resume(id) else tell("There is still too little free space.") }
+                else item(Kind.WAITING, "Paused at ${percent.toInt()}%", R.drawable.ic_download, "Continue saving") { paces -= id; Downloads.resume(id) }
             Download.STATE_QUEUED -> item(Kind.WAITING, "Waiting for its turn or for a connection", R.drawable.ic_pause, "Pause saving") { Downloads.pause(id) }
-            else -> item(Kind.NOW, listOf("${percent.toInt()}%", timeLeft(id, percent) ?: "${readableSize(download.bytesDownloaded)} so far").joinToString(", "), R.drawable.ic_pause, "Pause saving") { Downloads.pause(id) }
+            else -> {
+                val pace = paces.getOrPut(id) { Pace() }.apply { add(SystemClock.elapsedRealtime(), download.bytesDownloaded, percent) }
+                item(Kind.NOW, "${percent.toInt()}%, " + (pace.describe() ?: "${readableSize(download.bytesDownloaded)} so far"), R.drawable.ic_pause, "Pause saving") { Downloads.pause(id) }
+            }
         }
     }
 
-    private fun timeLeft(id: String, percent: Float): String? {
-        val now = System.currentTimeMillis()
-        val (since, from) = starts.getOrPut(id) { now to percent }
-        // The first moments say little about the speed.
-        if (now - since < 6000 || percent - from < 0.5f) return null
-        return "about ${readableTime(((100 - percent) * (now - since) / (percent - from)).toLong().coerceAtLeast(1000))} left"
+    private fun reason(trouble: Downloads.Trouble) = when (trouble) {
+        Downloads.Trouble.LINK -> "The website no longer hands it over. Save it once more from its page."
+        Downloads.Trouble.SPACE -> "Your phone is full. Free some space, then try again."
+        Downloads.Trouble.CONNECTION -> "The website or your internet did not answer. Trying again goes on from there."
+        else -> "Try again, or save it once more from its page."
     }
 
     private fun film(download: Download): Item {
@@ -102,11 +114,15 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         val video = Video.from(download.request.data)
         val isDone = download.state == Download.STATE_COMPLETED
         val names = video.languages.map(::languageName).distinct()
-        val sheet = Sheet(activity, video.title, listOfNotNull(readableSize(download.bytesDownloaded), names.joinToString(", ").ifEmpty { null }).joinToString(" · ")).setPicture(Pictures.of(download.request.id))
+        val lower = if (download.state == Download.STATE_FAILED || download.stopReason == NO_SPACE) Downloads.lowerThan(video) else 0
+        val quality = video.height.takeIf { it > 0 }?.let { "${it}p" }
+        val sheet = Sheet(activity, video.title, listOfNotNull(quality, readableSize(download.bytesDownloaded), names.joinToString(", ").ifEmpty { null }).joinToString(" · ")).setPicture(Pictures.of(download.request.id))
         sheet.show(listOfNotNull(
             if (isDone) Row("Play", icon = R.drawable.ic_play, onClick = { sheet.close(); play(download) }) else null,
             if (isDone) Row("Copy to phone", "Puts it in your gallery, for other apps and sharing", R.drawable.ic_phone, onClick = { sheet.close(); chooseLanguage(download, video) }) else null,
-            Row("Delete", if (isDone) "Frees ${readableSize(download.bytesDownloaded)}" else "Stops saving and removes the part that is here", R.drawable.ic_delete, onClick = { sheet.close(); remove(download, video.title) }),
+            if (lower > 0) Row("Save in ${lower}p instead", if (quality != null) "Smaller and less sharp than $quality" else "Smaller and less sharp", R.drawable.ic_download, onClick = { sheet.close(); paces -= download.request.id; Downloads.saveLower(download) { if (!activity.isDestroyed) tell(it) } }) else null,
+            if (!isDone && video.page.startsWith("http")) Row("Open its page", icon = R.drawable.ic_globe, onClick = { sheet.close(); openPage(video.page, video.isPrivate) }) else null,
+            Row(if (isDone) "Delete" else "Cancel", if (isDone) "Frees ${readableSize(download.bytesDownloaded)}" else "Stops saving and removes the part that is here", R.drawable.ic_delete, onClick = { sheet.close(); remove(download, video.title) }),
         ))
     }
 
@@ -115,7 +131,7 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         val id = download.request.id
         leaving += id
         fill(Downloads.all())
-        offerUndo("Deleted $title", { leaving -= id; fill(Downloads.all()) }) { leaving -= id; Downloads.remove(id) }
+        offerUndo((if (download.state == Download.STATE_COMPLETED) "Deleted " else "Canceled ") + title, { leaving -= id; fill(Downloads.all()) }) { leaving -= id; Downloads.remove(id) }
     }
 
     private fun chooseLanguage(download: Download, video: Video) {
@@ -129,7 +145,7 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         val id = download.request.id
         if (id in copies) return
         copies[id] = 0
-        Export.toPhone(download.request, language, { copies[id] = it }) { message -> copies.remove(id); if (!activity.isDestroyed) tell(message) }
+        Export.toPhone(download.request, language, download.bytesDownloaded, { copies[id] = it }) { message -> copies.remove(id); if (!activity.isDestroyed) tell(message) }
     }
 
     private inner class Items : ListAdapter<Item, RecyclerView.ViewHolder>(object : DiffUtil.ItemCallback<Item>() {
@@ -199,3 +215,30 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         view.setImageBitmap(picture)
     }
 }
+
+/** How fast something is saved. It looks at the last half minute, so a short stop or a fast start does not spoil the guess. */
+class Pace {
+    private val steps = ArrayDeque<Triple<Long, Long, Float>>()
+
+    fun add(time: Long, bytes: Long, percent: Float) {
+        // After a pause or a new start, what was before says nothing any more.
+        if (steps.isNotEmpty() && (time - steps.last().first > 5000 || bytes < steps.last().second)) steps.clear()
+        steps += Triple(time, bytes, percent)
+        while (time - steps.first().first > 30_000) steps.removeFirst()
+    }
+
+    /** "3.4 MB/s, about 4 min left". Null while there is too little to go by. */
+    fun describe(): String? {
+        val (time, bytes, percent) = steps.lastOrNull() ?: return null
+        // The speed is about now, the time that is left about longer.
+        val recent = steps.first { time - it.first <= 8000 }
+        if (time - recent.first < 2500) return null
+        val speed = (bytes - recent.second) * 1000 / (time - recent.first)
+        if (speed <= 0) return "waiting for the website"
+        val (since, _, from) = steps.first()
+        val left = if (time - since < 6000 || percent - from < 0.3f) null else "about ${readableTime(((100 - percent) * (time - since) / (percent - from)).toLong().coerceAtLeast(1000))} left"
+        return listOfNotNull(readableSpeed(speed), left).joinToString(", ")
+    }
+}
+
+fun readableSpeed(bytes: Long) = if (bytes >= 1_000_000) String.format(java.util.Locale.US, "%.1f MB/s", bytes / 1e6) else "${(bytes / 1000).coerceAtLeast(1)} KB/s"

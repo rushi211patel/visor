@@ -66,6 +66,7 @@
     <string name="updates">Updates</string>
     <string name="subtitle_file">Your file</string>
     <string name="open_subtitles">Open a subtitle file</string>
+    <string name="play_lower">Play in %1$dp</string>
     <string name="next_in">Next in %1$d: %2$s</string>
     <string name="next_is">Next: %1$s</string>
 </resources>
