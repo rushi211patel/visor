@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hold Visor's icon on the phone's own start screen to get these. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="tab" android:icon="@drawable/shortcut_tab" android:shortcutShortLabel="@string/new_tab"><intent android:action="app.visor.NEW_TAB" android:targetPackage="app.visor.browser.trial" android:targetClass="app.visor.BrowserActivity" /></shortcut>
+    <shortcut android:shortcutId="private" android:icon="@drawable/shortcut_private" android:shortcutShortLabel="@string/new_private"><intent android:action="app.visor.PRIVATE_TAB" android:targetPackage="app.visor.browser.trial" android:targetClass="app.visor.BrowserActivity" /></shortcut>
+    <shortcut android:shortcutId="videos" android:icon="@drawable/shortcut_videos" android:shortcutShortLabel="@string/videos"><intent android:action="app.visor.SAVED" android:targetPackage="app.visor.browser.trial" android:targetClass="app.visor.BrowserActivity" /></shortcut>
+</shortcuts>

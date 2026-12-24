@@ -114,6 +114,8 @@ The tools are on drive E in `E:\Android`. From Git Bash:
 
 The app is written to `app/build/outputs/apk/release/app-release.apk`. The tests also draw the screens, dark, light and on a small phone with large text, to `app/build/screens`.
 
+`sh /e/Android/build.sh assembleTrial` makes "Visor Test" in `app/build/outputs/apk/trial/`, to try a version on a phone before it is published. It is a separate app next to Visor, with its own tabs and videos, and can be removed without losing anything.
+
 Such a build does not look for updates. Run the tests in `tests/` before the others, because they make files that `TransferTest` reads.
 
 ## How it is made

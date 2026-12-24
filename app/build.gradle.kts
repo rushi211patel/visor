@@ -37,6 +37,12 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             signingConfig = signingConfigs.getByName(if (keyFile != null) "visor" else "debug")
         }
+        // "Visor Test": the same as a release, but a phone takes it for another app. So it can be tried next to Visor and removed again.
+        create("trial") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".trial"
+            matchingFallbacks += "release"
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
