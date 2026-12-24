@@ -51,6 +51,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { viewBinding = true; buildConfig = true }
+    // Libraries bring these along for tools on a computer. The app never reads them.
+    packaging { resources.excludes += listOf("DebugProbesKt.bin", "META-INF/*.version", "kotlin/**", "**/*.kotlin_builtins") }
     // Media3 marks much of its interface as "may change". The version is fixed here, so that is safe.
     testOptions {
         unitTests.isIncludeAndroidResources = true

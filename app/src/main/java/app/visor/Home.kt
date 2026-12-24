@@ -1,6 +1,8 @@
 package app.visor
 
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.view.LayoutInflater
 import android.widget.LinearLayout
 import androidx.core.view.isInvisible
@@ -39,6 +41,8 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
         view.visitedClear.setOnClickListener { actions.clearVisits() }
         view.watchingClear.setOnClickListener { actions.clearFilms() }
         view.status.setOnClickListener { actions.showProtection() }
+        // How wide the screen is after a turn is known only once it is laid out anew. The title moves right after that.
+        view.root.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ -> if (right - left != oldRight - oldLeft) Handler(Looper.getMainLooper()).post(::placeTitle) }
     }
 
     fun show(films: List<Memory.Film>, sites: List<Memory.Visit>, visited: List<Memory.Visit>) {
