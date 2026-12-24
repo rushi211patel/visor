@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A word below an icon that stands in a circle. -->
+    <declare-styleable name="DotLabel">
+        <attr name="dotColor" format="color|reference" />
+        <attr name="dotSize" format="dimension" />
+        <!-- The word is heavier while the place is the one on screen. -->
+        <attr name="heavyWhenActivated" format="boolean" />
+    </declare-styleable>
+</resources>

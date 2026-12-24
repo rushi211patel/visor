@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="40dp" android:gravity="center_vertical" android:paddingStart="16dp" android:paddingEnd="6dp">
-    <TextView android:id="@+id/title" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:paddingTop="10dp" android:paddingBottom="4dp" android:fontFamily="@font/archivo_bold" android:textSize="14sp" android:textColor="@color/text" android:accessibilityHeading="true" />
-    <TextView android:id="@+id/word" style="@style/Word" android:paddingTop="6dp" android:visibility="gone" />
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:gravity="center_vertical" android:paddingStart="22dp" android:paddingEnd="10dp">
+    <TextView android:id="@+id/title" style="@style/Text.Title" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:paddingTop="14dp" android:paddingBottom="8dp" android:textSize="18sp" android:accessibilityHeading="true" />
+    <TextView android:id="@+id/word" style="@style/Word" android:visibility="gone" />
 </LinearLayout>

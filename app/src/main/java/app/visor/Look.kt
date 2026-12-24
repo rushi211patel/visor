@@ -1,0 +1,98 @@
+package app.visor
+
+import android.content.Context
+import android.content.res.ColorStateList
+import android.content.res.Configuration
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.net.Uri
+import android.text.style.TypefaceSpan
+import android.util.AttributeSet
+import android.view.View
+import android.widget.TextView
+import androidx.core.content.withStyledAttributes
+import androidx.core.graphics.ColorUtils
+import androidx.core.text.buildSpannedString
+import androidx.core.text.inSpans
+
+/** A small phone, or large text: there is room for less on one line. */
+val Configuration.isNarrow get() = screenWidthDp / fontScale < 330
+
+/** A short phone, or large text: there is room for less from top to bottom. */
+val Configuration.isShort get() = screenHeightDp / fontScale < 720
+
+/** A headline with its important words heavy: "What shall we" light, "watch today?" heavy. */
+fun Context.headline(light: String, heavy: String, between: String = " "): CharSequence = buildSpannedString {
+    if (light.isNotEmpty()) append(light).append(between)
+    inSpans(TypefaceSpan(resources.getFont(R.font.urbanist_extrabold))) { append(heavy) }
+}
+
+/** The colour that stands for a website, in its round tile and on a card without a picture. */
+object SiteColour {
+    private val known = mapOf("mxplayer.in" to 0xFF1668F5, "youtube.com" to 0xFFD91F26, "archive.org" to 0xFF565D75, "nasa.gov" to 0xFF0B3D91)
+    /** White words can be read on each of them. */
+    private val others = longArrayOf(0xFF7A3FD1, 0xFF0F7B5F, 0xFFB4451B, 0xFF9B1B6B, 0xFF006A8E, 0xFF1668F5, 0xFF565D75, 0xFF0B3D91)
+
+    /** The same website always gets the same one. */
+    fun of(url: String): Int {
+        val site = Network.site(Uri.parse(url).host.orEmpty())
+        return (known[site] ?: others[(site.hashCode() and Int.MAX_VALUE) % others.size]).toInt()
+    }
+
+    fun circle(context: Context, colour: Int) = RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(colour) }, null)
+
+    /** A card in the colour of the website, a little darker towards the lower edge, where the name stands. */
+    fun card(context: Context, colour: Int) = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(colour, ColorUtils.blendARGB(colour, 0xFF000000.toInt(), 0.55f))).apply {
+        cornerRadius = context.resources.getDimension(R.dimen.radius_xl)
+    }
+}
+
+/** A word below an icon, with a circle behind the icon: the places in the bar at the bottom, and the tiles of a menu. */
+class DotLabel @JvmOverloads constructor(context: Context, attributes: AttributeSet? = null) : TextView(context, attributes) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var colours = ColorStateList.valueOf(0)
+    private var radius = 0f
+    private var isHeavy = false
+
+    init {
+        context.withStyledAttributes(attributes, R.styleable.DotLabel) {
+            getColorStateList(R.styleable.DotLabel_dotColor)?.let { colours = it }
+            radius = getDimension(R.styleable.DotLabel_dotSize, 0f) / 2
+            isHeavy = getBoolean(R.styleable.DotLabel_heavyWhenActivated, false)
+        }
+    }
+
+    override fun setActivated(activated: Boolean) {
+        super.setActivated(activated)
+        if (isHeavy) typeface = resources.getFont(if (activated) R.font.urbanist_extrabold else R.font.urbanist_semibold)
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        compoundDrawables[1]?.let { icon ->
+            paint.color = colours.getColorForState(drawableState, colours.defaultColor)
+            if (paint.color != 0) canvas.drawCircle(scrollX + width / 2f, scrollY + paddingTop + icon.bounds.height() / 2f, radius, paint)
+        }
+        super.onDraw(canvas)
+    }
+}
+
+/** Rounds the corners of the film below it by painting them in the colour around. A video cannot be cut to shape itself. */
+class Corners @JvmOverloads constructor(context: Context, attributes: AttributeSet? = null) : View(context, attributes) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.background) }
+    private val path = Path()
+
+    override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
+        val radius = resources.getDimension(R.dimen.radius_l)
+        // A rounded hole in a rectangle: what stays are the four corners.
+        path.rewind()
+        path.fillType = Path.FillType.EVEN_ODD
+        path.addRect(0f, 0f, width.toFloat(), height.toFloat(), Path.Direction.CW)
+        path.addRoundRect(0f, 0f, width.toFloat(), height.toFloat(), radius, radius, Path.Direction.CW)
+    }
+
+    override fun onDraw(canvas: Canvas) = canvas.drawPath(path, paint)
+}

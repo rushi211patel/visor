@@ -25,6 +25,8 @@ class History(private val activity: Activity, private val actions: Actions) {
     fun show() {
         val sheet = Sheet(activity, "History")
         val search = SearchBinding.inflate(activity.layoutInflater, FrameLayout(activity), false)
+        // On a sheet, which is a card itself, the field is set into it.
+        search.root.setBackgroundResource(R.drawable.field)
         fun fill() {
             val typed = search.text.text.toString().trim()
             val pages = Memory.visits.filter { typed.isEmpty() || it.url.contains(typed, true) || it.title.contains(typed, true) }

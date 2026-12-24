@@ -58,7 +58,7 @@ class Options(private val activity: Activity, private val videos: List<Video>, p
             }
             mark()
             // The second line needs a little more room.
-            if (details.values.any { it.isNotEmpty() }) buttons.forEach { (_, button) -> button.maxLines = 2; button.updateLayoutParams { this.height = (50 * activity.resources.displayMetrics.density).toInt() } }
+            if (details.values.any { it.isNotEmpty() }) buttons.forEach { (_, button) -> button.maxLines = 2; button.updateLayoutParams { this.height = (58 * activity.resources.displayMetrics.density).toInt() } }
         }
         view.languagesTitle.isVisible = names.size > 1
         if (names.size > 1) grid(view.languages, names, { it }, mostInLine = 3) { name, button ->
@@ -95,7 +95,7 @@ class Options(private val activity: Activity, private val videos: List<Video>, p
     }
 
     private fun checked(name: String) = buildSpannedString {
-        val check = activity.getDrawable(R.drawable.ic_check)!!.mutate().apply { setTint(activity.getColor(R.color.on_strong)); val size = (20 * activity.resources.displayMetrics.density).toInt(); setBounds(0, 0, size, size) }
+        val check = activity.getDrawable(R.drawable.ic_check)!!.mutate().apply { setTint(activity.getColor(R.color.on_accent)); val size = (20 * activity.resources.displayMetrics.density).toInt(); setBounds(0, 0, size, size) }
         inSpans(ImageSpan(check, ImageSpan.ALIGN_CENTER)) { append(" ") }
         append(" ").append(name)
     }

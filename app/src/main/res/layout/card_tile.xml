@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A large choice in a menu: a sign, its name, and a word about it. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:minHeight="116dp" android:padding="14dp" android:background="@drawable/card_well" android:stateListAnimator="@animator/press" android:clickable="true" android:focusable="true">
+    <ImageView android:id="@+id/sign" android:layout_width="44dp" android:layout_height="44dp" android:padding="11dp" android:background="@drawable/field_card" android:tint="@color/text" android:importantForAccessibility="no" />
+    <TextView android:id="@+id/title" style="@style/Text.Item" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:textFontWeight="800" android:maxLines="1" android:ellipsize="end" />
+    <TextView android:id="@+id/detail" style="@style/Text.Detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:textSize="13sp" android:maxLines="2" android:ellipsize="end" />
+</LinearLayout>

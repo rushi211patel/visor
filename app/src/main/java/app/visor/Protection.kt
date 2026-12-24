@@ -1,9 +1,9 @@
 package app.visor
 
+import android.content.res.ColorStateList
 import android.widget.CompoundButton
 import androidx.core.view.isVisible
 import app.visor.databinding.ProtectionBinding
-import app.visor.databinding.RowBinding
 
 /** The protection screen: what was blocked on this page, the switches, and what Visor may see on the phone. */
 class Protection(private val view: ProtectionBinding, private val reload: () -> Unit, allowAds: () -> Unit, clearHistory: () -> Unit, switchPrivate: (Boolean) -> Unit, showBlocker: () -> Unit, showAccess: () -> Unit) {
@@ -13,8 +13,9 @@ class Protection(private val view: ProtectionBinding, private val reload: () -> 
         connect(view.danger, Memory.Rule.DANGER)
         connect(view.follow, Memory.Rule.FOLLOWING)
         view.alwaysPrivate.whenSwitched { on -> Memory.set(Memory.Rule.PRIVATE, on); switchPrivate(on) }
-        view.access.fill("What Visor can see", "No photos, contacts, location or other apps", R.drawable.ic_phone, showAccess)
-        view.blocker.fill("Ad blocker settings", "More filter lists, for example against cookie questions", R.drawable.ic_settings, showBlocker)
+        view.access.fill(Row("What Visor can see", "No photos, contacts, location or other apps", R.drawable.ic_phone, onClick = showAccess))
+        view.blocker.fill(Row("Ad blocker settings", "More filter lists, for example against cookie questions", R.drawable.ic_settings, onClick = showBlocker))
+        listOf(view.access, view.blocker).forEach { it.root.asCard(view.root.resources.getDimensionPixelSize(R.dimen.gutter)) }
         view.allow.setOnClickListener { allowAds() }
         view.forget.setOnClickListener { clearHistory() }
     }
@@ -23,14 +24,6 @@ class Protection(private val view: ProtectionBinding, private val reload: () -> 
         Memory.set(rule, on)
         Engine.applyRules()
         if (rule != Memory.Rule.POPUPS) reload()
-    }
-
-    private fun RowBinding.fill(name: String, about: String, picture: Int, open: () -> Unit) {
-        title.text = name
-        detail.text = about
-        icon.setImageResource(picture)
-        action.isVisible = false
-        root.setOnClickListener { open() }
     }
 
     private var isFillingIn = false
@@ -51,6 +44,14 @@ class Protection(private val view: ProtectionBinding, private val reload: () -> 
             site.isEmpty() -> "Ads and trackers are blocked on every website."
             else -> "ads and trackers blocked\non $site"
         }
+        // Orange while the page is guarded, quiet when it is not.
+        countCard.setBackgroundResource(if (isOn) R.drawable.card_accent else R.drawable.card_dim)
+        val ink = root.context.getColor(if (isOn) R.color.on_accent else R.color.text)
+        count.setTextColor(ink)
+        detail.setTextColor(ink)
+        shieldSign.setImageResource(if (isOn) R.drawable.ic_shield else R.drawable.ic_shield_off)
+        shieldSign.setBackgroundResource(if (isOn) R.drawable.round_dark else R.drawable.round_well)
+        shieldSign.imageTintList = ColorStateList.valueOf(root.context.getColor(if (isOn) R.color.white else R.color.text))
         isFillingIn = true
         ads.isChecked = isOn || shield == Engine.Shield.GETTING
         popups.isChecked = Memory.has(Memory.Rule.POPUPS)

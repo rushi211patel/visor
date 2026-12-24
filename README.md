@@ -4,15 +4,15 @@ A browser for Android with strong ad blocking that finds the videos on a page, p
 
 ## Using it
 
-1. Open a website from the start screen, type its address, or copy a link and tap Paste.
-2. Start the video on the page if it does not start by itself. An orange line with Play and Save rises above the address.
-3. Tap Play or Save. A tap on the words beside them has the quality with its size, the languages and the other videos of the page.
+1. Open a website from the start screen, or tap "Search or paste a link" and type. The orange button beside it opens a link you copied.
+2. Start the video on the page if it does not start by itself. An orange card with Play and Save rises above the address.
+3. Tap Play or Save. A tap on the words above them has the quality with its size, the languages and the other videos of the page.
 
-"Protected video" or "Plays here only" in the place of the orange line means that Visor cannot save it. A tap says why.
+"Protected video" or "Plays here only" in the place of the orange card means that Visor cannot save it. A tap says why.
 
-Scrolling down folds the orange line into a small button. Tap that to open it again.
+Scrolling down folds the orange card into a small button. Tap that to open it again.
 
-The visor on the start screen continues the film watched last, and "Continue watching" has up to nine more. The cross removes one, and "Clear" removes all of them, with the one at the top. Undo brings them back. "Add site" puts a website on the start screen.
+The large card on the start screen continues the film watched last, and "Continue watching" has up to nine more. The cross removes one, and "Clear" removes all of them, with the one at the top. Undo brings them back. "Add site" puts a website on the start screen.
 
 ### Tabs
 
@@ -160,7 +160,8 @@ The finder is also tested in the real engine, against a small website with test 
 | `Engine.kt` | Firefox's engine (GeckoView), its privacy rules, uBlock Origin and the finder |
 | `BrowserActivity.kt`, `Tabs.kt`, `Prompts.kt` | The browser and its bottom bar |
 | `PageControls.kt`, `assets/finder/full.js` | Brightness, volume, zoom, lock and speed over a website's video in full screen |
-| `Home.kt`, `VisorView.kt` | The start screen and its picture |
+| `Home.kt` | The start screen |
+| `Look.kt` | The colour of each website, two-weight headlines and other small drawing |
 | `TabsScreen.kt`, `History.kt` | All tabs with their pictures, the history and clearing it |
 | `Protection.kt` | The protection screen and its switches |
 | `Options.kt` | Quality and languages for a video on a page |
@@ -178,4 +179,4 @@ uBlock Origin is downloaded from Mozilla's add-on store when the app first start
 
 ## Licences
 
-GeckoView: MPL 2.0. Media3, AndroidX and OkHttp: Apache 2.0. uBlock Origin: GPL 3.0, installed from Mozilla's store and not included here. Archivo: SIL Open Font Licence, see `licenses/`.
+GeckoView: MPL 2.0. Media3, AndroidX and OkHttp: Apache 2.0. uBlock Origin: GPL 3.0, installed from Mozilla's store and not included here. Urbanist: SIL Open Font Licence, see `licenses/`.

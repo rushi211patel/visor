@@ -35,7 +35,8 @@ class TabsScreen(list: RecyclerView, private val actions: Actions) {
     }
 
     private enum class Kind { TITLE, HEADING, TAB, EMPTY, CLOSED }
-    private class Item(val kind: Kind, val title: String = "", val tab: Tab? = null, val word: String = "", val onWord: () -> Unit = {})
+    /** The title is read as two parts: [count] light, then [title] heavy. */
+    private class Item(val kind: Kind, val title: String = "", val tab: Tab? = null, val word: String = "", val onWord: () -> Unit = {}, val count: String = "")
 
     private val items = Items()
     private val grid = GridLayoutManager(list.context, 2)
@@ -62,7 +63,7 @@ class TabsScreen(list: RecyclerView, private val actions: Actions) {
         grid.spanCount = (screenWidth / 190).coerceAtLeast(2)
         this.current = current
         items.submitList(buildList {
-            add(Item(Kind.TITLE, when (open.size) { 0 -> "Tabs"; 1 -> "1 tab"; else -> "${open.size} tabs" }, word = if (open.size > 1) "Close all" else "", onWord = { actions.close(open) }))
+            add(Item(Kind.TITLE, when (open.size) { 0 -> "tabs"; 1 -> "tab"; else -> "tabs" }, count = when (open.size) { 0 -> "Your"; else -> "${open.size} open" }, word = if (open.size > 1) "Close all" else "", onWord = { actions.close(open) }))
             if (open.isEmpty()) add(Item(Kind.EMPTY, "No open tabs"))
             open.forEach { add(Item(Kind.TAB, tab = it)) }
             if (closed.isNotEmpty()) add(Item(Kind.HEADING, "Closed lately", word = "Clear", onWord = actions::forgetClosed))
@@ -84,18 +85,26 @@ class TabsScreen(list: RecyclerView, private val actions: Actions) {
             val inflater = LayoutInflater.from(parent.context)
             return object : RecyclerView.ViewHolder(when (Kind.entries[type]) {
                 // As tall and as wide as the title of the other screens.
-                Kind.TITLE -> HeadingBinding.inflate(inflater, parent, false).run { title.setTextAppearance(R.style.Title); title.setPadding(0, 0, 0, 0); word.setPadding(word.paddingLeft, 0, word.paddingRight, 0); root.apply { minimumHeight = (48 * resources.displayMetrics.density).toInt(); fullWidth(parent) } }
+                Kind.TITLE -> HeadingBinding.inflate(inflater, parent, false).run {
+                    val space = parent.resources.displayMetrics.density
+                    title.setTextAppearance(R.style.Text_Screen)
+                    title.setPadding(0, 0, 0, 0)
+                    word.setBackgroundResource(R.drawable.pill_card)
+                    word.setTextColor(parent.context.getColor(R.color.text))
+                    word.setPadding((18 * space).toInt(), 0, (18 * space).toInt(), 0)
+                    root.apply { minimumHeight = (60 * space).toInt(); setPadding(paddingLeft, 0, paddingRight, (8 * space).toInt()); fullWidth(parent) }
+                }
                 Kind.HEADING -> HeadingBinding.inflate(inflater, parent, false).root.apply { fullWidth(parent) }
                 Kind.EMPTY -> WelcomeBinding.inflate(inflater, parent, false).root.apply { fullWidth(parent) }
                 Kind.TAB -> TabCardBinding.inflate(inflater, parent, false).root
-                Kind.CLOSED -> RowBinding.inflate(inflater, parent, false).root.apply { fullWidth(parent) }
+                Kind.CLOSED -> RowBinding.inflate(inflater, parent, false).root.apply { asCard((7 * resources.displayMetrics.density).toInt()) }
             }) {}
         }
 
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
             val item = getItem(position)
             when (item.kind) {
-                Kind.TITLE, Kind.HEADING -> HeadingBinding.bind(holder.itemView).run { title.text = item.title; word.text = item.word; word.isVisible = item.word.isNotEmpty(); word.setOnClickListener { item.onWord() } }
+                Kind.TITLE, Kind.HEADING -> HeadingBinding.bind(holder.itemView).run { title.text = if (item.kind == Kind.TITLE) title.context.headline(item.count, item.title) else item.title; word.text = item.word; word.isVisible = item.word.isNotEmpty(); word.setOnClickListener { item.onWord() } }
                 Kind.EMPTY -> WelcomeBinding.bind(holder.itemView).run { title.text = item.title; detail.text = "Hold a link on any page to open it here, in the background." }
                 Kind.TAB -> TabCardBinding.bind(holder.itemView).fill(item.tab!!)
                 Kind.CLOSED -> item.tab!!.let { tab -> RowBinding.bind(holder.itemView).fill(Row(tab.name, tab.host, letter = Home.letters(Home.siteName(tab.url)), action = R.drawable.ic_undo, actionLabel = "Open ${tab.name} again", onAction = { actions.reopen(tab) }, onClick = { actions.reopen(tab) })) }
@@ -105,8 +114,12 @@ class TabsScreen(list: RecyclerView, private val actions: Actions) {
 
     private fun TabCardBinding.fill(tab: Tab) {
         val isReady = Found.isReady(tab)
+        val context = root.context
+        // Without a picture, the card has the colour of the website. A private one is always the same.
+        frame.background = SiteColour.card(context, if (tab.isPrivate) 0xFF4A3670.toInt() else SiteColour.of(tab.url))
         frame.clipToOutline = true
         title.text = tab.name
+        host.text = tab.host
         picture.setImageBitmap(tab.picture)
         picture.isVisible = tab.picture != null
         letter.text = Home.letters(Home.siteName(tab.url))
@@ -133,7 +146,7 @@ class TabsScreen(list: RecyclerView, private val actions: Actions) {
 class TabCount(context: Context) : Drawable() {
     private val size = context.resources.displayMetrics.density
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.9f * size }
-    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = context.resources.getFont(R.font.archivo_bold); textAlign = Paint.Align.CENTER; textSize = 11f * size }
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = context.resources.getFont(R.font.urbanist_extrabold); textAlign = Paint.Align.CENTER; textSize = 12f * size }
     private var colors = ColorStateList.valueOf(Color.WHITE)
     var count = 0
         set(value) { if (field != value) { field = value; invalidateSelf() } }

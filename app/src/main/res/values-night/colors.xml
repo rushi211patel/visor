@@ -1,17 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Ember, dark: charcoal, not pure black, so that cards can be told apart without lines. -->
 <resources>
-    <color name="background">#0B1538</color>
-    <color name="background_clear">#000B1538</color>
-    <color name="bar">#17244F</color>
-    <color name="field">#25376F</color>
+    <color name="background">#0E0E11</color>
+    <color name="background_clear">#000E0E11</color>
+    <color name="card">#1B1B20</color>
+    <color name="float_bar">#26262D</color>
+    <color name="well">#2A2A32</color>
     <color name="text">#FFFFFF</color>
-    <color name="soft">#BCCAEE</color>
-    <color name="line">#33468A</color>
-    <color name="strong">#A9DEFA</color>
-    <color name="on_strong">#0B1538</color>
-    <color name="shell">#A9DEFA</color>
-    <color name="glint">#8CFFFFFF</color>
-    <color name="second">#FFFFFF</color>
-    <color name="switch_off">#BCCAEE</color>
-    <color name="ripple">#33FFFFFF</color>
+    <color name="soft">#ABABB6</color>
+    <color name="line">#2F2F37</color>
+    <color name="solid">#FFFFFF</color>
+    <color name="on_solid">#101013</color>
+    <color name="on_solid_accent">#B0360B</color>
+    <color name="accent_text">#FF8A66</color>
+    <color name="track">#34343D</color>
+    <color name="switch_off">#74747F</color>
+    <color name="ripple">#2EFFFFFF</color>
+    <color name="glow">#47FF6A3D</color>
 </resources>

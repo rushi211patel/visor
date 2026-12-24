@@ -100,7 +100,7 @@ class BrowserActivity : ComponentActivity() {
         videos = Videos(view.videos, this, saved) { tell(it) }
         openTabs = TabsScreen(view.openTabs, tabActions)
         protection = Protection(view.protection, ::offerReload, ::allowAds, history::chooseClear, ::switchPrivate, ::showBlockerSettings, ::showAccess)
-        suggestions = view.suggestions.showRows(fromBottom = true)
+        suggestions = view.suggestions.showRows(fromBottom = true, asCards = true)
         connectButtons()
         placeBar()
         view.page.coverUntilFirstPaint(getColor(R.color.background))
@@ -164,6 +164,7 @@ class BrowserActivity : ComponentActivity() {
     // Buttons
 
     private fun connectButtons() = view.run {
+        host.squeezeToFit()
         address.setOnEditorActionListener { _, action, event ->
             if (action == EditorInfo.IME_ACTION_GO || event?.keyCode == android.view.KeyEvent.KEYCODE_ENTER) { go(address.text.toString()); true } else false
         }
@@ -198,11 +199,14 @@ class BrowserActivity : ComponentActivity() {
         findDown.setOnClickListener { findAgain(isBack = false) }
         findClose.setOnClickListener { stopFinding(); refresh() }
         listOf(menu, navMore).forEach { it.setOnClickListener { showMenu() } }
-        // The lists end above the bar, but pass behind it while they move.
-        bar.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
-            val space = bottom - top + (20 * resources.displayMetrics.density).toInt()
-            listOf(this.home.root, openTabs, videos.saved, videos.phone, protection.root, suggestions).forEach { list -> if (list.paddingBottom != space) list.post { list.updatePadding(bottom = space) } }
-        }
+        listOf(bar, tabsRow).forEach { part -> part.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> padLists() } }
+    }
+
+    /** The lists end above what floats at the bottom, but pass behind it while they move. */
+    private fun padLists() = view.run {
+        val top = if (tabsRow.isVisible) tabsRow.top else bar.top
+        val space = stack.height - top + (14 * resources.displayMetrics.density).toInt()
+        listOf(home.root, openTabs, videos.saved, videos.phone, protection.root, suggestions).forEach { list -> if (list.paddingBottom != space) list.post { list.updatePadding(bottom = space) } }
     }
 
     /** On a wide screen the bar stays as wide as two thumbs reach. */
@@ -211,7 +215,6 @@ class BrowserActivity : ComponentActivity() {
             gravity = android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL
             width = if (resources.configuration.screenWidthDp > 576) (576 * resources.displayMetrics.density).toInt() else FrameLayout.LayoutParams.MATCH_PARENT
         }
-        view.fitDrawer()
     }
 
     /** The address: a tap to type, a slide to the next tab, and a hold to copy it. */
@@ -426,6 +429,7 @@ class BrowserActivity : ComponentActivity() {
         override fun hold(title: String, url: String) = showPage(title, url)
         override fun addSite() = this@BrowserActivity.addSite()
         override fun play(film: Memory.Film?) = if (film == null) startTyping() else continueFilm(film)
+        override fun paste() = pasteLink()
         override fun hold(film: Memory.Film) = showFilm(film)
         override fun forget(film: Memory.Film) = forgetFilms(listOf(film))
         override fun clearFilms() = forgetFilms(Memory.films)
@@ -588,11 +592,11 @@ class BrowserActivity : ComponentActivity() {
             error.category == WebRequestError.ERROR_CATEGORY_SECURITY -> "The connection to $host is not safe" to "Its security certificate is wrong or out of date, so someone could read what you send."
             else -> "$host did not answer" to "The website may be down or very busy. Reload to try again."
         }
-        val isLight = resources.getBoolean(R.bool.is_light)
-        val (ground, ink, soft) = if (isLight) Triple("#e6f4fc", "#0b1538", "#3d4d7a") else Triple("#0b1538", "#ffffff", "#bccaee")
+        fun hex(colour: Int) = "#%06x".format(getColor(colour) and 0xFFFFFF)
+        val (ground, ink, soft) = Triple(hex(R.color.background), hex(R.color.text), hex(R.color.soft))
         val page = """<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><title>$title</title>
             <body style="margin:0;min-height:90vh;display:grid;place-content:center;padding:28px;background:$ground;color:$ink;font:17px/1.5 sans-serif">
-            <h1 style="font-size:24px;line-height:1.25;margin:0 0 8px">$title</h1><p style="margin:0;color:$soft;max-width:36ch">$detail</p>"""
+            <h1 style="font-size:28px;font-weight:800;line-height:1.2;margin:0 0 10px">$title</h1><p style="margin:0;color:$soft;max-width:36ch">$detail</p>"""
         return GeckoResult.fromValue("data:text/html;charset=utf-8;base64," + Base64.encodeToString(page.toByteArray(), Base64.NO_WRAP))
     }
 
@@ -601,7 +605,7 @@ class BrowserActivity : ComponentActivity() {
         showBars(!on)
         controls.follow(if (on) tab.film else null)
         if (!on) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        // Beside the camera, black belongs to the film. Visor's blue would look like a strip on it.
+        // Beside the camera, black belongs to the film. Visor's own colour would look like a strip on it.
         val behind = getColor(if (on) R.color.black else R.color.background)
         view.root.setBackgroundColor(behind)
         // While the phone turns, the page does not reach over the whole screen yet. The engine fills the rest.
@@ -660,14 +664,14 @@ class BrowserActivity : ComponentActivity() {
         view.pageRow.isVisible = isPage && !isTyping && !isFinding
         view.findRow.isVisible = isPage && !isTyping && isFinding
         view.tabsRow.isVisible = screen == Screen.TABS && !isTyping
-        view.field.isVisible = isTyping || screen == Screen.WEB && tab.isHome
+        // The start screen has its own search line, which opens the field down here, above the keyboard.
+        view.field.isVisible = isTyping
         view.nav.isVisible = !isPage && !isTyping
         if (isPage && !isTyping) view.stack.background = null else view.stack.setBackgroundResource(R.drawable.fade)
         view.navHome.mark(screen == Screen.WEB)
         view.navVideos.mark(screen == Screen.VIDEOS)
         view.navTabs.mark(screen == Screen.TABS)
         view.navMore.mark(false)
-        view.nav.updatePadding(top = if (view.field.isVisible || view.tabsRow.isVisible) 0 else (6 * resources.displayMetrics.density).toInt())
         val room = if (hasBar) resources.getDimensionPixelSize(R.dimen.page_bar) else 0
         if ((view.pageFrame.layoutParams as FrameLayout.LayoutParams).bottomMargin != room) view.pageFrame.updateLayoutParams<FrameLayout.LayoutParams> { bottomMargin = room }
         showFieldButton()
@@ -690,7 +694,7 @@ class BrowserActivity : ComponentActivity() {
     /** With the phone sideways there is no room for the whole panel. */
     private val isLow get() = resources.configuration.screenHeightDp < 480
 
-    /** The orange drawer above the address: a video is ready, and one tap plays or saves it. Its words and buttons come up together with it. */
+    /** The orange card above the address: a video is ready, and one tap plays or saves it. */
     private fun showFound(isMoving: Boolean = false) = view.run {
         val isPage = screen == Screen.WEB && !isTyping && !isFinding && bar.isVisible
         val videos = if (isPage) videosHere() else emptyList()
@@ -711,8 +715,8 @@ class BrowserActivity : ComponentActivity() {
             foundSmall.contentDescription = "${foundSmallText.text}. Why it cannot be saved"
         }
         // Orange is for what can be done. A note stays as quiet as the bar below it.
-        val ink = getColor(if (note == Found.Note.NONE) R.color.ink else R.color.text)
-        foundSmallText.setBackgroundResource(if (note == Found.Note.NONE) R.drawable.button_action else R.drawable.button_bar)
+        val ink = getColor(if (note == Found.Note.NONE) R.color.on_accent else R.color.text)
+        foundSmallText.setBackgroundResource(if (note == Found.Note.NONE) R.drawable.pill_accent else R.drawable.pill_card)
         foundSmallText.setTextColor(ink)
         foundSmallText.compoundDrawableTintList = ColorStateList.valueOf(ink)
         foundSmallText.setCompoundDrawablesRelativeWithIntrinsicBounds(when (note) { Found.Note.NONE -> R.drawable.ic_play; Found.Note.PROTECTED -> R.drawable.ic_secure; Found.Note.UNKNOWN -> R.drawable.ic_globe }, 0, 0, 0)
@@ -725,16 +729,16 @@ class BrowserActivity : ComponentActivity() {
 
     private var isDrawerOpen = false
 
-    /** The drawer slides in one piece, so it is never seen empty. */
+    /** The card comes up in one piece, so it is never seen empty. */
     private fun moveDrawer(isOpening: Boolean, isMoving: Boolean) = view.run {
         val down = resources.getDimension(R.dimen.drawer)
         found.animate().cancel()
-        if (!isMoving) { found.translationY = 0f; drawer.isVisible = isOpening; return@run }
+        if (!isMoving) { found.translationY = 0f; found.alpha = 1f; drawer.isVisible = isOpening; return@run }
         if (isOpening) {
-            if (!drawer.isVisible) found.translationY = down
+            if (!drawer.isVisible) { found.translationY = down; found.alpha = 0f }
             drawer.isVisible = true
-            found.animate().translationY(0f).setDuration(240).setInterpolator(DecelerateInterpolator(2f)).withEndAction(null)
-        } else found.animate().translationY(down).setDuration(160).setInterpolator(AccelerateInterpolator()).withEndAction { if (!isDrawerOpen) drawer.isVisible = false }
+            found.animate().translationY(0f).alpha(1f).setDuration(260).setInterpolator(DecelerateInterpolator(2f)).withEndAction(null)
+        } else found.animate().translationY(down).alpha(0f).setDuration(160).setInterpolator(AccelerateInterpolator()).withEndAction { if (!isDrawerOpen) drawer.isVisible = false }
         Unit
     }
 
@@ -996,13 +1000,19 @@ class BrowserActivity : ComponentActivity() {
             )
         }
         fun fill() { sheet.show(if (isPage) listOfNotNull(
+            if (Engine.shield != Engine.Shield.ON) null
+            else Row(tab.blocker?.badgeText.orEmpty().ifEmpty { "0" }, "ads and trackers blocked here", kind = Row.Kind.BANNER, onClick = choose { go(Screen.PROTECTION) }),
             if (!tab.url.startsWith("http")) null
             else Row("Desktop site", "Show ${tab.host} as on a computer", R.drawable.ic_desktop, isOn = tab.isDesktop, onClick = choose(::switchDesktop)),
-            Row("New tab", icon = R.drawable.ic_add, onClick = choose { goHome(Memory.has(Memory.Rule.PRIVATE)) }),
-            Row("New private tab", icon = R.drawable.ic_private, onClick = choose { goHome(true) }),
+            Row("tabs", kind = Row.Kind.PAIR, pair = listOf(
+                Row("New tab", "Start fresh", R.drawable.ic_add, onClick = choose { goHome(Memory.has(Memory.Rule.PRIVATE)) }),
+                Row("Private tab", "Keeps no history", R.drawable.ic_private, onClick = choose { goHome(true) }),
+            )),
+            Row("places", kind = Row.Kind.PAIR, pair = listOf(
+                Row("Videos", "Saved and on phone", R.drawable.ic_film, onClick = choose { go(Screen.VIDEOS) }),
+                Row("History", "Pages you visited", R.drawable.ic_clock, onClick = choose(history::show)),
+            )),
             Row("Home", icon = R.drawable.ic_home, onClick = choose(::goHome)),
-            Row("Videos", icon = R.drawable.ic_film, onClick = choose { go(Screen.VIDEOS) }),
-            pages,
             textSize,
         ) else listOfNotNull(
             Updates.next?.let { Row("Update to Visor ${it.name}", readableSize(it.toGet), R.drawable.ic_download, onClick = choose { showUpdate(it) }) },
@@ -1023,7 +1033,7 @@ class BrowserActivity : ComponentActivity() {
         sheet.show(listOf(80, 90, 100, 110, 125, 150).map { size -> Row(if (size == 100) "Normal" else "$size%", isChosen = size == Memory.textSize, onClick = { sheet.close(); Memory.textSize = size; Engine.applyTextSize() }) })
     }
 
-    /** Says why there is no orange drawer, for whoever looks for it here. */
+    /** Says why there is no orange card, for whoever looks for it here. */
     private fun videoNote() = when {
         videosHere().isNotEmpty() -> ""
         Found.hasProtected(tab.number) -> "The video here is protected. It plays on the page and cannot be saved."
@@ -1157,13 +1167,4 @@ class BrowserActivity : ComponentActivity() {
         sheet.onClose { panel.releaseSession(); session.close() }.show(panel, resources.displayMetrics.heightPixels / 2)
         return GeckoResult.fromValue(session)
     }
-}
-
-/** On a small phone or with large text, the arrow alone says "Save", so what was found stays readable. */
-fun BrowserBinding.fitDrawer() = foundSaveText.run {
-    val isNarrow = resources.configuration.run { screenWidthDp / fontScale } < 330
-    val space = resources.displayMetrics.density
-    text = if (isNarrow) "" else context.getString(R.string.save)
-    compoundDrawablePadding = if (isNarrow) 0 else (4 * space).toInt()
-    setPaddingRelative((9 * space).toInt(), 0, ((if (isNarrow) 9 else 13) * space).toInt(), 0)
 }

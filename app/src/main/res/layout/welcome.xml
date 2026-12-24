@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="16dp" android:paddingTop="18dp" android:paddingBottom="10dp">
-    <TextView android:id="@+id/title" style="@style/Wide" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="17sp" />
-    <TextView android:id="@+id/detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:textSize="14sp" android:lineSpacingExtra="3dp" android:textColor="@color/soft" />
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="@dimen/gutter" android:paddingTop="12dp" android:paddingBottom="8dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="22dp" android:background="@drawable/card_dim">
+        <TextView android:id="@+id/title" style="@style/Text.Headline" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="21sp" />
+        <TextView android:id="@+id/detail" style="@style/Text.Detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:textSize="15sp" android:lineSpacingExtra="3dp" />
+    </LinearLayout>
 </LinearLayout>

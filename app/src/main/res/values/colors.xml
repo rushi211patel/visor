@@ -1,28 +1,42 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Light. The dark set is in values-night. Orange means one thing only: something you can do or that is happening now. -->
-    <color name="background">#E6F4FC</color>
-    <color name="background_clear">#00E6F4FC</color>
-    <color name="bar">#FFFFFF</color>
-    <color name="field">#CFE7F6</color>
-    <color name="text">#0B1538</color>
-    <color name="soft">#3D4D7A</color>
-    <color name="line">#B5D7EA</color>
-    <color name="strong">#0B1538</color>
-    <color name="on_strong">#FFFFFF</color>
-    <color name="shell">#0B1538</color>
-    <color name="glint">#24FFFFFF</color>
-    <color name="second">#A9DEFA</color>
-    <color name="switch_off">#3D4D7A</color>
-    <color name="ripple">#220B1538</color>
+    <!-- Ember, light. The dark set is in values-night. Every colour is named for what it does, not for how it looks,
+         so no screen needs to know which of the two is in use. -->
+    <color name="background">#F4F2EF</color>
+    <color name="background_clear">#00F4F2EF</color>
+    <!-- What lies on the background: cards, rows, sheets and round buttons. -->
+    <color name="card">#FFFFFF</color>
+    <!-- What floats above everything: the bar at the bottom. -->
+    <color name="float_bar">#FFFFFF</color>
+    <!-- What is set into a card: a field, a button inside it. -->
+    <color name="well">#EEEBE6</color>
+    <color name="text">#131316</color>
+    <color name="soft">#57575F</color>
+    <color name="line">#E4E0DA</color>
+    <!-- The strongest contrast to the background, for the one thing that stands out without being orange. -->
+    <color name="solid">#131316</color>
+    <color name="on_solid">#FFFFFF</color>
+    <color name="on_solid_accent">#FF9A7A</color>
+    <!-- Orange as words or thin lines, dark enough to read on the light background. -->
+    <color name="accent_text">#B0360B</color>
+    <color name="track">#DDD8D1</color>
+    <color name="switch_off">#85838C</color>
+    <color name="ripple">#1F131316</color>
+    <color name="glow">#52FF6A3D</color>
+    <color name="glow_clear">#00FF6A3D</color>
 
-    <!-- The same in light and dark. The player over a film is always dark. -->
-    <color name="ink">#0B1538</color>
-    <color name="ice">#A9DEFA</color>
+    <!-- Orange means one thing only: something you can do, or something that is happening now. The same in light and dark. -->
+    <color name="accent">#FF6A3D</color>
+    <color name="on_accent">#1C0A03</color>
+    <color name="accent_track">#401C0A03</color>
+
+    <!-- The same in light and dark: what lies over pictures and films, which is always dark. -->
     <color name="white">#FFFFFF</color>
     <color name="black">#000000</color>
-    <color name="night_bar">#17244F</color>
-    <color name="night_field">#25376F</color>
-    <color name="action">#FF7430</color>
-    <color name="action_track">#FFC3A1</color>
+    <color name="film_soft">#D4D4DC</color>
+    <color name="scrim">#99000000</color>
+    <color name="scrim_strong">#E6101013</color>
+    <color name="shade">#D9000000</color>
+    <color name="shade_clear">#00000000</color>
+    <color name="ground_dark">#0E0E11</color>
 </resources>

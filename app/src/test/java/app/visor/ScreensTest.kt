@@ -74,7 +74,6 @@ abstract class ScreensTest(private val theme: String) {
         for ((name, film) in listOf("home" to Memory.Film("Sintel", "Sintel", true, 510_000, 888_000), "home-long" to Memory.Film("Night of the Living Dead", "Night", true, 1_960_000, 5_760_000), "home-first" to null)) {
             val view = browser()
             view.home.root.isVisible = true
-            view.field.isVisible = true
             view.nav.isVisible = true
             view.navHome.isActivated = true
             val home = Home(view.home, object : Home.Actions {})
@@ -85,7 +84,6 @@ abstract class ScreensTest(private val theme: String) {
         }
         val view = browser()
         view.home.root.isVisible = true
-        view.field.isVisible = true
         view.nav.isVisible = true
         view.navHome.isActivated = true
         Home(view.home, object : Home.Actions {}).run { showPrivate(Memory.sites); showShield(Engine.Shield.ON) }
@@ -112,23 +110,19 @@ abstract class ScreensTest(private val theme: String) {
         home.show(films.take(1), emptyList(), emptyList())
         view.root.isVisible = true
         draw(view.root, "home-one")
-        assertEquals(listOf(true, false, false), listOf(view.remove, view.watching, view.filmsLine).map { it.isVisible })
+        assertEquals(listOf(true, true, false), listOf(view.remove, view.watching, view.filmsLine).map { it.isVisible })
         home.show(emptyList(), emptyList(), emptyList())
-        assertEquals(listOf(false, false), listOf(view.remove, view.watching).map { it.isVisible })
-        // The long question has its own place below the button. On a phone that lies on its side, it fits beside the button, until the phone is turned.
-        // The screen here is so wide that this is true for large text as well.
-        fun isClear() = view.title.top + view.film.top >= view.visor.bottom
+        // The large card stays, and says what Visor does.
+        assertEquals(listOf(false, false, true), listOf(view.remove, view.watching, view.visor).map { it.isVisible })
+        // The question stands above the card, also on a phone that lies on its side.
+        fun isClear() = view.title.bottom <= view.visor.top
         draw(view.root, "home-cleared")
-        assertTrue("Below the button", isClear())
+        assertTrue("Above the card", isClear())
         val screen = activity.resources.displayMetrics
         draw(view.root, "home-sideways", width = (1000 * screen.density).toInt(), height = screen.widthPixels)
-        assertEquals("Beside the button, where there is room", false, isClear())
-        // The app fills the screen in once more as soon as the phone turns, when the layout is still the wide one.
-        home.show(emptyList(), emptyList(), emptyList())
-        draw(view.root, "home-turned")
-        assertTrue("Below the button again", isClear())
+        assertTrue("Above the card when wide", isClear())
         home.showPrivate(emptyList())
-        assertEquals(false, view.remove.isVisible)
+        assertEquals(listOf(false, false), listOf(view.remove, view.visor).map { it.isVisible })
     }
 
     @Test fun page() {
@@ -141,7 +135,6 @@ abstract class ScreensTest(private val theme: String) {
             view.host.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_secure_small, 0, 0, 0)
             view.shield.text = "31"
             view.drawer.isVisible = !isSmall
-            view.fitDrawer()
             view.tabs.setImageDrawable(TabCount(activity).apply { count = 4 })
             view.foundSmall.isVisible = isSmall
             view.foundSmallText.text = "Video ready"
@@ -150,10 +143,13 @@ abstract class ScreensTest(private val theme: String) {
             view.message.isVisible = isSmall
             view.messageText.text = "Opened in the background"
             view.messageAction.text = "Show"
+            view.host.squeezeToFit()
             draw(view.root, if (isSmall) "page-small" else "page")
+            // The name of the website is all there, also on a small phone with large text.
+            assertEquals(0, view.host.layout.getEllipsisCount(0))
             if (!isSmall) continue
             view.foundSmallText.text = "Protected video"
-            view.foundSmallText.setBackgroundResource(R.drawable.button_bar)
+            view.foundSmallText.setBackgroundResource(R.drawable.pill_card)
             view.foundSmallText.setTextColor(activity.getColor(R.color.text))
             view.foundSmallText.compoundDrawableTintList = android.content.res.ColorStateList.valueOf(activity.getColor(R.color.text))
             view.foundSmallText.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_secure, 0, 0, 0)
@@ -170,7 +166,7 @@ abstract class ScreensTest(private val theme: String) {
         view.clear.isVisible = true
         view.suggestions.isVisible = true
         view.suggestions.setPadding(0, 0, 0, 200)
-        view.suggestions.showRows(fromBottom = true).submitList(listOf(Row("arch", "Open or search", R.drawable.ic_search, onClick = {}), Row("Feature films", "archive.org/details/feature_films", R.drawable.ic_clock, onClick = {})))
+        view.suggestions.showRows(fromBottom = true, asCards = true).submitList(listOf(Row("arch", "Open or search", R.drawable.ic_search, onClick = {}), Row("Feature films", "archive.org/details/feature_films", R.drawable.ic_clock, onClick = {})))
         draw(view.root, "typing", height = 1000)
     }
 
@@ -178,7 +174,6 @@ abstract class ScreensTest(private val theme: String) {
         val view = browser()
         view.protection.root.isVisible = true
         view.nav.isVisible = true
-        view.nav.setPadding(12, 12, 12, 12)
         val screen = Protection(view.protection, {}, {}, {}, {}, {}, {})
         screen.show(Engine.Shield.ON, "archive.org", "31")
         draw(view.root, "protection")
@@ -209,8 +204,8 @@ abstract class ScreensTest(private val theme: String) {
         for ((name, list) in lists) {
             val view = browser()
             view.videos.root.isVisible = true
+            view.videos.heading.text = activity.headline("Your", "videos")
             view.nav.isVisible = true
-            view.nav.setPadding(12, 12, 12, 12)
             view.navVideos.isActivated = true
             view.videos.partSaved.isActivated = true
             listOf(view.videos.find, view.videos.sort, view.videos.file).forEach { it.isVisible = false }
@@ -227,6 +222,7 @@ abstract class ScreensTest(private val theme: String) {
         // What can be done with one that failed.
         val view = browser()
         view.videos.root.isVisible = true
+        view.videos.heading.text = activity.headline("Your", "videos")
         listOf(view.videos.find, view.videos.sort, view.videos.file).forEach { it.isVisible = false }
         Saved(view.videos.saved, activity, {}) { _, _, _ -> }.fill(lists.getValue("saved-trouble"))
         draw(view.root, "saved-trouble")
@@ -247,8 +243,10 @@ abstract class ScreensTest(private val theme: String) {
         drawSheet("language")
         Sheet(activity, "Night of the Living Dead", "No video found yet. Start it on the page, and Play and Save appear.")
             .setTools(Sheet.Tool("Forward", R.drawable.ic_forward, isOn = false) {}, Sheet.Tool("Reload", R.drawable.ic_reload) {}, Sheet.Tool("Add", R.drawable.ic_add) {}, Sheet.Tool("Find", R.drawable.ic_find) {}, Sheet.Tool("Share", R.drawable.ic_share) {})
-            .show(listOf(Row("Desktop site", "Show archive.org as on a computer", R.drawable.ic_desktop, isOn = true, onClick = {}), Row("New tab", icon = R.drawable.ic_add, onClick = {}), Row("New private tab", icon = R.drawable.ic_private, onClick = {}), Row("Home", icon = R.drawable.ic_home, onClick = {}), Row("Videos", icon = R.drawable.ic_film, onClick = {}),
-                Row("History", icon = R.drawable.ic_clock, onClick = {}), Row("Text size of websites", "100%", R.drawable.ic_text, onClick = {})))
+            .show(listOf(Row("31", "ads and trackers blocked here", kind = Row.Kind.BANNER, onClick = {}), Row("Desktop site", "Show archive.org as on a computer", R.drawable.ic_desktop, isOn = true, onClick = {}),
+                Row("tabs", kind = Row.Kind.PAIR, pair = listOf(Row("New tab", "Start fresh", R.drawable.ic_add, onClick = {}), Row("Private tab", "Keeps no history", R.drawable.ic_private, onClick = {}))),
+                Row("places", kind = Row.Kind.PAIR, pair = listOf(Row("Videos", "Saved and on phone", R.drawable.ic_film, onClick = {}), Row("History", "Pages you visited", R.drawable.ic_clock, onClick = {}))),
+                Row("Home", icon = R.drawable.ic_home, onClick = {}), Row("Text size of websites", "100%", R.drawable.ic_text, onClick = {})))
         drawSheet("more")
         Sheet(activity, "More").show(listOf(Row("History", icon = R.drawable.ic_clock, onClick = {}), Row("Clear history", icon = R.drawable.ic_delete, onClick = {}), Row("Protection", "Ads, trackers, pop-ups and private tabs", R.drawable.ic_shield, onClick = {}),
             Row("Quality for saving", "Original", R.drawable.ic_settings, onClick = {}), Row("Text size of websites", "100%", R.drawable.ic_text, onClick = {}), Row("Desktop site", "Show every website as on a computer", R.drawable.ic_desktop, isOn = false, onClick = {}),
@@ -292,7 +290,6 @@ abstract class ScreensTest(private val theme: String) {
             val view = browser()
             view.videos.root.isVisible = true
             view.nav.isVisible = true
-            view.nav.setPadding(12, 12, 12, 12)
             view.navVideos.isActivated = true
             if (!isAsking) shadowOf(activity.application).grantPermissions(PhoneVideos.permissions[0]) else shadowOf(activity.application).denyPermissions(*PhoneVideos.permissions)
             Videos.isPhone = true
@@ -319,13 +316,18 @@ abstract class ScreensTest(private val theme: String) {
     @Test fun watching() {
         val view = PlayerBinding.inflate(activity.layoutInflater)
         view.title.text = "Night of the Living Dead"
+        view.from?.text = "archive.org · 1080p"
+        view.glow?.setBackgroundResource(R.drawable.header_glow)
         view.position.text = "32:40"; view.duration.text = "1:36:00"
         view.time.max = 5_760_000; view.time.progress = 1_960_000; view.time.secondaryProgress = 2_400_000
         tile(view.audio, "Language", "English"); tile(view.captions, "Subtitles", "Off"); tile(view.quality, "Quality", "1080p"); tile(view.speed, "Speed", "Normal"); tile(view.timer, "Timer", "Off")
         listOf(view.audio, view.captions, view.quality, view.speed, view.timer).forEach { it.squeezeToFit() }
+        view.fitUpright(androidx.core.graphics.Insets.NONE, 16 / 9f)
         view.previous.isVisible = true; view.next.isVisible = true; view.next.alpha = 0.35f
         view.touch.background = android.graphics.drawable.BitmapDrawable(activity.resources, picture("night"))
         draw(view.root, "watching")
+        // Everything can be reached without scrolling, also on a small phone with large text.
+        assertTrue("Save is in view", view.download!!.run { (parent.parent as View).bottom <= (parent.parent.parent as View).height })
     }
 
     @Test fun player() {
