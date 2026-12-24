@@ -11,6 +11,7 @@ import okhttp3.ConnectionPool
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.Dispatcher
+import okhttp3.Dns
 import okhttp3.Headers.Companion.toHeaders
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -48,9 +49,12 @@ object Network {
         }
     }
 
+    /** Only a test ever puts another one here. */
+    internal var lookup: Dns = Lookup()
+
     private val client by lazy {
         // Normally only five requests to one website start at a time, and only five connections stay open for the next piece.
-        OkHttpClient.Builder().dispatcher(Dispatcher().apply { maxRequestsPerHost = 24 }).connectionPool(ConnectionPool(4 * CONNECTIONS, 1, TimeUnit.MINUTES))
+        OkHttpClient.Builder().dns(object : Dns { override fun lookup(hostname: String) = Network.lookup.lookup(hostname) }).dispatcher(Dispatcher().apply { maxRequestsPerHost = 24 }).connectionPool(ConnectionPool(4 * CONNECTIONS, 1, TimeUnit.MINUTES))
             .connectTimeout(15, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build()
     }
 

@@ -44,7 +44,7 @@ object Engine {
         val blocking = ContentBlocking.Settings.Builder().build()
         val settings = GeckoRuntimeSettings.Builder().contentBlocking(blocking).aboutConfigEnabled(false).consoleOutput(false).remoteDebuggingEnabled(false)
             // The internet provider does not see which websites are looked up. Without an answer, the phone's own way is used.
-            .trustedRecursiveResolverMode(GeckoRuntimeSettings.TRR_MODE_FIRST).trustedRecursiveResolverUri("https://cloudflare-dns.com/dns-query").build()
+            .trustedRecursiveResolverMode(GeckoRuntimeSettings.TRR_MODE_FIRST).trustedRecursiveResolverUri(Lookup.PLACE).build()
         runtime = GeckoRuntime.create(context.applicationContext, settings)
         rules.forEach { (name, value) -> GeckoPreferenceController.setGeckoPref(name, value, GeckoPreferenceController.PREF_BRANCH_USER) }
         applyRules()
