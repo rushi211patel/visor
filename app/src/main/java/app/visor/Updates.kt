@@ -67,6 +67,9 @@ object Updates {
     /** Empty for an app built on the laptop, which has no place to look. */
     val isPossible get() = BuildConfig.UPDATES.isNotEmpty()
 
+    /** Where the list of the newest version is, or the files of version [code]. Visor Test has a place of its own, so neither app ever takes a version of the other. */
+    fun placeOf(code: Int? = null, isTest: Boolean = BuildConfig.BUILD_TYPE == "trial") = if (isTest) "download/test" else if (code == null) "latest/download" else "download/v$code"
+
     // Looking
 
     /** Runs whenever Visor opens, but not again within minutes unless the user [isAsking]. [done] hears whether it worked. */
@@ -75,7 +78,7 @@ object Updates {
         if (!isPossible || step != Step.REST || !isAsking && checkedAt > 0 && now - checkedAt < PAUSE_BETWEEN_CHECKS) return
         checkedAt = now
         thread {
-            val found = runCatching { get("latest/download/version.json").use { read(JSONObject(it.peekBody(1 shl 16).string()), BuildConfig.VERSION_CODE) } }
+            val found = runCatching { get("${placeOf()}/version.json").use { read(JSONObject(it.peekBody(1 shl 16).string()), BuildConfig.VERSION_CODE) } }
             main.post {
                 found.onSuccess { next = it; onChange() }.onFailure { checkedAt = 0 }
                 done(found.isSuccess)
@@ -148,7 +151,7 @@ object Updates {
         try {
             installer.openSession(id).use { session ->
                 session.openWrite("visor.apk", 0, version.size).use { out ->
-                    get("download/v${version.code}/${part.file}").use { response -> build(watch(response.body!!.byteStream(), part.size), File(context.packageCodePath), out, version.size, version.hash) }
+                    get("${placeOf(version.code)}/${part.file}").use { response -> build(watch(response.body!!.byteStream(), part.size), File(context.packageCodePath), out, version.size, version.hash) }
                     session.fsync(out)
                 }
             }

@@ -183,6 +183,13 @@ class TransferTest {
         assertThrows(Updates.Mismatch::class.java) { Updates.build(file("whole").inputStream(), file("old"), ByteArrayOutputStream(), 100, hash(next)) }
     }
 
+    @Test fun `Visor and Visor Test look for their versions in different places`() {
+        assertEquals(listOf("latest/download", "download/v7"), listOf(Updates.placeOf(isTest = false), Updates.placeOf(7, isTest = false)))
+        assertEquals(listOf("download/test", "download/test"), listOf(Updates.placeOf(isTest = true), Updates.placeOf(7, isTest = true)))
+        // This is how the names of their files look.
+        assertEquals("visor-test-7-from-5.update", Updates.read(JSONObject("""{"code":7,"name":"Test 7","size":200,"sha256":"${"a".repeat(64)}","notes":[],"whole":{"file":"visor-test-7-whole.update","size":90},"from":{"5":{"file":"visor-test-7-from-5.update","size":3}}}"""), 5)!!.small!!.file)
+    }
+
     @Test fun `only a newer version counts, and its file names cannot lead elsewhere`() {
         fun note(file: String) = JSONObject("""{"code":7,"name":"1.7","size":200,"sha256":"${"a".repeat(64)}","notes":["Faster"],"whole":{"file":"$file","size":90},"from":{"5":{"file":"visor-from-5.update","size":3}}}""")
         assertNull(Updates.read(note("whole"), 7))

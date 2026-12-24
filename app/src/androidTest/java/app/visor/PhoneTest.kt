@@ -141,7 +141,8 @@ class VisorTest : PhoneTest() {
         val locked = open(website.address + "/locked")
         waitFor("the word about protection") { Found.note(locked.number).takeIf { it == Found.Note.PROTECTED } }
         assertEquals(0, onScreen { Found.of(locked.number).size })
-        waitFor("the small sign") { seen<android.view.View>(R.id.found_small) }
+        waitFor("the small sign") { seen<android.view.View>(R.id.found_small)?.takeIf { it.alpha == 1f } }
+        Thread.sleep(800)
         picture("protected")
         note("Followed a page that changes without loading, and explained a protected one")
     }

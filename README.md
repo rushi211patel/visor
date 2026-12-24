@@ -91,7 +91,17 @@ During 2027 Google will ask for one more step on phones with Google services, fo
 
 ## Trying a version first
 
-A push to the branch `try` runs Visor on a virtual phone, see `.github/workflows/phone.yml`. It gets the ad blocker, finds, plays and saves a test film, opens a link in the background, brings back closed tabs, plays videos from the phone, checks what a page can learn and opens a few known websites. The report and its pictures are put in the branch `report`. No phone is offered such a version.
+A push to the branch `try` runs Visor on a virtual phone, see `.github/workflows/phone.yml`. It gets the ad blocker, finds, plays and saves a test film, opens a link in the background, brings back closed tabs, plays videos from the phone, checks what a page can learn and opens a few known websites. The report and its pictures are put in the branch `report`.
+
+When all of that went well, the same code becomes a new version of **Visor Test**, a separate app next to Visor with its own tabs and videos. So a new version takes this way:
+
+1. A push to `try`. GitHub tries it on the virtual phone and publishes it as Visor Test.
+2. Visor Test on the phone offers the update. Use it for a while, also to see whether saved videos and tabs survive the update.
+3. When it is good, the same code goes to `main`, and Visor offers it.
+
+To get Visor Test the first time, open the release called "Visor Test" on GitHub with the phone and tap the newest `Visor-Test-….apk`. After that it finds its updates by itself. It can be removed without losing anything in Visor.
+
+All test versions share that one release, which `release/test.sh` fills and which keeps the last three. It is marked as a pre-release, and Visor asks only for the newest finished release, so the two never mix.
 
 ## Updates
 
@@ -125,9 +135,9 @@ The tools are on drive E in `E:\Android`. From Git Bash:
 
 The app is written to `app/build/outputs/apk/release/app-release.apk`. The tests also draw the screens, dark, light and on a small phone with large text, to `app/build/screens`.
 
-`sh /e/Android/build.sh assembleTrial` makes "Visor Test" in `app/build/outputs/apk/trial/`, to try a version on a phone before it is published. It is a separate app next to Visor, with its own tabs and videos, and can be removed without losing anything.
+`sh /e/Android/build.sh assembleTrial` makes "Visor Test" in `app/build/outputs/apk/trial/`.
 
-Such a build does not look for updates. Run the tests in `tests/` before the others, because they make files that `TransferTest` reads.
+An app from the laptop does not look for updates. Run the tests in `tests/` before the others, because they make files that `TransferTest` reads.
 
 The finder is also tested in the real engine, against a small website with test films from `tests/media`. That needs a Firefox for the computer, of the same version as GeckoView in `app/build.gradle.kts`:
 
@@ -152,7 +162,7 @@ The finder is also tested in the real engine, against a small website with test 
 | `Videos.kt`, `PhoneVideos.kt` | The screen with all videos, and the ones that are on the phone |
 | `Pictures.kt` | One still per film |
 | `Downloads.kt`, `Parts.kt`, `Saved.kt`, `Export.kt` | Saving, saving in parts, the saved videos, copying to the phone |
-| `Updates.kt`, `UpdateSheet.kt`, `release/pack.mjs` | Finding, building and installing a new version |
+| `Updates.kt`, `UpdateSheet.kt`, `release/` | Finding, building and installing a new version |
 | `Rows.kt` | The one list and sheet design used everywhere |
 | `res/values/`, `res/values-night/` | Colours for light and dark, styles and texts |
 

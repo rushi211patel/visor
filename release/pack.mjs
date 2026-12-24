@@ -1,10 +1,12 @@
 // Makes the files that Visor on the phone looks for: version.json, the whole app, and one small file for each
 // earlier version that holds only what changed. Updates.kt reads them.
 //
+// The files are named after the app: visor-whole.update for Visor.apk.
+//
 //   node release/pack.mjs <Visor.apk> <code> <name> <folder for the files> <notes.txt> [<code>=<earlier.apk> ...]
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 
@@ -48,17 +50,17 @@ export function pack(next, old = Buffer.alloc(0)) {
 }
 
 function main([apkFile, code, name, folder, notesFile, ...earlier]) {
-  const apk = readFileSync(apkFile);
+  const apk = readFileSync(apkFile), app = basename(apkFile, '.apk').toLowerCase();
   const save = (file, bytes) => { writeFileSync(join(folder, file), bytes); return { file, size: bytes.length }; };
   const version = {
     code: Number(code), name, size: apk.length, sha256: createHash('sha256').update(apk).digest('hex'),
     notes: readFileSync(notesFile, 'utf8').split('\n').map(line => line.trim()).filter(Boolean),
-    whole: save('visor-whole.update', pack(apk)), from: {},
+    whole: save(`${app}-whole.update`, pack(apk)), from: {},
   };
   for (const [from, file] of earlier.map(value => value.split('='))) {
     const small = pack(apk, readFileSync(file));
     // A small file that is not small gains nothing.
-    if (small.length < version.whole.size * 0.8) version.from[from] = save(`visor-from-${from}.update`, small);
+    if (small.length < version.whole.size * 0.8) version.from[from] = save(`${app}-from-${from}.update`, small);
   }
   writeFileSync(join(folder, 'version.json'), JSON.stringify(version, null, 2));
   console.log(JSON.stringify(version, null, 2));
