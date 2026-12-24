@@ -300,6 +300,11 @@ class VisorTest : PhoneTest() {
 /** Other people's websites change and fail, so most of this is only written down. */
 class WebsitesTest : PhoneTest() {
     @Test fun opensWebsites() {
+        // Here the phone's usual way gives no answer, so only the encrypted one can.
+        val start = System.nanoTime()
+        val closed = object : okhttp3.Dns { override fun lookup(hostname: String): List<java.net.InetAddress> = throw java.net.UnknownHostException("not found encrypted") }
+        val found = runCatching { "${Lookup(usual = closed).lookup("archive.org").size} addresses" }.getOrElse { it.message }
+        note("The player looked up archive.org encrypted: $found after ${(System.nanoTime() - start) / 1_000_000} ms")
         val trace = open("https://crypto.cloudflare.com/cdn-cgi/trace")
         waitFor("the trace") { trace.takeIf { it.progress == 100 } }
         Thread.sleep(2000)
