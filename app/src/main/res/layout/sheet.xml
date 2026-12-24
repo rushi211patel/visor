@@ -12,7 +12,7 @@
             <TextView android:id="@+id/word" style="@style/Word" android:layout_height="48dp" android:layout_gravity="top" android:visibility="gone" />
             <ImageButton android:id="@+id/close" style="@style/Tool" android:layout_gravity="top" android:src="@drawable/ic_close" android:tint="@color/soft" android:contentDescription="@string/close" />
         </LinearLayout>
-        <LinearLayout android:id="@+id/tools" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingHorizontal="6dp" android:layout_marginTop="4dp" android:baselineAligned="false" android:visibility="gone" />
+        <LinearLayout android:id="@+id/tools" android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingHorizontal="6dp" android:layout_marginTop="4dp" android:baselineAligned="false" android:visibility="gone" />
         <FrameLayout android:id="@+id/content" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" />
         <androidx.recyclerview.widget.RecyclerView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingBottom="10dp" android:clipToPadding="false" />
     </LinearLayout>

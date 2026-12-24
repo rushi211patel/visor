@@ -3,6 +3,8 @@ plugins { id("com.android.application") }
 // Every published build gets the next number. A build on the laptop is number 1 and does not look for updates.
 val number = providers.gradleProperty("visor.build").getOrElse("1").toInt()
 val updates = providers.gradleProperty("visor.updates").getOrElse("")
+// Visor is called 1.12, Visor Test is called Test 12.
+val called = providers.gradleProperty("visor.name").getOrElse("1.$number")
 // Phones have the first kind of chip. The virtual phone that runs the tests has "x86_64".
 val chip = providers.gradleProperty("visor.chip").getOrElse("arm64-v8a")
 val keyFile = providers.environmentVariable("VISOR_KEY_FILE").orNull
@@ -17,7 +19,7 @@ android {
         minSdk = 29
         targetSdk = 37
         versionCode = number
-        versionName = if (updates.isEmpty()) "1.0 from the laptop" else "1.$number"
+        versionName = if (updates.isEmpty()) "1.0 from the laptop" else called
         buildConfigField("String", "UPDATES", "\"$updates\"")
         ndk { abiFilters += chip }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -36,6 +38,12 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             signingConfig = signingConfigs.getByName(if (keyFile != null) "visor" else "debug")
+        }
+        // "Visor Test": the same as a release, but a phone takes it for another app. So it can be tried next to Visor and removed again.
+        create("trial") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".trial"
+            matchingFallbacks += "release"
         }
     }
     compileOptions {

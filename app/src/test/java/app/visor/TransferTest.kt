@@ -1,6 +1,5 @@
 package app.visor
 
-import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
@@ -40,7 +39,7 @@ class TransferTest {
     private val film = ByteArray(24 shl 20).also { Random(7).nextBytes(it) }
 
     /** Sends each connection at most [speed] bytes a second. With [most] connections in use, others are refused. */
-    private inner class Website(val knowsParts: Boolean = true, val most: Int = 99, val speed: Int = 6 shl 20, val breaksOnce: Boolean = false) : AutoCloseable {
+    private inner class Website(val knowsParts: Boolean = true, val most: Int = 99, val speed: Int = 6 shl 20, val breaksOnce: Boolean = false, private val film: ByteArray = this@TransferTest.film) : AutoCloseable {
         private val door = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
         private val inUse = AtomicInteger()
         private val requests = AtomicInteger()
@@ -86,10 +85,11 @@ class TransferTest {
         private val database = StandaloneDatabaseProvider(RuntimeEnvironment.getApplication())
         val cache = SimpleCache(folder, NoOpCacheEvictor(), database)
         val threads = Executors.newFixedThreadPool(CONNECTIONS)
-        fun saver(video: Video) = PartsDownloader(MediaItem.fromUri(video.url), CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(Network.source(video, isSaving = true)), threads) { Network.sizeInParts(video) }
+        private fun item(video: Video, name: String?) = MediaItem.Builder().setUri(video.url).setCustomCacheKey(name).build()
+        fun saver(video: Video, name: String? = null) = PartsDownloader(item(video, name), CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(Network.source(video, isSaving = true)), threads) { Network.sizeInParts(video) }
 
         /** Reads the saved file without any connection, as the player does in a plane. */
-        fun offline(video: Video) = DataSourceInputStream(CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(null).createDataSource(), DataSpec(Uri.parse(video.url))).use { it.readBytes() }
+        fun offline(video: Video, name: String? = null) = DataSourceInputStream(CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(null).createDataSource(), DataSpec.Builder().setUri(video.url).setKey(name).build()).use { it.readBytes() }
         override fun close() { threads.shutdownNow(); cache.release(); database.close(); folder.deleteRecursively() }
     }
 
@@ -110,6 +110,36 @@ class TransferTest {
         println("24 MB with 6 MB a second per connection: $many s over ${fast.mostAtOnce} connections, $one s over one")
         assertEquals(CONNECTIONS, fast.mostAtOnce.get())
         assertTrue("$many s against $one s", many < one * 0.6)
+    }
+
+    @Test fun `a website that allows three connections gets three`() {
+        val website = Website(most = 3)
+        val seconds = save(website)
+        println("24 MB with 6 MB a second per connection and at most 3 of them: $seconds s")
+        assertEquals(3, website.mostAtOnce.get())
+        // The website sends it over one connection in no less than four seconds.
+        assertTrue("$seconds s", seconds < 3.6)
+    }
+
+    @Test fun `a new link goes on with what the old one began, and another film does not`() = Shelf().use { shelf ->
+        val old = Website()
+        old.use { website ->
+            val first = shelf.saver(website.video, "one film")
+            val worker = thread { runCatching { first.download { _, saved, _ -> if (saved > film.size / 2) first.cancel() } } }
+            worker.join(20_000)
+            assertEquals(false, worker.isAlive)
+        }
+        Website().use { website ->
+            shelf.saver(website.video, "one film").download(null)
+            assertArrayEquals(film, shelf.offline(website.video, "one film"))
+            assertTrue("sent ${website.sent}", website.sent.get() < film.size * 0.8)
+        }
+        // The same name, but a file of another size.
+        val other = film.copyOf(9 shl 20).also { it.reverse() }
+        Website(film = other).use { website ->
+            shelf.saver(website.video, "one film").download(null)
+            assertArrayEquals(other, shelf.offline(website.video, "one film"))
+        }
     }
 
     @Test fun `a website without parts still gives the exact file`() { save(Website(knowsParts = false, speed = 40 shl 20)) }
@@ -151,6 +181,13 @@ class TransferTest {
         assertThrows(Updates.Mismatch::class.java) { build(file("whole"), file("old"), next.copyOf().also { it[5]++ }) }
         // Never more than was announced, however large the file claims to be.
         assertThrows(Updates.Mismatch::class.java) { Updates.build(file("whole").inputStream(), file("old"), ByteArrayOutputStream(), 100, hash(next)) }
+    }
+
+    @Test fun `Visor and Visor Test look for their versions in different places`() {
+        assertEquals(listOf("latest/download", "download/v7"), listOf(Updates.placeOf(isTest = false), Updates.placeOf(7, isTest = false)))
+        assertEquals(listOf("download/test", "download/test"), listOf(Updates.placeOf(isTest = true), Updates.placeOf(7, isTest = true)))
+        // This is how the names of their files look.
+        assertEquals("visor-test-7-from-5.update", Updates.read(JSONObject("""{"code":7,"name":"Test 7","size":200,"sha256":"${"a".repeat(64)}","notes":[],"whole":{"file":"visor-test-7-whole.update","size":90},"from":{"5":{"file":"visor-test-7-from-5.update","size":3}}}"""), 5)!!.small!!.file)
     }
 
     @Test fun `only a newer version counts, and its file names cannot lead elsewhere`() {

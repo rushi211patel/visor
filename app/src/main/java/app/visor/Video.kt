@@ -9,6 +9,15 @@ import java.util.Locale
 /** The kind of a [Video] that is a file on the phone. */
 const val ON_PHONE = "phone"
 
+/** A sign-in that a website gave the page. It goes back to that website and to no other. */
+data class Session(val cookie: String = "", val authorization: String = "") {
+    /** Never in a log or a report by accident. */
+    override fun toString() = "Session"
+}
+
+/** One file of a film that a website has in several qualities. */
+data class Version(val url: String, val height: Int, val size: Long = 0, val type: String = "")
+
 /** A video that a page has loaded, with what a website needs to hand it over again. */
 data class Video(
     val url: String,
@@ -20,14 +29,46 @@ data class Video(
     val page: String = "",
     val referer: String = "",
     val origin: String = "",
-    val cookie: String = "",
+    /** By website, such as "https://a.example". */
+    val sessions: Map<String, Session> = emptyMap(),
     val agent: String = "",
+    /** The qualities of a stream from high to low, and beside each its bits a second where they are known. */
     val heights: List<Int> = emptyList(),
     val languages: List<String> = emptyList(),
     val live: Boolean = false,
     val isProtected: Boolean = false,
+    val rates: List<Long> = emptyList(),
+    /** Every quality that is a file of its own, from high to low. */
+    val versions: List<Version> = emptyList(),
+    /** In milliseconds, or 0. */
+    val duration: Long = 0,
+    /** The address on the page that led to [url]. It often still works when [url] has expired. */
+    val asked: String = "",
+    /** The quality that was picked for saving, or 0. */
+    val height: Int = 0,
+    /** A picture without sound, because the website has the sound somewhere else. */
+    val isSilent: Boolean = false,
+    /** Found in a private tab. */
+    val isPrivate: Boolean = false,
 ) {
     val host get() = Uri.parse(url).host.orEmpty()
+    /** The name for places that others can see, such as notifications. */
+    val publicTitle get() = if (isPrivate) null else title
+    /** All qualities to choose from, from high to low. */
+    val offered: List<Int> get() = versions.map { it.height }.ifEmpty { heights }
+
+    /** This film in another quality. Only a film in several files has another address for it. */
+    fun inQuality(height: Int): Video {
+        val version = (if (height > 0) versions.firstOrNull { it.height <= height } ?: versions.lastOrNull() else versions.firstOrNull()) ?: return this
+        return if (version.url == url) copy(height = version.height) else copy(url = version.url, size = version.size, type = version.type, height = version.height, asked = "")
+    }
+
+    /** About how large this film is in one of its qualities, or 0 when nobody knows. */
+    fun sizeIn(height: Int): Long {
+        if (kind == "file") return if (versions.isEmpty()) size else inQuality(height).size
+        val index = if (height > 0) heights.indexOfFirst { it <= height } else 0
+        return (rates.getOrNull(index) ?: 0) * duration / 8000
+    }
     val isAudio get() = type.startsWith("audio/")
     val isOnPhone get() = kind == ON_PHONE
 
@@ -35,9 +76,13 @@ data class Video(
     fun describe(): String {
         val parts = mutableListOf<String>()
         if (live) parts += "Live"
-        if (heights.isNotEmpty()) parts += if (heights.size > 1) "Up to ${heights.first()}p" else "${heights.first()}p"
+        val best = offered.firstOrNull() ?: 0
+        if (height > 0) parts += "${height}p" else if (best > 0) parts += if (offered.size > 1) "Up to ${best}p" else "${best}p"
         if (kind == "file") parts += (type.substringAfter('/').takeIf { it.length in 2..5 } ?: extension()).uppercase(Locale.ROOT)
-        if (size > 0) parts += readableSize(size)
+        val bytes = if (height > 0 && kind == "file") size else sizeIn(ORIGINAL)
+        // A stream says how much it needs in a second, so its size is a good guess and no more.
+        if (bytes > 0) parts += (if (kind == "file") "" else "about ") + readableSize(bytes)
+        if (isSilent) parts += "no sound"
         val names = languages.map(::languageName).distinct()
         if (names.size > 1) parts += if (names.size > 4) "${names.size} languages" else names.joinToString(", ")
         return parts.ifEmpty { listOf("Stream") }.joinToString(" · ")
@@ -52,8 +97,13 @@ data class Video(
     }
 
     fun toBytes(): ByteArray = JSONObject().put("url", url).put("kind", kind).put("type", type).put("size", size).put("title", title).put("page", page)
-        .put("referer", referer).put("origin", origin).put("cookie", cookie).put("agent", agent)
-        .put("heights", JSONArray(heights)).put("languages", JSONArray(languages)).toString().toByteArray()
+        .put("referer", referer).put("origin", origin).put("agent", agent).put("asked", asked).put("duration", duration).put("height", height).put("isPrivate", isPrivate).put("isSilent", isSilent)
+        .put("sessions", JSONObject().also { all -> sessions.forEach { (website, session) -> all.put(website, JSONObject().put("cookie", session.cookie).put("authorization", session.authorization)) } })
+        .put("versions", JSONArray(versions.map { JSONObject().put("url", it.url).put("height", it.height).put("size", it.size).put("type", it.type) }))
+        .put("heights", JSONArray(heights)).put("rates", JSONArray(rates)).put("languages", JSONArray(languages)).toString().toByteArray()
+
+    /** What is left of a video once it is on the phone. It needs no sign-in any more, and one from a private tab forgets its page. */
+    fun withoutSecrets() = copy(sessions = emptyMap(), referer = "", origin = "", asked = "", versions = emptyList(), page = if (isPrivate) "" else page)
 
     companion object {
         fun from(data: ByteArray) = from(JSONObject(String(data)))
@@ -61,9 +111,21 @@ data class Video(
         fun from(json: JSONObject) = Video(
             url = json.getString("url"), kind = json.getString("kind"), type = json.optString("type"), size = json.optLong("size"),
             title = json.optString("title"), page = json.optString("page"), referer = json.optString("referer"), origin = json.optString("origin"),
-            cookie = json.optString("cookie"), agent = json.optString("agent"), live = json.optBoolean("live"), isProtected = json.optBoolean("isProtected"),
-            heights = json.list("heights").mapNotNull { it.toIntOrNull() }, languages = json.list("languages"),
+            agent = json.optString("agent"), live = json.optBoolean("live"), isProtected = json.optBoolean("isProtected"),
+            heights = json.list("heights").mapNotNull { it.toIntOrNull() }, languages = json.list("languages"), rates = json.list("rates").mapNotNull { it.toLongOrNull() },
+            versions = versions(json), duration = json.optLong("duration"), asked = json.optString("asked"), height = json.optInt("height"), isSilent = json.optBoolean("isSilent"), isPrivate = json.optBoolean("isPrivate"),
+            sessions = buildMap {
+                // The finder and older versions of Visor name a cookie without its website, which is the one of the address.
+                fun add(address: String, cookie: String, authorization: String = "") { if (cookie.isNotEmpty() || authorization.isNotEmpty()) Network.website(address)?.let { put(it, Session(cookie, authorization)) } }
+                add(json.optString("asked"), json.optString("askedCookie"))
+                add(json.getString("url"), json.optString("cookie"), json.optString("authorization"))
+                json.optJSONObject("sessions")?.let { all -> all.keys().forEach { website -> all.getJSONObject(website).run { add(website, optString("cookie"), optString("authorization")) } } }
+            },
         )
+
+        fun versions(json: JSONObject): List<Version> = json.optJSONArray("versions")?.let { list ->
+            List(list.length()) { list.getJSONObject(it).run { Version(getString("url"), getInt("height"), optLong("size"), optString("type")) } }.sortedByDescending { it.height }
+        }.orEmpty()
     }
 }
 

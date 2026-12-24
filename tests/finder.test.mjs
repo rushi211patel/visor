@@ -5,7 +5,7 @@ import test from 'node:test';
 const source = readFileSync(new URL('../app/src/main/assets/finder/rules.js', import.meta.url), 'utf8');
 const module = { exports: {} };
 new Function('module', source)(module);
-const { kindOf, kindOfText, mayBePlaylist, namedIn, readPlaylist } = module.exports;
+const { kindOf, kindOfText, mayBePlaylist, namedIn, readPlaylist, readStart, isPreview, isTooSmall, hasPreviewName, heightOf, versionsIn, isOriginalOf, readIndex, refererFor } = module.exports;
 const base = 'https://media.example/show/index.m3u8';
 
 test('recognises videos by type and by address', () => {
@@ -19,7 +19,7 @@ test('recognises videos by type and by address', () => {
 });
 
 test('ignores pieces of a stream and pages', () => {
-  for (const name of ['1.ts', 'a.m4s?x=1', 'v.cmfv', 'sub.vtt', 'seg-12.mp4', 'init.mp4', 'init-stream0.mp4', 'chunk_3.mp4', 'video_frag12.mp4'])
+  for (const name of ['1.ts', 'a.m4s?x=1', 'v.cmfv', 'sub.vtt', 'seg-12.mp4', 'init.mp4', 'init-stream0.mp4', 'chunk_3.mp4', 'video_frag12.mp4', 'v.mp4?a=1&bytestart=0&byteend=900', 'v.mp4?range=0-900'])
     assert.equal(kindOf(`https://a.example/${name}`, 'video/mp4'), null, name);
   assert.equal(kindOf('https://a.example/watch/film.mp4', 'text/html; charset=utf-8'), null);
   assert.equal(kindOf('https://a.example/', 'text/html'), null);
@@ -89,4 +89,90 @@ test('reads a DASH stream and refuses anything that is not a playlist', () => {
   assert.deepEqual([found.heights, found.languages, found.live, found.children], [[1080, 480], ['ta'], true, ['https://media.example/show/v.mp4?a=1&b=2']]);
   assert.equal(readPlaylist('hls', '<html>', base), null);
   assert.equal(readPlaylist('dash', '<html>', base), null);
+});
+
+test('reads how large each quality gets, and how long a stream is', () => {
+  const master = readPlaylist('hls', '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=9000,AVERAGE-BANDWIDTH=5000,RESOLUTION=1920x1080\na.m3u8\n#EXT-X-STREAM-INF:PROGRAM-ID=1,BANDWIDTH=3000,RESOLUTION=1280x720\nb.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=2000,RESOLUTION=1280x720\nc.m3u8', base);
+  assert.deepEqual([master.heights, master.rates, master.duration], [[1080, 720], [5000, 3000], 0]);
+  assert.equal(readPlaylist('hls', '#EXTM3U\n#EXTINF:4.5,\n1.ts\n#EXTINF:3,name\n2.ts\n#EXT-X-ENDLIST', base).duration, 7500);
+  assert.equal(readPlaylist('hls', '#EXTM3U\n#EXTINF:4.5,\n1.ts', base).duration, 0);
+  const dash = readPlaylist('dash', '<MPD type="static" mediaPresentationDuration="PT1H2M3.5S"><AdaptationSet contentType="audio"><Representation bandwidth="100"/></AdaptationSet><AdaptationSet><Representation height="720" bandwidth="900"/></AdaptationSet></MPD>', base);
+  assert.deepEqual([dash.duration, dash.heights, dash.rates], [3723500, [720], [1000]]);
+});
+
+test('tells a piece of a stream from a film by its first bytes', () => {
+  const media = name => new Uint8Array(readFileSync(new URL('media/' + name, import.meta.url)));
+  assert.deepEqual(readStart(media('film-360.mp4')), { isPiece: false, isSilent: false });
+  assert.deepEqual(readStart(media('film.webm')), { isPiece: false, isSilent: false });
+  assert.equal(readStart(media('dash-0-1.m4s')).isPiece, true);
+  // The first bytes of a stream with only a picture.
+  assert.deepEqual(readStart(media('dash-0-init.mp4')), { isPiece: false, isSilent: true });
+  assert.equal(isTooSmall(media('dash-0-init.mp4').length), true);
+  assert.equal(isTooSmall(0), false);
+});
+
+test('knows a preview by what the page does with it', () => {
+  const clip = { src: 'https://a.example/x.mp4', duration: 12, muted: true, loop: true, controls: false };
+  assert.equal(isPreview(clip), true);
+  assert.equal(isPreview({ ...clip, muted: false }), false);
+  assert.equal(isPreview({ ...clip, controls: true }), false);
+  assert.equal(isPreview({ ...clip, duration: 900 }), false);
+  assert.equal(isPreview({ ...clip, loop: false }), false);
+  assert.equal(isPreview({ ...clip, loop: false, src: 'https://a.example/previews/x.mp4' }), true);
+  assert.equal(isPreview({ ...clip, duration: 0 }), false);
+  for (const name of ['thumbs/5.mp4', 'a_preview.mp4', 'v/hover-3.webm', 'sprite.mp4']) assert.equal(hasPreviewName('https://a.example/' + name), true, name);
+  for (const name of ['thumbelina.mp4', 'films/the-previewer.mp4', 'x.mp4?from=preview']) assert.equal(hasPreviewName('https://a.example/' + name), false, name);
+});
+
+test('reads the height that a label or an address names', () => {
+  const heights = { '1080p': 1080, 'HD 720': 720, '1080p60 HD': 1080, '1920x1080': 1080, '4K': 2160, '/v/film_720p.mp4': 720, '/720/film-1080p.mp4': 1080, '/480P_2000K_55.mp4': 480, 'mp4_360': 360, 'High': 0, '': 0, '/v/10801.mp4': 0, 'film-2160.webm': 2160 };
+  for (const [text, height] of Object.entries(heights)) assert.equal(heightOf(text), height, text);
+  assert.equal(heightOf(null), 0);
+});
+
+test('puts the qualities of one film together, and never two films', () => {
+  const heights = text => versionsIn(text).map(set => set.map(({ height }) => height));
+  // By a list with labels, by a map, and by addresses that differ in nothing else.
+  assert.deepEqual(heights(String.raw`{"sources":[{"file":"https:\/\/c.example\/x1\/a.mp4?t=1\u0026e=2","label":"720p"},{"file":"https:\/\/c.example\/x2\/b.mp4","label":"1080p"}]}`), [[1080, 720]]);
+  assert.equal(versionsIn(String.raw`{"sources":[{"file":"https:\/\/c.example\/a.mp4?t=1\u0026e=2","label":"720p"},{"file":"/b.mp4","label":"1080p"}]}`)[0][1].url, 'https://c.example/a.mp4?t=1&e=2');
+  assert.deepEqual(heights(`var files = { "1080p": "/a/9f.mp4", '480p': '/a/7c.mp4' }`), [[1080, 480]]);
+  assert.deepEqual(heights(`setup({ low: '/v/55/film_480P_900K.mp4', high: "/v/55/film_1080P_4000K.mp4" })`), [[1080, 480]]);
+  // Several films, each with a name of its own.
+  assert.deepEqual(heights(`[{"title":"One","file":"/1/a.mp4","quality":"1080p"},{"title":"Two","file":"/2/b.mp4","quality":"720p"}]`), []);
+  assert.deepEqual(heights(`["/v/1/film_1080p.mp4", "/v/2/film_720p.mp4"]`), []);
+  assert.deepEqual(heights(`[{"title":"One","sources":[{"src":"/1/a.mp4","res":1080},{"src":"/1/b.mp4","res":720}]},{"title":"Two","sources":[{"src":"/2/a.mp4","res":1080},{"src":"/2/b.mp4","res":480}]}]`), [[1080, 720], [1080, 480]]);
+  assert.deepEqual(heights(`["/v/1/preview_1080p.mp4", "/v/1/preview_720p.mp4"]`), []);
+  const start = Date.now();
+  versionsIn('[' + '{"file":"/v/film_720p.mp4","label":"720p"},'.repeat(12000));
+  assert.ok(Date.now() - start < 1000, `took ${Date.now() - start} ms`);
+});
+
+test('knows the original that a copy was made from', () => {
+  const pairs = { 'film.mp4': ['film_512kb.mp4', 'film.480p.webm', 'film.mp4.1080p.vp9.webm', 'film-low.mp4', 'film.ia.mp4', 'FILM_854x480.mp4'], 'Film_4K.webm': ['Film_4K.webm.480p.vp9.webm'] };
+  for (const [name, copies] of Object.entries(pairs)) for (const copy of copies) assert.ok(isOriginalOf(`https://a.example/${name}`, `https://b.example/x/${copy}?t=1`), copy);
+  for (const other of ['film.mp4', 'film-2.mp4', 'film-102.mp4', 'film_trailer.mp4', 'films_720p.mp4', 'other_720p.mp4']) assert.ok(!isOriginalOf('https://a.example/film.mp4', `https://a.example/${other}`), other);
+  assert.ok(!isOriginalOf('https://a.example/v.mp4', 'https://a.example/v_720p.mp4'));
+});
+
+test('reads the height of the picture from the file itself', () => {
+  const media = name => new Uint8Array(readFileSync(new URL('media/' + name, import.meta.url)));
+  for (const [name, height] of Object.entries({ 'film-1080.mp4': 1080, 'film-360.mp4': 360, 'dash-0-init.mp4': 1080 })) {
+    const film = media(name), start = readIndex(film.slice(0, 2000));
+    // The index of a file may come after its film.
+    assert.equal(start.height || readIndex(film.slice(start.next)).height, height, name);
+  }
+  // With 200 kB of film before the index.
+  const film = media('film-720.mp4'), first = new DataView(film.buffer, film.byteOffset).getUint32(0), body = new Uint8Array(200_000);
+  body.set([0, 3, 13, 64, 0x6d, 0x64, 0x61, 0x74]);
+  const late = new Uint8Array([...film.slice(0, first), ...body, ...film.slice(first)]), { height, next } = readIndex(late.slice(0, 65536));
+  assert.deepEqual([height, next, readIndex(late.slice(next, next + 65536)).height], [0, first + 200_000, 720]);
+  assert.ok(readIndex(media('film.webm').slice(0, 4000)).height > 0);
+  for (const nothing of [new Uint8Array(0), new Uint8Array(5000), media('hls-720-0.ts').slice(0, 5000), new TextEncoder().encode('<html>'.repeat(100))]) assert.deepEqual(readIndex(nothing), { height: 0, next: 0 });
+});
+
+test('says no more about the page than a browser does', () => {
+  assert.equal(refererFor('https://a.example/secret?id=1#x', 'https://a.example/v.mp4'), 'https://a.example/secret?id=1');
+  assert.equal(refererFor('https://a.example/secret?id=1', 'https://b.example/v.mp4'), 'https://a.example/');
+  assert.equal(refererFor('https://a.example/secret', 'http://a.example/v.mp4'), '');
+  assert.equal(refererFor('', 'https://b.example/v.mp4'), '');
 });

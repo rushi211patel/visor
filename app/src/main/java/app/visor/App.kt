@@ -131,11 +131,15 @@ object Memory {
     fun length(of: String): Long = positions.getLong("length $of", 0)
     fun setLength(of: String, length: Long) = positions.edit { if (length > 0) putLong("length $of", length) else remove("length $of") }
 
+    /** Why saving a video failed, so the list can still say it tomorrow. */
+    fun trouble(of: String): Downloads.Trouble = Downloads.Trouble.entries.getOrElse(positions.getInt("trouble $of", 0)) { Downloads.Trouble.OTHER }
+    fun setTrouble(of: String, trouble: Downloads.Trouble) = positions.edit { if (trouble == Downloads.Trouble.NONE) remove("trouble $of") else putInt("trouble $of", trouble.ordinal) }
+
     /** Forgets what was visited and watched. What belongs to saved films stays with them. */
     fun clear() {
         visits = emptyList()
         films = emptyList()
-        positions.edit { positions.all.keys.filter { !it.startsWith("length ") }.forEach(::remove) }
+        positions.edit { positions.all.keys.filter { !it.startsWith("length ") && !it.startsWith("trouble ") }.forEach(::remove) }
     }
 
     /** These lists are looked at with every letter that is typed, so they are read from the phone only once. */

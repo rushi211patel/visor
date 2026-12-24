@@ -34,8 +34,13 @@ class Tab(var url: String = "", var title: String = "", val isPrivate: Boolean =
 
     /** The panel with the found video is folded away, by the user or by reading on. */
     var isFoundSmall = false
+    /** Whoever has read why this page's video cannot be saved does not need to see it again. */
+    var isNoteRead = false
     /** Where reading started, or -1. */
     var scrolled = -1
+
+    /** Another page is shown, so what was folded away before counts no more. */
+    fun startFresh() { isFoundSmall = false; isNoteRead = false; scrolled = -1 }
 
     /** Opens the page that waits here. */
     fun load() {

@@ -9,6 +9,7 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
 import android.media.AudioManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.SystemClock
@@ -88,10 +89,13 @@ class PlayerActivity : ComponentActivity() {
         var last: Item? = null
         private const val STEP = 10_000L
 
+        /** What was opened from a private tab is not kept, not even in memory. */
+        private fun keep(item: Item) { last = item.takeUnless { it.isPrivate } }
+
         /** Handed over in memory. An address in an intent would end up in the phone's own records. */
         fun open(from: Activity, item: Item, /** A file that another app lets Visor read. The player needs that promise too. */ promised: Uri? = null) {
             next = item
-            last = item
+            keep(item)
             from.startActivity(Intent(from, PlayerActivity::class.java).apply { if (promised != null) setData(promised).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) })
         }
     }
@@ -107,17 +111,23 @@ class PlayerActivity : ComponentActivity() {
     }
     private var isScrubbing = false
     private var isLocked = false
-    private var problem: Triple<String, String, Boolean>? = null
+    /** With a [lower] quality to try, when that may help. It is never taken without asking. */
+    private class Problem(val title: String, val detail: String, val canRetry: Boolean, val lower: Int)
+    private var problem: Problem? = null
     private val subtitlePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(::addSubtitles) }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         item = next ?: return finish()
+        hidePrivate()
         window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
         lay()
         start()
         onBackPressedDispatcher.addCallback(this) { goBack() }
     }
+
+    /** The list of open apps shows a picture of each. A private film stays out of it. */
+    private fun hidePrivate() { if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!item.isPrivate) }
 
     // Upright and full screen
 
@@ -280,7 +290,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun mediaItem(): MediaItem {
-        val media = item.download?.toMediaItem() ?: Downloads.mediaItem(item.video)
+        val media = item.download?.toMediaItem() ?: Downloads.mediaItem(item.video.inQuality(quality))
         val file = subtitles ?: return media
         val added = MediaItem.SubtitleConfiguration.Builder(file.first).setMimeType(file.second).setLabel(getString(R.string.subtitle_file)).setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()
         return media.buildUpon().setSubtitleConfigurations(listOf(added)).build()
@@ -293,7 +303,8 @@ class PlayerActivity : ComponentActivity() {
         view.root.removeCallbacks(tick)
         player.release()
         item = to
-        last = to
+        keep(to)
+        hidePrivate()
         problem = null
         subtitles = null
         hasEarlyPicture = false
@@ -373,7 +384,7 @@ class PlayerActivity : ComponentActivity() {
     private fun countStop(state: Int) {
         if (state == Player.STATE_READY) isWaitExpected = false
         if (state != Player.STATE_BUFFERING || isWaitExpected || quality == AUTO || heights().size < 2) return
-        if (++stops == 2) hint("Your connection is slow for this quality. Auto, under Quality, plays without stops.", 6000)
+        if (++stops == 2) hint(if (item.video.kind == "file") "Your connection is slow for this quality. Choose a lower one under Quality." else "Your connection is slow for this quality. Auto, under Quality, plays without stops.", 6000)
     }
 
     private fun showWaiting() {
@@ -395,7 +406,11 @@ class PlayerActivity : ComponentActivity() {
             else -> "This video did not start" to "Try again, or play it on the page."
         }
         remember()
-        problem = Triple(title, detail, error.errorCode !in 6000..6999)
+        val isLocked = error.errorCode in 6000..6999
+        val isOffline = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED || error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+        val offered = heights().ifEmpty { item.video.offered }
+        val lower = if (isLocked || isOffline || item.download != null) 0 else offered.firstOrNull { it < if (quality > 0) quality else offered.first() } ?: 0
+        problem = Problem(title, detail, !isLocked, lower)
         if (item.video.isOnPhone && error.errorCode == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND) Memory.forgetFilm(item.key)
         // The next try from the start screen gets a fresh link from the page.
         if (item.download == null) last = null
@@ -404,10 +419,13 @@ class PlayerActivity : ComponentActivity() {
 
     private fun showProblem() {
         view.problem.isVisible = problem != null
-        val (title, detail, canRetry) = problem ?: return
-        view.problemTitle.text = title
-        view.problemDetail.text = detail
-        view.problemRetry.isVisible = canRetry
+        val now = problem ?: return
+        view.problemTitle.text = now.title
+        view.problemDetail.text = now.detail
+        view.problemRetry.isVisible = now.canRetry
+        view.problemLower.isVisible = now.lower > 0
+        view.problemLower.text = getString(R.string.play_lower, now.lower)
+        view.problemLower.setOnClickListener { pickQuality(now.lower) }
         view.waiting.isVisible = false
     }
 
@@ -783,11 +801,21 @@ class PlayerActivity : ComponentActivity() {
     private var quality = ORIGINAL
 
     /** The qualities this phone can play. */
-    private fun heights() = groups(C.TRACK_TYPE_VIDEO).flatMap { group -> (0 until group.length).filter { group.isTrackSupported(it) }.map { group.getTrackFormat(it).height } }.filter { it > 0 }.distinct().sortedDescending()
+    private fun heights() = if (item.download == null && item.video.versions.isNotEmpty()) item.video.offered else groups(C.TRACK_TYPE_VIDEO).flatMap { group -> (0 until group.length).filter { group.isTrackSupported(it) }.map { group.getTrackFormat(it).height } }.filter { it > 0 }.distinct().sortedDescending()
 
     private fun applyQuality() {
         isWaitExpected = true
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setQuality(quality).build()
+    }
+
+    /** The next quality goes on at the same moment. When every quality is a file of its own, the player opens the other file. */
+    private fun pickQuality(height: Int) {
+        val isOtherFile = item.download == null && item.video.inQuality(height).url != item.video.inQuality(quality).url
+        quality = height
+        applyQuality()
+        if (isOtherFile) player.setMediaItem(mediaItem(), player.currentPosition)
+        if (isOtherFile || problem != null) { problem = null; showProblem(); player.prepare(); player.play() }
+        showChoices()
     }
 
     private fun qualityLabel(): String {
@@ -795,10 +823,11 @@ class PlayerActivity : ComponentActivity() {
         return if (quality == AUTO) "Auto" else if (height > 0) "${height}p" else "Original"
     }
 
-    private fun chooseQuality() = choose("Quality", "Original always keeps the full quality. Auto lowers it when your connection is slow.") { close ->
+    private fun chooseQuality() = choose("Quality", "Original always keeps the full quality." + if (item.video.kind == "file") "" else " Auto lowers it when your connection is slow.") { close ->
         val heights = heights()
-        fun row(height: Int, detail: String = "") = Row(Options.qualityName(height), detail, isChosen = height == quality, onClick = { close(); quality = height; applyQuality(); showChoices() })
-        listOf(row(ORIGINAL, "${heights.first()}p")) + heights.drop(1).map { row(it) } + row(AUTO, if (quality == AUTO && player.videoSize.height > 0) "Now ${player.videoSize.height}p" else "")
+        fun row(height: Int, detail: String = "") = Row(Options.qualityName(height), detail, isChosen = height == quality, onClick = { close(); pickQuality(height) })
+        val auto = if (item.video.kind == "file") emptyList() else listOf(row(AUTO, if (quality == AUTO && player.videoSize.height > 0) "Now ${player.videoSize.height}p" else ""))
+        listOf(row(ORIGINAL, "${heights.first()}p")) + heights.drop(1).map { row(it) } + auto
     }
 
     private fun speedName(speed: Float) = if (speed == 1f) "Normal" else "${speed.toString().removeSuffix(".0")}×"

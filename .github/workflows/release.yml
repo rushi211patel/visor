@@ -52,11 +52,12 @@ jobs:
         run: |
           mkdir out earlier
           cp app/build/outputs/apk/release/app-release.apk out/Visor.apk
-          last=$(git describe --tags --abbrev=0 2>/dev/null || true)
+          # The tag "test" belongs to Visor Test.
+          last=$(git describe --tags --match 'v*' --abbrev=0 2>/dev/null || true)
           git log --format=%s ${last:+"$last..HEAD"} | head -5 > notes.txt
           # Phones on one of the last three versions get only what changed. Older ones get the whole app.
           known=()
-          for tag in $(gh release list --exclude-drafts --limit 3 --json tagName --jq '.[].tagName'); do
+          for tag in $(gh release list --exclude-drafts --exclude-pre-releases --limit 3 --json tagName --jq '.[].tagName'); do
             gh release download "$tag" --pattern Visor.apk --output "earlier/$tag.apk" && known+=("${tag#v}=earlier/$tag.apk")
           done
           node release/pack.mjs out/Visor.apk "$NUMBER" "1.$NUMBER" out notes.txt "${known[@]}"

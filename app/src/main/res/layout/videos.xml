@@ -14,7 +14,7 @@
     </LinearLayout>
     <include android:id="@+id/search" layout="@layout/search" android:visibility="gone" />
     <HorizontalScrollView android:id="@+id/folders_line" android:layout_width="match_parent" android:layout_height="46dp" android:scrollbars="none" android:clipToPadding="false" android:paddingHorizontal="13dp" android:visibility="gone">
-        <LinearLayout android:id="@+id/folders" android:layout_width="wrap_content" android:layout_height="match_parent" />
+        <LinearLayout android:id="@+id/folders" android:orientation="horizontal" android:layout_width="wrap_content" android:layout_height="match_parent" />
     </HorizontalScrollView>
     <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
         <androidx.recyclerview.widget.RecyclerView android:id="@+id/saved" android:layout_width="match_parent" android:layout_height="match_parent" android:paddingHorizontal="12dp" android:paddingTop="6dp" android:clipToPadding="false" />

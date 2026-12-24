@@ -35,6 +35,9 @@ abstract class PhoneTest {
                 path == "/script" -> page("<h1>A player</h1><script>const settings = {\"file\":\"\\/stream\\/master.m3u8?t=1\\u0026e=2\"};</script>")
                 path == "/hidden" -> page("<h1>A hidden playlist</h1><script>setTimeout(() => fetch('/load.php?id=1').then(r => r.text()).then(t => document.title = t.slice(0, 7)), 500)</script>")
                 path == "/element" -> page("<h1>A film without a name</h1><video src='/watch?id=5' autoplay muted controls></video>")
+                path == "/app" -> page("<h1>An app</h1><video autoplay muted controls src='/film.mp4?1'></video><script>next = () => { history.pushState(0, '', '/app/2'); document.querySelector('video').src = '/film.mp4?2'; }; addEventListener('click', () => next())</script>")
+                path == "/locked" -> page("<h1>A protected stream</h1><script>fetch('/locked.m3u8').then(r => r.text())</script>")
+                path == "/locked.m3u8" -> Website.Answer("application/vnd.apple.mpegurl", "#EXTM3U\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"skd://1\",KEYFORMAT=\"com.apple.streamingkeydelivery\"\n#EXTINF:4,\na.ts\n#EXT-X-ENDLIST\n".toByteArray())
                 path == "/cookie" -> page("<h1>A cookie</h1>", "who=me; Path=/; Max-Age=9999")
                 path == "/privacy" -> page("<h1>What a page can learn</h1><script>$questions</script>")
                 path == "/film.mp4" -> Website.Answer("video/mp4", file("film.mp4"))
@@ -130,6 +133,20 @@ class VisorTest : PhoneTest() {
         note("Found: named by the page, named in a script, hidden behind another name, without a name, and in a private tab")
     }
 
+    @Test fun b_followsPagesThatChangeAndExplainsProtectedOnes() {
+        val tab = open(website.address + "/app")
+        waitFor("the first film") { Found.of(tab.number).singleOrNull()?.takeIf { it.url.endsWith("?1") } }
+        onScreen { tab.session.loadUri("javascript:next()") }
+        waitFor("only the second film") { Found.of(tab.number).singleOrNull()?.takeIf { it.url.endsWith("?2") } }
+        val locked = open(website.address + "/locked")
+        waitFor("the word about protection") { Found.note(locked.number).takeIf { it == Found.Note.PROTECTED } }
+        assertEquals(0, onScreen { Found.of(locked.number).size })
+        waitFor("the small sign") { seen<android.view.View>(R.id.found_small)?.takeIf { it.alpha == 1f } }
+        Thread.sleep(800)
+        picture("protected")
+        note("Followed a page that changes without loading, and explained a protected one")
+    }
+
     @Test fun c_playsAndSaves() {
         val stream = foundOn("/script").copy(title = "Test film", page = website.address + "/script")
         onScreen { PlayerActivity.open(activity<BrowserActivity>()!!, PlayerActivity.Item(stream, null)) }
@@ -150,6 +167,25 @@ class VisorTest : PhoneTest() {
             waitFor("${video.title} to be saved: $said") { Downloads.all().firstOrNull { it.request.uri == Uri.parse(video.url) && it.state == Download.STATE_COMPLETED } }
         }
         note("Saved a stream and a file")
+
+        // The copy in the gallery, read by Android itself.
+        for (download in onScreen { Downloads.all() }.filter { it.state == Download.STATE_COMPLETED }) {
+            var said = ""
+            onScreen { Export.toPhone(download.request, null, download.bytesDownloaded, {}) { said = it } }
+            waitFor("a copy: $said", 60) { said.takeIf { it.isNotEmpty() } }
+            assertEquals("Saved in the Movies folder", said)
+            val title = Video.from(download.request.data).title
+            val place = app.contentResolver.query(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, arrayOf("_id"), "_display_name LIKE ?", arrayOf("$title%"), "_id DESC")!!.use {
+                assertTrue("$title is in the gallery", it.moveToFirst())
+                android.content.ContentUris.withAppendedId(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, it.getLong(0))
+            }
+            val (height, sound) = android.media.MediaMetadataRetriever().run {
+                setDataSource(app, place)
+                (extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT) to extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO)).also { release() }
+            }
+            assertEquals("360", height)
+            note("Copied $title to the gallery: $height lines, sound: $sound")
+        }
     }
 
     @Test fun d_keepsWebsitesOut() {

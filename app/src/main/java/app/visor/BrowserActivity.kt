@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
@@ -93,6 +94,7 @@ class BrowserActivity : ComponentActivity() {
         home = Home(view.home, homeActions)
         history = History(this, historyActions)
         saved = Saved(view.videos.saved, this, { tell(it) }, ::offerUndo)
+        saved.openPage = { url, isPrivate -> load(homeTab(isPrivate), url) }
         videos = Videos(view.videos, this, saved) { tell(it) }
         openTabs = TabsScreen(view.openTabs, tabActions)
         protection = Protection(view.protection, ::offerReload, ::allowAds, history::chooseClear, ::switchPrivate, ::showBlockerSettings, ::showAccess)
@@ -111,6 +113,7 @@ class BrowserActivity : ComponentActivity() {
 
         val isNew = Tabs.all.isEmpty()
         if (isNew) {
+            Export.clearLeftovers()
             Memory.openTabs.forEach { visit -> Tabs.all += Tab(visit.url, visit.title, false).apply { waiting = visit.url } }
             Tabs.all += Tab()
         }
@@ -175,7 +178,7 @@ class BrowserActivity : ComponentActivity() {
         foundPlay.setOnClickListener { videosHere().firstOrNull()?.let(::play) }
         foundSave.setOnClickListener { videosHere().firstOrNull()?.let(::save) }
         foundOptions.setOnClickListener { showOptions() }
-        foundSmall.setOnClickListener { if (isLow) showOptions() else { tab.isFoundSmall = false; tab.scrolled = -1; showFound(isMoving = true) } }
+        foundSmall.setOnClickListener { if (videosHere().isEmpty()) { tell(videoNote()); tab.isNoteRead = true; showFound(isMoving = true) } else if (isLow) showOptions() else { tab.isFoundSmall = false; tab.scrolled = -1; showFound(isMoving = true) } }
         navHome.setOnClickListener { goHome() }
         listOf(tabs, navTabs).forEach { button -> button.setOnClickListener { showTabs() }; button.setOnLongClickListener { showTabMenu(); true } }
         tabs.setImageDrawable(counts[0])
@@ -358,7 +361,6 @@ class BrowserActivity : ComponentActivity() {
         Found.forget(old.number)
         if (old === tab) show(old.parent?.takeIf { it in Tabs.all } ?: Tabs.all.getOrNull(index - 1) ?: Tabs.all.firstOrNull() ?: newTab(Memory.has(Memory.Rule.PRIVATE)))
         old.session.close()
-        if (old.isPrivate && Tabs.all.none { it.isPrivate }) Network.forgetCookies()
         Tabs.remember()
         refresh()
     }
@@ -445,6 +447,8 @@ class BrowserActivity : ComponentActivity() {
         tab.session.navigationDelegate = object : GeckoSession.NavigationDelegate {
             override fun onLocationChange(session: GeckoSession, url: String?, permissions: MutableList<GeckoSession.PermissionDelegate.ContentPermission>, hasUserGesture: Boolean) {
                 if (url == null || !url.startsWith("http")) return
+                // Some pages go to the next video without loading anew.
+                if (url.substringBefore('?') != tab.url.substringBefore('?')) tab.startFresh()
                 tab.url = url
                 changed(tab)
             }
@@ -462,7 +466,7 @@ class BrowserActivity : ComponentActivity() {
             override fun onLoadError(session: GeckoSession, url: String?, error: WebRequestError): GeckoResult<String>? = explain(tab, url.orEmpty(), error)
         }
         tab.session.progressDelegate = object : GeckoSession.ProgressDelegate {
-            override fun onPageStart(session: GeckoSession, url: String) { tab.progress = 5; tab.isFoundSmall = false; tab.scrolled = -1; changed(tab) }
+            override fun onPageStart(session: GeckoSession, url: String) { tab.progress = 5; tab.startFresh(); changed(tab) }
             override fun onProgressChange(session: GeckoSession, progress: Int) { tab.progress = progress; changed(tab) }
             override fun onPageStop(session: GeckoSession, success: Boolean) {
                 tab.progress = 100
@@ -646,15 +650,20 @@ class BrowserActivity : ComponentActivity() {
         view.clear.isVisible = hasText
     }
 
-    private fun videosHere() = if (tab.isHome || Services.note(tab.host) != null) emptyList() else Found.of(tab.number).map { it.copy(title = tab.name, page = tab.url) }
+    private fun videosHere() = if (tab.isHome || Services.note(tab.host) != null) emptyList() else Found.of(tab.number).map { it.copy(title = tab.name, page = tab.url, isPrivate = tab.isPrivate) }
+
+    /** Why there is no video to take from this page, when it does have one. */
+    private fun noteHere() = if (tab.isHome || tab.host.endsWith("youtube.com") || tab.isNoteRead || tab.isFoundSmall) Found.Note.NONE else Found.note(tab.number)
 
     /** With the phone sideways there is no room for the whole panel. */
     private val isLow get() = resources.configuration.screenHeightDp < 480
 
     /** The orange drawer above the address: a video is ready, and one tap plays or saves it. Its words and buttons come up together with it. */
     private fun showFound(isMoving: Boolean = false) = view.run {
-        val videos = if (screen == Screen.WEB && !isTyping && !isFinding && bar.isVisible) videosHere() else emptyList()
-        val isSmall = videos.isNotEmpty() && (tab.isFoundSmall || isLow)
+        val isPage = screen == Screen.WEB && !isTyping && !isFinding && bar.isVisible
+        val videos = if (isPage) videosHere() else emptyList()
+        val note = if (isPage && videos.isEmpty()) noteHere() else Found.Note.NONE
+        val isSmall = videos.isNotEmpty() && (tab.isFoundSmall || isLow) || note != Found.Note.NONE
         val isLarge = videos.isNotEmpty() && !isSmall
         val title = if (videos.size > 1) "${videos.size} videos ready" else "Video ready"
         videos.firstOrNull()?.let { first ->
@@ -665,6 +674,16 @@ class BrowserActivity : ComponentActivity() {
             foundOptions.contentDescription = "Options, ${first.describe()}"
             foundSave.isVisible = !first.live
         }
+        if (videos.isEmpty() && note != Found.Note.NONE) {
+            foundSmallText.text = if (note == Found.Note.PROTECTED) "Protected video" else "Plays here only"
+            foundSmall.contentDescription = "${foundSmallText.text}. Why it cannot be saved"
+        }
+        // Orange is for what can be done. A note stays as quiet as the bar below it.
+        val ink = getColor(if (note == Found.Note.NONE) R.color.ink else R.color.text)
+        foundSmallText.setBackgroundResource(if (note == Found.Note.NONE) R.drawable.button_action else R.drawable.button_bar)
+        foundSmallText.setTextColor(ink)
+        foundSmallText.compoundDrawableTintList = ColorStateList.valueOf(ink)
+        foundSmallText.setCompoundDrawablesRelativeWithIntrinsicBounds(when (note) { Found.Note.NONE -> R.drawable.ic_play; Found.Note.PROTECTED -> R.drawable.ic_secure; Found.Note.UNKNOWN -> R.drawable.ic_globe }, 0, 0, 0)
         if (isDrawerOpen != isLarge) { isDrawerOpen = isLarge; moveDrawer(isLarge, isMoving) }
         if (foundSmall.isVisible != isSmall) {
             foundSmall.isVisible = isSmall
@@ -811,14 +830,14 @@ class BrowserActivity : ComponentActivity() {
     private fun play(video: Video, wish: Wish) {
         // Otherwise the page would start playing again on the way back.
         tab.media?.pause()
-        PlayerActivity.open(this, PlayerActivity.Item(video, null, wish, tab.isPrivate))
+        PlayerActivity.open(this, PlayerActivity.Item(video, null, wish, video.isPrivate))
     }
 
     private fun save(video: Video) = save(video, Wish())
     private fun save(video: Video, wish: Wish) {
         askForNotifications()
         tell("Getting ready to save")
-        Downloads.add(video, wish.heightForSaving, wish.languages) { message -> if (!isDestroyed) tell(message, if (message == SAVING) "Show" else "") { Videos.isPhone = false; go(Screen.VIDEOS) } }
+        Downloads.add(video, wish.heightForSaving, wish.languages) { message -> if (!isDestroyed) tell(message, if (message in IN_LIST) "Show" else "") { Videos.isPhone = false; go(Screen.VIDEOS) } }
     }
 
     /** The website offered a file instead of a page. */
@@ -827,8 +846,8 @@ class BrowserActivity : ComponentActivity() {
         if (type.startsWith("video/") || type.startsWith("audio/") && !type.contains("mpegurl")) {
             response.body?.close()
             val name = Uri.parse(response.uri).lastPathSegment?.substringBeforeLast('.') ?: tab.name
-            val video = Found.of(tab.number).firstOrNull { it.url == response.uri } ?: Video(response.uri, "file", type, Export.header(response, "content-length").toLongOrNull() ?: 0, referer = tab.url)
-            return tell(name, "Save") { save(video.copy(title = name, page = tab.url)) }
+            val video = Found.of(tab.number).firstOrNull { it.url == response.uri } ?: Video(response.uri, "file", type, Export.header(response, "content-length").toLongOrNull() ?: 0, referer = Network.refererFor(tab.url, response.uri))
+            return tell(name, "Save") { save(video.copy(title = name, page = tab.url, isPrivate = tab.isPrivate)) }
         }
         val name = Uri.parse(response.uri).lastPathSegment ?: "this file"
         // The file waits for an answer, and is let go when there is none.
@@ -846,7 +865,7 @@ class BrowserActivity : ComponentActivity() {
         val name = listOf(element.linkText, element.altText, element.title).firstNotNullOfOrNull { it?.trim()?.ifEmpty { null } }
         val sheet = Sheet(this, name ?: if (link != null) "Link" else if (picture != null) "Picture" else "Video", shortAddress(url))
         sheet.show(listOfNotNull(
-            media?.let { address -> Row("Play in Visor", icon = R.drawable.ic_play, onClick = { sheet.close(); play(Found.of(tab.number).firstOrNull { it.url == address } ?: Video(address, "file", title = tab.name, page = tab.url, referer = tab.url)) }) },
+            media?.let { address -> Row("Play in Visor", icon = R.drawable.ic_play, onClick = { sheet.close(); play((Found.of(tab.number).firstOrNull { it.url == address || it.asked == address } ?: Video(address, "file", referer = Network.refererFor(tab.url, address))).let { it.copy(title = tab.name, page = tab.url, isPrivate = tab.isPrivate) }) }) },
         ) + (if (link != null) linkRows(sheet, name.orEmpty(), link) else emptyList()) + listOfNotNull(
             picture?.let { Row("Save the picture", icon = R.drawable.ic_picture, onClick = { sheet.close(); savePicture(tab, it) }) },
             picture?.takeIf { link == null }?.let { Row("Open the picture", icon = R.drawable.ic_add, onClick = { sheet.close(); openBeside(it) }) },
@@ -969,6 +988,7 @@ class BrowserActivity : ComponentActivity() {
     private fun videoNote() = when {
         videosHere().isNotEmpty() -> ""
         Found.hasProtected(tab.number) -> "The video here is protected. It plays on the page and cannot be saved."
+        Found.note(tab.number) == Found.Note.UNKNOWN -> "This page plays its video in its own way, which Visor cannot read. It can be watched here and not be saved."
         else -> "No video found yet. Start it on the page, and Play and Save appear."
     }
 
@@ -992,7 +1012,6 @@ class BrowserActivity : ComponentActivity() {
         hideMessage.run()
         Memory.clear()
         PlayerActivity.last = null
-        Network.forgetCookies()
         Pictures.clear(Downloads.all().map { it.request.id })
         Tabs.all.toList().forEach(::close)
         Tabs.closed.clear()
