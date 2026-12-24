@@ -105,6 +105,10 @@ jobs:
           node --test tests/*.mjs
           sh gradlew testDebugUnitTest
 
+      - name: Name the tests that failed
+        if: failure()
+        run: awk -F'"' '/<testcase /{name=$2} /<failure /{print "::error::" name ": " substr($2, 1, 300)}' app/build/test-results/testDebugUnitTest/*.xml || true
+
       - name: Build
         env:
           KEY: ${{ secrets.VISOR_KEY }}

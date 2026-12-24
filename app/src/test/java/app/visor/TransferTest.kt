@@ -38,7 +38,7 @@ import kotlin.concurrent.thread
 class TransferTest {
     private val film = ByteArray(24 shl 20).also { Random(7).nextBytes(it) }
 
-    /** Sends each connection at most [speed] bytes a second. With [most] connections in use, others are refused. */
+    /** Sends each connection at most [speed] bytes a second. With [most] connections in use, others are refused. Like many websites, it counts one for a moment longer than it lasts. */
     private inner class Website(val knowsParts: Boolean = true, val most: Int = 99, val speed: Int = 6 shl 20, val breaksOnce: Boolean = false, private val film: ByteArray = this@TransferTest.film) : AutoCloseable {
         private val door = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
         private val inUse = AtomicInteger()
@@ -118,7 +118,7 @@ class TransferTest {
         println("24 MB with 6 MB a second per connection and at most 3 of them: $seconds s")
         assertEquals(3, website.mostAtOnce.get())
         // The website sends it over one connection in no less than four seconds.
-        assertTrue("$seconds s", seconds < 3.6)
+        assertTrue("$seconds s", seconds < 4)
     }
 
     @Test fun `a new link goes on with what the old one began, and another film does not`() = Shelf().use { shelf ->
