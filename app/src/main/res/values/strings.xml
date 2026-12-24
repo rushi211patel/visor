@@ -59,7 +59,6 @@
     <string name="clear_visited">Clear the visited pages</string>
     <string name="clear_watching">Clear everything to continue watching</string>
     <string name="new_tab">New tab</string>
-    <string name="private_tab">Private tab</string>
     <string name="new_private">New private tab</string>
     <string name="find">Find in this page</string>
     <string name="find_up">Previous match</string>
@@ -74,4 +73,21 @@
     <string name="play_lower">Play in %1$dp</string>
     <string name="next_in">Next in %1$d: %2$s</string>
     <string name="next_is">Next: %1$s</string>
+    <string name="search_hint">Search or paste a link</string>
+    <string name="paste_open">Paste a link and open it</string>
+    <string name="now_playing">Now playing</string>
+    <!-- Headlines: the first part light, the second heavy. -->
+    <string name="ask_light">What shall we</string>
+    <string name="ask_heavy">watch today?</string>
+    <string name="private_light">This is a</string>
+    <string name="private_heavy">private tab</string>
+    <string name="private_note">Nothing here is kept: no history, cookies or sign-ins.</string>
+    <string name="good_morning">Good morning</string>
+    <string name="good_afternoon">Good afternoon</string>
+    <string name="good_evening">Good evening</string>
+    <string name="hello_private">Just this time</string>
+    <string name="first_title">Watch from any website</string>
+    <string name="first_detail">Play it, or save it for later.</string>
+    <string name="your">Your</string>
+    <string name="videos_word">videos</string>
 </resources>

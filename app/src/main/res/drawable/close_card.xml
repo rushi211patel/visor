@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A white circle with room around it for the finger. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/ripple"><item android:left="6dp" android:top="6dp" android:right="6dp" android:bottom="6dp"><shape android:shape="oval"><solid android:color="@color/white" /></shape></item><item android:id="@android:id/mask" android:left="6dp" android:top="6dp" android:right="6dp" android:bottom="6dp"><shape android:shape="oval"><solid android:color="@color/white" /></shape></item></ripple>

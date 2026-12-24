@@ -1,4 +1,2 @@
-<selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:state_checked="true"><shape><size android:height="28dp" /><solid android:color="@color/strong" /><corners android:radius="14dp" /></shape></item>
-    <item><shape><size android:height="28dp" /><solid android:color="@color/line" /><corners android:radius="14dp" /></shape></item>
-</selector>
+<?xml version="1.0" encoding="utf-8"?>
+<selector xmlns:android="http://schemas.android.com/apk/res/android"><item android:state_checked="true"><shape><size android:height="32dp" /><solid android:color="@color/accent" /><corners android:radius="16dp" /></shape></item><item><shape><size android:height="32dp" /><solid android:color="@color/switch_off" /><corners android:radius="16dp" /></shape></item></selector>

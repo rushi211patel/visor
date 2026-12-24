@@ -25,7 +25,10 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import app.visor.databinding.BannerBinding
+import app.visor.databinding.CardTileBinding
 import app.visor.databinding.HeadingBinding
+import app.visor.databinding.PairBinding
 import app.visor.databinding.RowBinding
 import app.visor.databinding.SheetBinding
 import app.visor.databinding.ToolBinding
@@ -48,11 +51,14 @@ class Row(
     val onAction: () -> Unit = {},
     val onHold: (() -> Unit)? = null,
     val onClick: (() -> Unit)? = null,
+    /** For [Kind.PAIR]: two large tiles that stand side by side. */
+    val pair: List<Row> = emptyList(),
 ) {
-    enum class Kind { ITEM, HEADING, WELCOME }
+    enum class Kind { ITEM, HEADING, WELCOME, PAIR, BANNER }
 }
 
-class Rows : ListAdapter<Row, RecyclerView.ViewHolder>(Difference) {
+/** With [asCards], every row is a card of its own, for a list that lies on the background and not on a sheet. */
+class Rows(private val asCards: Boolean = false) : ListAdapter<Row, RecyclerView.ViewHolder>(Difference) {
     private object Difference : DiffUtil.ItemCallback<Row>() {
         override fun areItemsTheSame(old: Row, new: Row) = old.title == new.title && old.kind == new.kind
         // What a tap does can change while a row looks the same, so every row is filled in again.
@@ -67,9 +73,11 @@ class Rows : ListAdapter<Row, RecyclerView.ViewHolder>(Difference) {
     override fun onCreateViewHolder(parent: ViewGroup, type: Int): RecyclerView.ViewHolder {
         val inflater = LayoutInflater.from(parent.context)
         return Holder(when (Row.Kind.entries[type]) {
-            Row.Kind.ITEM -> RowBinding.inflate(inflater, parent, false).root
+            Row.Kind.ITEM -> RowBinding.inflate(inflater, parent, false).root.apply { if (asCards) asCard((20 * resources.displayMetrics.density).toInt()) }
             Row.Kind.HEADING -> HeadingBinding.inflate(inflater, parent, false).root
             Row.Kind.WELCOME -> WelcomeBinding.inflate(inflater, parent, false).root
+            Row.Kind.PAIR -> PairBinding.inflate(inflater, parent, false).root
+            Row.Kind.BANNER -> BannerBinding.inflate(inflater, parent, false).root
         })
     }
 
@@ -84,8 +92,29 @@ class Rows : ListAdapter<Row, RecyclerView.ViewHolder>(Difference) {
             }
             Row.Kind.WELCOME -> WelcomeBinding.bind(holder.itemView).run { title.text = row.title; detail.text = row.detail }
             Row.Kind.ITEM -> RowBinding.bind(holder.itemView).fill(row)
+            Row.Kind.PAIR -> PairBinding.bind(holder.itemView).run { first.fill(row.pair[0]); second.fill(row.pair[1]) }
+            Row.Kind.BANNER -> BannerBinding.bind(holder.itemView).run {
+                count.text = row.title
+                detail.text = row.detail
+                root.contentDescription = "${row.title} ${row.detail}"
+                root.setOnClickListener { row.onClick?.invoke() }
+            }
         }
     }
+
+    private fun CardTileBinding.fill(row: Row) {
+        sign.setImageResource(row.icon)
+        title.text = row.title
+        detail.text = row.detail
+        root.contentDescription = "${row.title}, ${row.detail}"
+        root.setOnClickListener { row.onClick?.invoke() }
+    }
+}
+
+/** A row that stands for itself on the background, [edge] pixels from the sides of the screen. */
+fun View.asCard(edge: Int) {
+    setBackgroundResource(R.drawable.card_row)
+    updateLayoutParams<ViewGroup.MarginLayoutParams> { marginStart = edge; marginEnd = edge }
 }
 
 fun RowBinding.fill(row: Row) {
@@ -99,12 +128,10 @@ fun RowBinding.fill(row: Row) {
     if (row.icon != 0) icon.setImageResource(row.icon)
     letter.isVisible = row.letter.isNotEmpty()
     letter.text = row.letter
-    // Only a choice in use and a website have a filled tile. An icon alone is quieter.
-    tile.setBackgroundResource(if (row.isChosen) R.drawable.choice else if (row.letter.isNotEmpty()) R.drawable.letter else 0)
+    tile.setBackgroundResource(R.drawable.tile)
     tile.isActivated = row.isChosen
-    // An icon is smaller than its place. Moved a little, it stands on the same line as headings and pictures.
-    val edge = if (row.letter.isEmpty()) (-6 * root.resources.displayMetrics.density).toInt() else 0
-    if ((tile.layoutParams as ViewGroup.MarginLayoutParams).marginStart != edge) tile.updateLayoutParams<ViewGroup.MarginLayoutParams> { marginStart = edge }
+    icon.isActivated = row.isChosen
+    letter.isActivated = row.isChosen
     val hasAction = row.action != 0
     // Colour alone would not show everyone which choice is in use, so it also gets a check mark.
     action.isVisible = hasAction || row.isChosen
@@ -136,7 +163,9 @@ fun TextView.squeezeToFit() {
         // The longest line, with any sign in the text, which does not get narrower. So a little more is taken off the letters.
         val longest = Layout.getDesiredWidth(text, paint)
         paint.textScaleX = now
-        val room = width - compoundPaddingLeft - compoundPaddingRight
+        // A text that is only as wide as its words takes its room from what is around it, or it would shrink after itself.
+        val around = (parent as? View)?.takeIf { layoutParams.width == ViewGroup.LayoutParams.WRAP_CONTENT }
+        val room = (around?.run { width - paddingLeft - paddingRight } ?: width) - compoundPaddingLeft - compoundPaddingRight
         val scale = if (longest <= room) 1f else (room / longest * 0.96f).coerceAtLeast(0.76f)
         if (width > 0 && kotlin.math.abs(scale - now) > 0.01f) textScaleX = scale
     }
@@ -151,10 +180,10 @@ fun TextView.squeezeToFit() {
 fun shortAddress(url: String) = url.removePrefix("https://").removePrefix("www.").trimEnd('/').take(140)
 
 /** With [fromBottom], the first row is the lowest one, next to the thumb and the text field. */
-fun RecyclerView.showRows(fromBottom: Boolean = false): Rows {
+fun RecyclerView.showRows(fromBottom: Boolean = false, asCards: Boolean = false): Rows {
     layoutManager = LinearLayoutManager(context, LinearLayoutManager.VERTICAL, fromBottom)
     itemAnimator = null
-    return Rows().also { adapter = it }
+    return Rows(asCards).also { adapter = it }
 }
 
 /** Slides up from the bottom, within reach of the thumb: a title, then a panel of its own or a list, or both. */
@@ -206,6 +235,7 @@ class Sheet(private val activity: Activity, title: String, note: String = "") {
             ToolBinding.inflate(activity.layoutInflater, view.tools, true).root.run {
                 text = tool.name
                 setCompoundDrawablesWithIntrinsicBounds(0, tool.icon, 0, 0)
+                contentDescription = tool.name
                 isEnabled = tool.isOn
                 alpha = if (tool.isOn) 1f else 0.4f
                 setOnClickListener { close(); tool.onClick() }

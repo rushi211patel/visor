@@ -48,6 +48,7 @@ class Videos(private val view: VideosBinding, private val activity: ComponentAct
     }
 
     init {
+        view.heading.text = activity.headline(activity.getString(R.string.your), activity.getString(R.string.videos_word))
         view.phone.layoutManager = grid
         view.phone.itemAnimator = null
         view.phone.adapter = items
@@ -87,6 +88,8 @@ class Videos(private val view: VideosBinding, private val activity: ComponentAct
         view.find.isVisible = hasClips
         view.sort.isVisible = hasClips
         view.file.isVisible = hasClips
+        // Beside three buttons on a small phone, the name of the screen is smaller, so it stays on one line.
+        view.heading.textSize = if (hasClips && activity.resources.configuration.isNarrow) 22f else 32f
         view.saved.isVisible = !isPhone
         view.phone.isVisible = hasClips
         view.foldersLine.isVisible = hasClips && view.folders.childCount > 2

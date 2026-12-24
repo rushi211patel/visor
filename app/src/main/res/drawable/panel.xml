@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What stands at the lower edge of the player. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="@color/card" /><corners android:topLeftRadius="36dp" android:topRightRadius="36dp" /></shape>

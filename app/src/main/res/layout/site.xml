@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginBottom="8dp" android:gravity="center_horizontal" android:orientation="vertical">
-    <FrameLayout android:id="@+id/tile" android:layout_width="54dp" android:layout_height="50dp">
-        <TextView android:id="@+id/letters" style="@style/Wide" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:textSize="16dp" android:includeFontPadding="false" android:maxLines="1" />
-        <ImageView android:id="@+id/icon" android:layout_width="22dp" android:layout_height="22dp" android:layout_gravity="center" android:src="@drawable/ic_add" android:tint="@color/text" />
+    android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginBottom="12dp" android:gravity="center_horizontal" android:orientation="vertical">
+    <FrameLayout android:id="@+id/tile" android:layout_width="58dp" android:layout_height="58dp" android:stateListAnimator="@animator/press">
+        <TextView android:id="@+id/letters" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:textSize="17dp" android:textFontWeight="800" android:fontFamily="@font/urbanist" android:textAllCaps="true" android:textColor="@color/white" android:includeFontPadding="false" android:maxLines="1" />
+        <ImageView android:id="@+id/icon" android:layout_width="24dp" android:layout_height="24dp" android:layout_gravity="center" android:src="@drawable/ic_add" android:tint="@color/text" />
     </FrameLayout>
-    <TextView android:id="@+id/name" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:gravity="center" android:textSize="12sp" android:textColor="@color/text" android:maxLines="1" android:ellipsize="end" />
+    <TextView android:id="@+id/name" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:paddingHorizontal="3dp" android:gravity="center" android:textSize="13sp" android:textFontWeight="600" android:textColor="@color/text" android:maxLines="1" android:ellipsize="end" />
 </LinearLayout>

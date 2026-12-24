@@ -1,15 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- A video on the phone, in a list as other players have it. -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingStart="16dp" android:paddingEnd="6dp" android:paddingVertical="5dp" android:background="@drawable/press">
-    <FrameLayout android:id="@+id/frame" android:layout_width="120dp" android:layout_height="68dp" android:layout_marginEnd="12dp" android:background="@drawable/picture_small">
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="6dp" android:layout_marginBottom="10dp" android:minHeight="92dp" android:gravity="center_vertical" android:paddingStart="10dp" android:paddingEnd="6dp" android:paddingVertical="10dp" android:background="@drawable/card">
+    <FrameLayout android:id="@+id/frame" android:layout_width="112dp" android:layout_height="72dp" android:layout_marginEnd="14dp" android:background="@drawable/picture_small">
         <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_gravity="center" android:src="@drawable/ic_film" android:tint="@color/soft" android:importantForAccessibility="no" />
         <ImageView android:id="@+id/picture" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:importantForAccessibility="no" />
-        <TextView android:id="@+id/length" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|end" android:layout_margin="5dp" android:paddingHorizontal="5dp" android:paddingVertical="1dp" android:background="@drawable/badge" android:fontFamily="@font/archivo_bold" android:fontFeatureSettings="tnum" android:textSize="11sp" android:textColor="@color/white" android:importantForAccessibility="no" />
-        <ProgressBar android:id="@+id/progress" style="@android:style/Widget.Material.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="3dp" android:layout_gravity="bottom" android:progressDrawable="@drawable/progress_film" android:max="100" android:importantForAccessibility="no" />
+        <TextView android:id="@+id/length" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="top|end" android:layout_margin="6dp" android:paddingHorizontal="7dp" android:paddingVertical="3dp" android:background="@drawable/badge" android:fontFamily="@font/urbanist" android:textFontWeight="700" android:fontFeatureSettings="tnum" android:textSize="11sp" android:includeFontPadding="false" android:textColor="@color/white" android:importantForAccessibility="no" />
+        <ProgressBar android:id="@+id/progress" style="@android:style/Widget.Material.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="5dp" android:layout_gravity="bottom" android:layout_marginHorizontal="8dp" android:layout_marginBottom="6dp" android:progressDrawable="@drawable/progress_film" android:max="100" android:importantForAccessibility="no" />
     </FrameLayout>
     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-        <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/archivo_bold" android:textSize="14sp" android:textColor="@color/text" android:maxLines="2" android:ellipsize="end" />
-        <TextView android:id="@+id/detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:textSize="13sp" android:textColor="@color/soft" android:maxLines="1" android:ellipsize="end" />
+        <TextView android:id="@+id/title" style="@style/Text.Item" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="2" android:ellipsize="end" />
+        <TextView android:id="@+id/detail" style="@style/Text.Detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:textSize="13sp" android:maxLines="2" android:ellipsize="end" />
     </LinearLayout>
-    <ImageButton android:id="@+id/more" style="@style/Tool" android:layout_width="44dp" android:src="@drawable/ic_menu" android:tint="@color/soft" />
+    <ImageButton android:id="@+id/more" style="@style/Tool" android:background="@drawable/round_well_inset" android:src="@drawable/ic_menu" android:tint="@color/soft" />
 </LinearLayout>

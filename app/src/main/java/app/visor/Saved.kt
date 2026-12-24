@@ -25,7 +25,7 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
     }
 
     private val items = Items()
-    private val grid = GridLayoutManager(activity, 2)
+    private val grid = GridLayoutManager(activity, 1)
     private val tick = object : Runnable { override fun run() { fill(Downloads.all()); list.postDelayed(this, 1000) } }
     /** Copies in progress, by download, in percent. */
     private val copies = HashMap<String, Int>()
@@ -48,11 +48,11 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
 
     fun fill(all: List<Download>) {
         val downloads = all.filter { it.request.id !in leaving }
-        grid.spanCount = (activity.resources.configuration.screenWidthDp / 190).coerceAtLeast(2)
+        grid.spanCount = (activity.resources.configuration.screenWidthDp / 360).coerceAtLeast(1)
         val (ready, unfinished) = downloads.partition { it.state == Download.STATE_COMPLETED }
         paces.keys.retainAll(unfinished.map { it.request.id }.toSet())
         items.submitList(buildList {
-            if (downloads.isEmpty()) add(Item(Kind.EMPTY, "Nothing saved yet", "Open a page with a video. When the orange line appears, tap Save."))
+            if (downloads.isEmpty()) add(Item(Kind.EMPTY, "Nothing saved yet", "Open a page with a video. When the orange card appears, tap Save."))
             unfinished.forEach { add(unfinished(it)) }
             if (ready.isNotEmpty()) add(Item(Kind.HEADING, "Ready offline"))
             ready.forEach { add(film(it)) }
@@ -178,16 +178,16 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
 
     private fun SavedCardBinding.fill(item: Item) {
         val isNow = item.kind == Kind.NOW
-        val ink = root.context.getColor(if (isNow) R.color.ink else R.color.text)
-        root.setBackgroundResource(if (isNow) R.drawable.card_now else R.drawable.card)
+        val ink = root.context.getColor(if (isNow) R.color.on_accent else R.color.text)
+        root.setBackgroundResource(if (isNow) R.drawable.card_accent else R.drawable.card)
         showPicture(frame, picture, Pictures.of(item.id))
         title.text = item.title
         title.setTextColor(ink)
         detail.text = item.detail
-        detail.setTextColor(ink)
+        detail.setTextColor(if (isNow) ink else root.context.getColor(R.color.soft))
         action.setImageResource(item.sign)
-        action.setBackgroundResource(if (isNow) R.drawable.small_ink else R.drawable.small_strong)
-        action.setColorFilter(root.context.getColor(if (isNow) R.color.white else R.color.on_strong))
+        action.setBackgroundResource(if (isNow) R.drawable.round_dark else R.drawable.round_solid)
+        action.setColorFilter(root.context.getColor(if (isNow) R.color.white else R.color.on_solid))
         action.contentDescription = item.label
         action.setOnClickListener { item.onAction(); start() }
         progress.progressDrawable = root.context.getDrawable(if (isNow) R.drawable.progress_now else R.drawable.progress_paused)

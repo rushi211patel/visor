@@ -5,6 +5,7 @@ import android.content.Context
 import android.app.PictureInPictureParams
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
@@ -26,14 +27,17 @@ import android.view.PixelCopy
 import android.view.ScaleGestureDetector
 import android.view.SurfaceView
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityManager
+import android.widget.ImageButton
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.graphics.Insets
+import androidx.core.graphics.scale
 import androidx.core.text.buildSpannedString
 import androidx.core.text.inSpans
 import androidx.core.view.ViewCompat
@@ -156,12 +160,13 @@ class PlayerActivity : ComponentActivity() {
         ViewCompat.setOnApplyWindowInsetsListener(view.root) { _, insets ->
             space = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             view.inside?.setPadding(space.left, space.top, space.right, space.bottom)
-            view.column?.updatePadding(left = space.left, right = space.right, bottom = space.bottom)
+            view.column?.updatePadding(left = space.left, right = space.right)
             sizeStage()
             insets
         }
         WindowInsetsControllerCompat(window, view.root).run {
-            isAppearanceLightStatusBars = false
+            // Upright, the top of the screen is in the colours of the theme. Full screen is dark.
+            isAppearanceLightStatusBars = !isFull && resources.getBoolean(R.bool.is_light)
             isAppearanceLightNavigationBars = !isFull && resources.getBoolean(R.bool.is_light)
         }
         connectButtons()
@@ -175,6 +180,8 @@ class PlayerActivity : ComponentActivity() {
 
     private fun fillIn() {
         view.title.text = item.video.title
+        showFrom()
+        showGlow()
         view.download.isVisible = item.download == null && !item.video.live && !item.video.isOnPhone
         view.previous.isVisible = item.list.size > 1
         view.next.isVisible = item.list.size > 1
@@ -194,13 +201,34 @@ class PlayerActivity : ComponentActivity() {
 
     /** The film gets its own shape, but never so tall that the controls below it have no room. */
     private fun sizeStage() {
-        val stage = view.stage ?: return
-        val screen = resources.displayMetrics
         val size = if (::player.isInitialized) player.videoSize else VideoSize.UNKNOWN
         val ratio = if (size.width > 0 && size.height > 0) size.width * size.pixelWidthHeightRatio / size.height else 16 / 9f
-        val height = (screen.widthPixels / ratio).coerceIn(screen.widthPixels * 0.45f, maxOf(screen.heightPixels * 0.42f, screen.widthPixels * 0.5f)).toInt()
-        stage.updatePadding(top = space.top)
-        stage.updateLayoutParams { this.height = height + space.top }
+        view.fitUpright(space, ratio)
+    }
+
+    /** Where the film is from and how sharp it is, below its name. */
+    private fun showFrom() {
+        val from = view.from ?: return
+        val video = item.video
+        val place = when {
+            video.isOnPhone -> "On this phone"
+            item.download != null -> "Saved"
+            else -> Uri.parse(video.page).host?.removePrefix("www.")
+        }
+        val lines = if (::player.isInitialized) player.videoSize.height.takeIf { it > 0 }?.let { "${it}p" } else null
+        from.text = listOfNotNull(place, lines).joinToString(" · ")
+        from.isVisible = from.text.isNotEmpty()
+    }
+
+    /** A soft light behind the top of the screen, in the colours of the film's picture. */
+    private fun showGlow() {
+        val glow = view.glow ?: return
+        // So small that, stretched over the screen, nothing but the colours is left of it.
+        val still = Pictures.of(item.key)?.scale(8, 5)
+        glow.setImageBitmap(still)
+        glow.setBackgroundResource(if (still == null) R.drawable.header_glow else 0)
+        // Faint enough that the words and the phone's own icons on it stay easy to read.
+        glow.alpha = if (still == null) 1f else if (resources.getBoolean(R.bool.is_light)) 0.35f else 0.5f
     }
 
     override fun onConfigurationChanged(config: Configuration) {
@@ -278,7 +306,7 @@ class PlayerActivity : ComponentActivity() {
                 val sound = groups(C.TRACK_TYPE_AUDIO)
                 if (sound.isNotEmpty() && sound.none { it.isSupported }) hint("This phone cannot play the sound of this video", 6000)
             }
-            override fun onVideoSizeChanged(size: VideoSize) { sizeStage(); showChoices() }
+            override fun onVideoSizeChanged(size: VideoSize) { sizeStage(); showChoices(); showFrom() }
             override fun onPlayerError(error: PlaybackException) = explain(error)
         })
         view.video.player = player
@@ -635,6 +663,8 @@ class PlayerActivity : ComponentActivity() {
         val show = visible && !isInPictureInPictureMode
         view.controls.isVisible = show && !isLocked
         view.unlock?.isVisible = show && isLocked
+        // On a short screen the way back lies on the film, and goes with the other controls.
+        if (!isFull) view.back.isVisible = !resources.configuration.isShort || view.controls.isVisible
         view.touch.contentDescription = if (view.controls.isVisible) "Hide controls" else getString(R.string.show_controls)
         showBars(!isFull || view.controls.isVisible)
         if (show) { showTime(); hideSoon() }
@@ -832,6 +862,53 @@ class PlayerActivity : ComponentActivity() {
         showChoices()
         hideSoon()
     }
+}
+
+/**
+ * The upright player, sized for this screen. On a short one, or with large text, the way back lies on the film
+ * and everything is a little smaller, so that the buttons below stay in view. Full screen has nothing to size.
+ * [space] is what the phone itself takes at the edges.
+ */
+fun PlayerBinding.fitUpright(space: Insets, ratio: Float) {
+    val film = stage ?: return
+    val context = root.context
+    val screen = context.resources.displayMetrics
+    val isShort = context.resources.configuration.isShort
+    fun dp(value: Int) = (value * screen.density).toInt()
+
+    // The header stays clear of the camera, and the light behind it ends where the film starts.
+    val head = dp(if (isShort) 64 else 68)
+    header?.run {
+        updatePadding(top = space.top)
+        updateLayoutParams { height = space.top + head }
+        translationZ = if (isShort) 1f else 0f
+    }
+    listOfNotNull(glow, glowFade).forEach { part -> part.updateLayoutParams { height = space.top + head }; part.isVisible = !isShort }
+    now?.isVisible = !isShort
+    back.setBackgroundResource(if (isShort) R.drawable.round_film else R.drawable.round_card)
+    back.imageTintList = ColorStateList.valueOf(context.getColor(if (isShort) R.color.white else R.color.text))
+    back.updateLayoutParams<ViewGroup.MarginLayoutParams> { marginStart = dp(if (isShort) 20 else 14) }
+
+    val across = screen.widthPixels - space.left - space.right - 24 * screen.density
+    val tall = (across / ratio).coerceIn(across * 0.45f, maxOf(screen.heightPixels * 0.42f, across * 0.5f)).toInt()
+    film.updateLayoutParams<ViewGroup.MarginLayoutParams> { height = tall; topMargin = if (isShort) -head else 0 }
+
+    title.textSize = if (isShort) 21f else 26f
+    title.maxLines = if (isShort) 1 else 2
+    about?.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = dp(if (isShort) 8 else 16) }
+    fun size(button: ImageButton, side: Int, inside: Int) {
+        button.updateLayoutParams { width = dp(side); height = dp(side) }
+        dp(inside).let { button.setPadding(it, it, it, it) }
+    }
+    size(play, if (isShort) 72 else 88, if (isShort) 20 else 25)
+    listOfNotNull(replay, ahead).forEach { size(it, if (isShort) 52 else 60, if (isShort) 13 else 15) }
+    centre?.run {
+        updatePadding(top = dp(if (isShort) 6 else 12), bottom = dp(if (isShort) 6 else 12))
+        updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = dp(if (isShort) 2 else 8) }
+    }
+    download?.updateLayoutParams<ViewGroup.MarginLayoutParams> { height = dp(if (isShort) 50 else 58); topMargin = dp(if (isShort) 8 else 12) }
+    // The panel reaches down to the edge of the screen, its content stays above the phone's own bar.
+    panel?.updatePadding(top = dp(if (isShort) 6 else 8), bottom = space.bottom + dp(if (isShort) 8 else 14))
 }
 
 /** "English" with a small "Language" above it. */

@@ -1,16 +1,18 @@
 package app.visor
 
 import android.net.Uri
-import android.os.Handler
-import android.os.Looper
 import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
 import android.widget.LinearLayout
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
 import app.visor.History.Companion.toRow
 import app.visor.databinding.HomeBinding
 import app.visor.databinding.HomeFilmBinding
 import app.visor.databinding.SiteBinding
+import java.time.LocalTime
 import java.util.Locale
 
 /** The start screen: the films to continue, the user's websites and the pages visited lately. */
@@ -20,8 +22,10 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
         /** A link was held: open it elsewhere, copy it, share it. */
         fun hold(title: String, url: String) {}
         fun addSite() {}
-        /** Without a film, the large button starts a search. */
+        /** Without a film, the large card and the search line start a search. */
         fun play(film: Memory.Film?) {}
+        /** The link that was copied is opened. */
+        fun paste() {}
         fun hold(film: Memory.Film) {}
         fun forget(film: Memory.Film) {}
         /** All of them, with the large one at the top. */
@@ -32,32 +36,29 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
         fun showProtection() {}
     }
 
-    private val visits = view.visits.showRows()
+    private val visits = view.visits.showRows(asCards = true)
     private var shownSites: Pair<List<Memory.Visit>, Int>? = null
     private var shownFilms: List<Pair<Memory.Film, Boolean>>? = null
 
     init {
+        view.searchOpen.setOnClickListener { actions.play(null) }
+        view.homePaste.setOnClickListener { actions.paste() }
+        view.visor.clipToOutline = true
         view.visitedAll.setOnClickListener { actions.showHistory() }
         view.visitedClear.setOnClickListener { actions.clearVisits() }
         view.watchingClear.setOnClickListener { actions.clearFilms() }
         view.status.setOnClickListener { actions.showProtection() }
-        // How wide the screen is after a turn is known only once it is laid out anew. The title moves right after that.
-        view.root.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ -> if (right - left != oldRight - oldLeft) Handler(Looper.getMainLooper()).post(::placeTitle) }
     }
 
     fun show(films: List<Memory.Film>, sites: List<Memory.Visit>, visited: List<Memory.Visit>) {
-        val film = films.firstOrNull()
-        view.visor.show(film?.let { Pictures.of(it.key) }, film?.part ?: 0f, if (film == null) R.drawable.ic_search else R.drawable.ic_play)
-        view.visor.contentDescription = if (film == null) "Search for something to watch" else listOf("Continue ${film.title}", film.left).filter { it.isNotEmpty() }.joinToString(", ")
-        view.visor.setOnClickListener { actions.play(film) }
-        view.visor.setOnLongClickListener(film?.let { android.view.View.OnLongClickListener { _ -> actions.hold(it); true } })
-        view.title.text = film?.title ?: "What shall we watch?"
-        view.left.text = film?.left.orEmpty()
-        view.left.isVisible = view.left.text.isNotEmpty()
-        view.remove.isVisible = film != null
-        view.remove.contentDescription = film?.let { "Remove ${it.title}" }
-        view.remove.setOnClickListener { film?.let(actions::forget) }
-        placeTitle()
+        val context = view.root.context
+        fitWidth()
+        val hour = LocalTime.now().hour
+        view.greeting.setText(if (hour < 12) R.string.good_morning else if (hour < 18) R.string.good_afternoon else R.string.good_evening)
+        view.title.text = context.headline(context.getString(R.string.ask_light), context.getString(R.string.ask_heavy), "\n")
+        view.note.isVisible = false
+        view.visor.isVisible = true
+        fillHero(films.firstOrNull())
         fillSites(sites)
         fillFilms(films.drop(1))
         view.visited.isVisible = visited.isNotEmpty()
@@ -67,29 +68,52 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
     /** The start screen of a private tab shows nothing of what was watched or visited before. */
     fun showPrivate(sites: List<Memory.Visit>) {
         show(emptyList(), sites, emptyList())
-        view.title.text = "Private tab"
-        view.left.text = "Nothing here is kept"
-        view.left.isVisible = true
-        placeTitle()
+        val context = view.root.context
+        view.greeting.setText(R.string.hello_private)
+        view.title.text = context.headline(context.getString(R.string.private_light), context.getString(R.string.private_heavy), "\n")
+        view.note.setText(R.string.private_note)
+        view.note.isVisible = true
+        view.visor.isVisible = false
     }
 
     fun showShield(shield: Engine.Shield) = view.status.run {
-        setText(when (shield) { Engine.Shield.ON -> R.string.protected_now; Engine.Shield.GETTING -> R.string.setting_up; else -> R.string.not_protected })
+        val words = context.getString(when (shield) { Engine.Shield.ON -> R.string.protected_now; Engine.Shield.GETTING -> R.string.setting_up; else -> R.string.not_protected })
+        // Where the words would push the greeting away, the shield says it alone.
+        val isNarrow = resources.configuration.isNarrow
+        text = if (isNarrow) "" else words
+        contentDescription = words
+        compoundDrawablePadding = if (isNarrow) 0 else (6 * resources.displayMetrics.density).toInt()
         setCompoundDrawablesRelativeWithIntrinsicBounds(if (shield == Engine.Shield.ON) R.drawable.ic_shield else R.drawable.ic_shield_off, 0, 0, 0)
     }
 
-    /** A short title fits beside the play button. A longer one goes below it. */
-    private fun placeTitle() {
-        val density = view.root.resources.displayMetrics.density
-        val screen = view.root.width.takeIf { it > 0 } ?: view.root.resources.displayMetrics.widthPixels
-        val besideButton = screen / 2 - 58 * density
-        val left = view.left.paint.measureText(view.left.text.toString()) + if (view.remove.isVisible) 30 * density else 0f
-        val isShort = maxOf(view.title.paint.measureText(view.title.text.toString()), left) <= besideButton
-        view.film.layoutParams = (view.film.layoutParams as LinearLayout.LayoutParams).apply { topMargin = ((if (isShort) -38 else -7) * density).toInt() }
+    /** On a wide screen the page keeps the width of a hand, in the middle. */
+    private fun fitWidth() {
+        val resources = view.root.resources
+        val width = if (resources.configuration.screenWidthDp > WIDEST) (WIDEST * resources.displayMetrics.density).toInt() else ViewGroup.LayoutParams.MATCH_PARENT
+        if (view.content.layoutParams.width != width) view.content.updateLayoutParams { this.width = width }
+    }
+
+    /** The film watched last. Without one, a word about what Visor does. */
+    private fun fillHero(film: Memory.Film?) {
+        val context = view.root.context
+        val still = film?.let { Pictures.of(it.key) }
+        if (still != null) view.heroPicture.setImageBitmap(still) else view.heroPicture.setImageResource(R.drawable.scene)
+        view.heroTitle.text = film?.title ?: context.getString(R.string.first_title)
+        view.left.text = film?.left ?: context.getString(R.string.first_detail)
+        view.left.isVisible = view.left.text.isNotEmpty()
+        view.heroProgress.isVisible = film != null && film.part > 0
+        view.heroProgress.progress = ((film?.part ?: 0f) * 100).toInt()
+        view.heroPlay.setImageResource(if (film == null) R.drawable.ic_search else R.drawable.ic_play)
+        view.visor.contentDescription = if (film == null) "Search for something to watch" else listOf("Continue ${film.title}", film.left).filter { it.isNotEmpty() }.joinToString(", ")
+        view.visor.setOnClickListener { actions.play(film) }
+        view.visor.setOnLongClickListener(film?.let { View.OnLongClickListener { _ -> actions.hold(it); true } })
+        view.watching.isVisible = film != null
+        view.remove.isVisible = film != null
+        view.remove.contentDescription = film?.let { "Remove ${it.title}" }
+        view.remove.setOnClickListener { film?.let(actions::forget) }
     }
 
     private fun fillFilms(films: List<Memory.Film>) {
-        view.watching.isVisible = films.isNotEmpty()
         view.filmsLine.isVisible = films.isNotEmpty()
         // A still may arrive later than its film.
         val next = films.map { it to (Pictures.of(it.key) != null) }
@@ -115,29 +139,30 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
     }
 
     private fun fillSites(sites: List<Memory.Visit>) {
-        val inLine = if (view.root.resources.configuration.screenWidthDp >= 600) 8 else 5
+        val screen = minOf(view.root.resources.configuration.screenWidthDp, WIDEST)
+        val inLine = if (screen >= 576) 8 else 5
         if (shownSites == sites to inLine) return
         shownSites = sites to inLine
         view.sites.removeAllViews()
         // The first and the last tile stand on the same edges as everything else.
-        val screen = view.root.resources.configuration.screenWidthDp
-        val edge = ((16 + TILE / 2 - screen / (2f * inLine)) * inLine / (inLine - 1)).coerceAtLeast(0f) * view.root.resources.displayMetrics.density
+        val edge = ((20 + TILE / 2 - screen / (2f * inLine)) * inLine / (inLine - 1)).coerceAtLeast(0f) * view.root.resources.displayMetrics.density
         view.sites.setPadding(edge.toInt(), 0, edge.toInt(), 0)
         val inflater = LayoutInflater.from(view.root.context)
         // The last tile of all adds another website.
-        (sites + null).withIndex().chunked(inLine).forEach { part ->
+        (sites + null).chunked(inLine).forEach { part ->
             val line = LinearLayout(view.root.context).also(view.sites::addView)
             repeat(inLine) { place ->
                 val tile = SiteBinding.inflate(inflater, line, true)
-                val (index, site) = part.getOrNull(place) ?: run { tile.root.isInvisible = true; return@repeat }
+                if (place >= part.size) { tile.root.isInvisible = true; return@repeat }
+                val site = part[place]
                 tile.letters.text = site?.let { letters(it.title) }
                 tile.icon.isVisible = site == null
                 tile.name.text = site?.title ?: "Add site"
                 tile.name.squeezeToFit()
-                tile.tile.setBackgroundResource(when { site == null || index > 1 -> R.drawable.button_bar; index == 0 -> R.drawable.button_strong; else -> R.drawable.button_second })
-                tile.letters.setTextColor(view.root.context.getColor(when (index) { 0 -> R.color.on_strong; 1 -> R.color.ink; else -> R.color.text }))
+                if (site == null) tile.tile.setBackgroundResource(R.drawable.round_card)
+                else tile.tile.background = SiteColour.circle(view.root.context, SiteColour.of(site.url))
                 tile.tile.contentDescription = tile.name.text
-                tile.name.importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                tile.name.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 listOf(tile.tile, tile.root).forEach {
                     it.setOnClickListener { if (site == null) actions.addSite() else actions.open(site.url) }
                     if (site != null) it.setOnLongClickListener { actions.hold(site.title, site.url); true }
@@ -149,12 +174,13 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
 
     companion object {
         /** The width of a website's tile in the layout. */
-        private const val TILE = 54f
+        private const val TILE = 58f
+        private const val WIDEST = 576
 
         /** Up to three letters that stand for a website, such as "MX" or "Km". */
         fun letters(name: String): String = when (name) {
             "MX Player" -> "MX"
-            "YouTube" -> "You"
+            "YouTube" -> "YT"
             "Archive" -> "IA"
             else -> name.filter { it.isLetterOrDigit() }.take(2).replaceFirstChar { it.titlecase(Locale.getDefault()) }
         }
