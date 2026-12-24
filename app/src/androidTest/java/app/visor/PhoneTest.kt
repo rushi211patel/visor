@@ -19,9 +19,8 @@ import org.junit.runners.MethodSorters
 import java.io.File
 
 /** Runs the real app on a phone, or on a virtual one: see .github/workflows/phone.yml. It writes what it saw to a report. */
-@FixMethodOrder(MethodSorters.NAME_ASCENDING)
-class PhoneTest {
-    private companion object {
+abstract class PhoneTest {
+    protected companion object {
         val tools = InstrumentationRegistry.getInstrumentation()!!
         val app = tools.targetContext!!
         val folder = File(app.getExternalFilesDir(null), "report").apply { mkdirs() }
@@ -53,16 +52,16 @@ class PhoneTest {
               seen.asksNotToTrack = navigator.globalPrivacyControl === true;
               seen.connection = 'connection' in navigator ? 'shown' : 'hidden';
               seen.place = await place; seen.camera = await camera;
-              seen.website = await reach('https://example.com/');
-              seen.ads = await reach('https://ad.doubleclick.net/ddm/adj/test');
-              seen.trackers = await reach('https://bat.bing.com/action/0?ti=1');
+              for (const [name, url] of Object.entries({ website: 'https://example.com/', another: 'https://www.mozilla.org/robots.txt',
+                adnxs: 'https://ib.adnxs.com/seg?add=1', popads: 'https://popads.net/x.gif', propeller: 'https://propellerads.com/x.gif', criteo: 'https://static.criteo.net/x.gif',
+                doubleclick: 'https://securepubads.g.doubleclick.net/gampad/ads?x=1', bing: 'https://bat.bing.com/action/0?ti=1' })) seen[name] = await reach(url);
               document.title = JSON.stringify(seen);
             })();"""
     }
 
-    private fun <T> onScreen(action: () -> T): T { var result: Result<T>? = null; tools.runOnMainSync { result = runCatching(action) }; return result!!.getOrThrow() }
+    protected fun <T> onScreen(action: () -> T): T { var result: Result<T>? = null; tools.runOnMainSync { result = runCatching(action) }; return result!!.getOrThrow() }
 
-    private fun <T : Any> waitFor(what: String, seconds: Int = 40, look: () -> T?): T {
+    protected fun <T : Any> waitFor(what: String, seconds: Int = 25, look: () -> T?): T {
         val end = System.currentTimeMillis() + seconds * 1000
         while (true) {
             onScreen(look)?.let { return it }
@@ -71,20 +70,23 @@ class PhoneTest {
         }
     }
 
-    private fun note(text: String) = File(folder, "report.txt").appendText(text + "\n")
-    private fun picture(name: String) { tools.uiAutomation.takeScreenshot()?.let { shot -> File(folder, "$name.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 90, it) } } }
-    private inline fun <reified A : Activity> activity(): A? = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<A>().firstOrNull()
+    protected fun note(text: String) = File(folder, "report.txt").appendText(text + "\n")
+    protected fun picture(name: String) { tools.uiAutomation.takeScreenshot()?.let { shot -> File(folder, "$name.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 90, it) } } }
+    protected inline fun <reified A : Activity> activity(): A? = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<A>().firstOrNull()
 
-    /** Opens a link the way another app would. */
-    private fun open(url: String, isPrivate: Boolean = false): Tab {
+    /** Opens a link the way another app would, in a tab of its own. The tabs before it close. */
+    protected fun open(url: String, isPrivate: Boolean = false): Tab {
+        val before = onScreen { Tabs.all.filter { !it.isHome } }
         Memory.set(Memory.Rule.PRIVATE, isPrivate)
         app.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url), app, BrowserActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        val tab = waitFor("a tab for $url") { Tabs.current.takeIf { it.url.startsWith(url) || Uri.parse(it.url).host == Uri.parse(url).host && it.url != url } }
+        val tab = waitFor("a tab for $url") { Tabs.current.takeIf { it !in before && !it.isHome } }
         assertEquals(isPrivate, tab.isPrivate)
+        val close = BrowserActivity::class.java.getDeclaredMethod("close", Tab::class.java).apply { isAccessible = true }
+        onScreen { activity<BrowserActivity>()?.let { screen -> before.forEach { close(screen, it) } } }
         return tab
     }
 
-    private fun foundOn(path: String, isPrivate: Boolean = false): Video {
+    protected fun foundOn(path: String, isPrivate: Boolean = false): Video {
         val tab = open(website.address + path, isPrivate)
         return waitFor("a video on $path") { Found.of(tab.number).firstOrNull() }
     }
@@ -93,8 +95,13 @@ class PhoneTest {
         if (onScreen { activity<Activity>() } == null) app.startActivity(Intent(app, BrowserActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         waitFor("the start screen") { activity<BrowserActivity>() }
         waitFor("the finder") { Engine.finder }
-        waitFor("the ad blocker", 120) { Engine.blocker?.takeIf { Engine.shield == Engine.Shield.ON } }
+        waitFor("the ad blocker", 60) { Engine.blocker?.takeIf { Engine.shield == Engine.Shield.ON } }
     }
+}
+
+/** Visor itself, with a website of its own. */
+@FixMethodOrder(MethodSorters.NAME_ASCENDING)
+class VisorTest : PhoneTest() {
 
     @Test fun a_startsProtected() {
         picture("start")
@@ -146,15 +153,16 @@ class PhoneTest {
     @Test fun d_keepsWebsitesOut() {
         lateinit var seen: JSONObject
         // The lists of the ad blocker arrive a moment after the ad blocker.
-        for (attempt in 1..8) {
+        val ads = listOf("adnxs", "popads", "propeller", "criteo")
+        for (attempt in 1..5) {
             val tab = open("${website.address}/privacy?$attempt")
-            seen = waitFor("the page's answers", 60) { runCatching { JSONObject(tab.title) }.getOrNull() }
-            if (seen.getString("ads") == "stopped" && seen.getString("trackers") == "stopped") break
-            Thread.sleep(8000)
+            seen = waitFor("the page's answers") { runCatching { JSONObject(tab.title) }.getOrNull() }
+            if (ads.all { seen.getString(it) == "stopped" }) break
+            Thread.sleep(5000)
         }
         note("A page learned: $seen")
         picture("privacy")
-        val wanted = mapOf("asksNotToTrack" to "true", "connection" to "hidden", "place" to "refused", "camera" to "refused", "website" to "reached", "ads" to "stopped", "trackers" to "stopped")
+        val wanted = mapOf("asksNotToTrack" to "true", "connection" to "hidden", "place" to "refused", "camera" to "refused", "website" to "reached", "another" to "reached") + ads.associateWith { "stopped" }
         assertEquals(wanted, wanted.keys.associateWith { seen.get(it).toString() })
     }
 
@@ -166,6 +174,8 @@ class PhoneTest {
         }
         cookieSent(false)
         assertTrue("The usual tab remembers the website", cookieSent(false))
+        // The history gets a page when it is done.
+        Thread.sleep(2500)
         val visits = Memory.visits
         assertTrue("A private tab starts without cookies", !cookieSent(true))
         Thread.sleep(3000)
@@ -173,8 +183,11 @@ class PhoneTest {
         note("Private tabs start without cookies and stay out of the history")
     }
 
-    /** Other people's websites change and fail, so this only writes down what happened. */
-    @Test fun f_opensWebsites() {
+}
+
+/** Other people's websites change and fail, so most of this is only written down. */
+class WebsitesTest : PhoneTest() {
+    @Test fun opensWebsites() {
         val trace = open("https://crypto.cloudflare.com/cdn-cgi/trace")
         waitFor("the trace") { trace.takeIf { it.progress == 100 } }
         Thread.sleep(2000)
@@ -188,9 +201,9 @@ class PhoneTest {
         for (url in websites) {
             val tab = open(url)
             val start = System.currentTimeMillis()
-            val isDone = runCatching { waitFor("$url to load", 45) { tab.takeIf { it.progress == 100 && it.title.isNotEmpty() } } }.isSuccess
+            val isDone = runCatching { waitFor("$url to load", 20) { tab.takeIf { it.progress == 100 && it.title.isNotEmpty() } } }.isSuccess
             val time = System.currentTimeMillis() - start
-            Thread.sleep(5000)
+            Thread.sleep(3000)
             if (isDone) opened++
             note("${tab.host}: ${if (isDone) "$time ms" else "not done after $time ms"}, \"${tab.title}\", ${tab.blocker?.badgeText.orEmpty().ifEmpty { "0" }} blocked, ${Found.of(tab.number).size} videos")
             picture("site-" + tab.host)

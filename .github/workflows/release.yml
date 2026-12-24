@@ -26,6 +26,8 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: gradle
+      # The limits in gradle.properties are for a small laptop. This computer has more.
+      - run: mkdir -p ~/.gradle && printf 'org.gradle.workers.max=4\norg.gradle.jvmargs=-Xmx5g\n' >> ~/.gradle/gradle.properties
 
       - name: Test
         run: |

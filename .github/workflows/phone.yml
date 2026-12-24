@@ -13,7 +13,7 @@ concurrency:
 jobs:
   phone:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 20
     env:
       # Android's tools would otherwise look for the virtual phone in different folders.
       ANDROID_AVD_HOME: /home/runner/avd
@@ -24,6 +24,8 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: gradle
+      # The limits in gradle.properties are for a small laptop. This computer has more.
+      - run: mkdir -p ~/.gradle && printf 'org.gradle.workers.max=4\norg.gradle.jvmargs=-Xmx5g\n' >> ~/.gradle/gradle.properties
 
       - name: Get a phone
         run: |
@@ -34,7 +36,7 @@ jobs:
           (yes || true) | "$tools/sdkmanager" emulator platform-tools "$image" > /dev/null
           mkdir -p "$ANDROID_AVD_HOME" report
           echo no | "$tools/avdmanager" create avd -n phone -k "$image" -d pixel_6
-          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > report/phone.txt 2>&1 &
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -memory 4096 -cores 4 > report/phone.txt 2>&1 &
           # Without a phone there is no point in building.
           timeout 60 "$ANDROID_HOME/platform-tools/adb" wait-for-device || { cat report/phone.txt; df -h / >> report/phone.txt; echo "::error::The virtual phone did not start."; exit 1; }
 
@@ -44,20 +46,30 @@ jobs:
       - name: Try
         run: |
           adb="$ANDROID_HOME/platform-tools/adb"
-          timeout 300 "$adb" wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 1; done'
+          timeout 150 "$adb" wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 1; done'
           "$adb" shell settings put global window_animation_scale 0
           "$adb" install -g app/build/outputs/apk/debug/app-debug.apk
           "$adb" install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          # A virtual phone has no graphics chip, so the engine draws without one. This is read only in test builds.
+          printf 'prefs:\n  gfx.webrender.software: true\n' > prefs.yaml
+          "$adb" push prefs.yaml /data/local/tmp/app.visor.browser-geckoview-config.yaml
           "$adb" logcat -c
-          timeout 1200 "$adb" shell am instrument -w app.visor.browser.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee report/tests.txt || true
-          "$adb" logcat -d | grep -E "AndroidRuntime|app\.visor|GeckoConsole|Gecko  |ExoPlayer" | tail -400 > report/log.txt || true
-          "$adb" pull /sdcard/Android/data/app.visor.browser/files/report/. report/ || true
-          for run in 1 2 3; do
-            "$adb" shell am force-stop app.visor.browser
-            sleep 2
-            "$adb" shell am start -W -n app.visor.browser/app.visor.BrowserActivity | grep TotalTime | sed "s/^/Start $run: /" >> report/report.txt
+          # Each part has its own time, so that one that hangs does not take the others with it.
+          for part in VisorTest WebsitesTest; do
+            timeout 270 "$adb" shell am instrument -w -e class "app.visor.$part" app.visor.browser.test/androidx.test.runner.AndroidJUnitRunner > "report/$part.txt" 2>&1 || {
+              echo "$part did not finish in time" | tee -a "report/$part.txt"
+              timeout 20 "$adb" root; timeout 20 "$adb" wait-for-device shell 'debuggerd -b $(pidof app.visor.browser)' > "report/$part-stuck.txt" 2>&1 || true
+            }
+            cat "report/$part.txt"
           done
-          grep -q "^OK (" report/tests.txt
+          timeout 30 "$adb" logcat -d | grep -E "AndroidRuntime|app\.visor|GeckoConsole|Gecko  |ExoPlayer|Watchdog|ANR" | tail -800 > report/log.txt || true
+          timeout 60 "$adb" pull /sdcard/Android/data/app.visor.browser/files/report/. report/ || true
+          for run in 1 2 3; do
+            timeout 10 "$adb" shell am force-stop app.visor.browser || break
+            sleep 2
+            timeout 20 "$adb" shell am start -W -n app.visor.browser/app.visor.BrowserActivity | grep TotalTime | sed "s/^/Start $run: /" >> report/report.txt
+          done
+          grep -q "^OK (" report/VisorTest.txt && grep -q "^OK (" report/WebsitesTest.txt
 
       - name: Report
         if: always()
