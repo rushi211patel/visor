@@ -1,0 +1,62 @@
+# Runs Visor on a virtual phone before it becomes a new version. Push to the branch "try" to start it.
+# The report and its pictures are put in the branch "report", which always holds only the last one.
+name: Try on a phone
+on:
+  push:
+    branches: [try]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: phone
+  cancel-in-progress: true
+jobs:
+  phone:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Get a phone
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image="system-images;android-36;google_apis;x86_64"
+          (yes || true) | "$tools/sdkmanager" emulator platform-tools "$image" > /dev/null
+          echo no | "$tools/avdmanager" create avd -n phone -k "$image" -d pixel_6
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > phone.log 2>&1 &
+
+      - name: Build
+        run: sh gradlew assembleDebug assembleDebugAndroidTest -Pvisor.chip=x86_64
+
+      - name: Try
+        run: |
+          mkdir -p report
+          adb="$ANDROID_HOME/platform-tools/adb"
+          timeout 300 "$adb" wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 1; done'
+          "$adb" shell settings put global window_animation_scale 0
+          "$adb" install -g app/build/outputs/apk/debug/app-debug.apk
+          "$adb" install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          "$adb" logcat -c
+          timeout 1200 "$adb" shell am instrument -w app.visor.browser.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee report/tests.txt || true
+          "$adb" logcat -d | grep -E "AndroidRuntime|app\.visor|GeckoConsole|Gecko  |ExoPlayer" | tail -400 > report/log.txt || true
+          "$adb" pull /sdcard/Android/data/app.visor.browser/files/report/. report/ || true
+          for run in 1 2 3; do
+            "$adb" shell am force-stop app.visor.browser
+            sleep 2
+            "$adb" shell am start -W -n app.visor.browser/app.visor.BrowserActivity | grep TotalTime | sed "s/^/Start $run: /" >> report/report.txt
+          done
+          grep -q "^OK (" report/tests.txt
+
+      - name: Report
+        if: always()
+        run: |
+          cd report && git init -q -b report && git add . 
+          git -c user.name=visor -c user.email=visor@users.noreply.github.com commit -q -m "The last try, of $GITHUB_SHA"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" report

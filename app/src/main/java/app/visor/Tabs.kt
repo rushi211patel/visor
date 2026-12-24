@@ -5,8 +5,9 @@ import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.MediaSession
 import org.mozilla.geckoview.WebExtension
 
-class Tab(var url: String = "", var title: String = "") {
-    val session = GeckoSession(GeckoSessionSettings.Builder().suspendMediaWhenInactive(true).build())
+/** A private tab has its own cookies, and leaves nothing behind when it closes. */
+class Tab(var url: String = "", var title: String = "", val isPrivate: Boolean = Memory.has(Memory.Rule.PRIVATE)) {
+    val session = GeckoSession(GeckoSessionSettings.Builder().suspendMediaWhenInactive(true).useTrackingProtection(true).usePrivateMode(isPrivate).build())
     /** An address to open when the tab is shown for the first time, so restored tabs cost nothing until then. */
     var waiting: String? = null
     /** The number the browser gave this tab. It connects the tab to the videos found in it. */
@@ -28,15 +29,15 @@ class Tab(var url: String = "", var title: String = "") {
     var scrolled = -1
 
     val isHome get() = url.isEmpty()
-    val host get() = android.net.Uri.parse(url).host.orEmpty().removePrefix("www.")
-    val name get() = title.ifBlank { host.ifBlank { "New tab" } }
+    val host get() = if (url.startsWith("moz-extension:")) "uBlock Origin" else android.net.Uri.parse(url).host.orEmpty().removePrefix("www.")
+    val name get() = title.ifBlank { host.ifBlank { if (isPrivate) "Private tab" else "New tab" } }
 }
 
 object Tabs {
     val all = mutableListOf<Tab>()
     lateinit var current: Tab
 
-    fun remember() { Memory.openTabs = all.filter { !it.isHome }.map { Memory.Visit(it.url, it.title) } }
+    fun remember() { Memory.openTabs = all.filter { !it.isHome && !it.isPrivate }.map { Memory.Visit(it.url, it.title) } }
 }
 
 /** Services that protect their videos, and YouTube. Their videos play on the page only, so the app offers nothing there. */

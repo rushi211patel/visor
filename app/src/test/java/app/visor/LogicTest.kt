@@ -25,6 +25,21 @@ class LogicTest {
         assertEquals("https://duckduckgo.com/?q=a%26b+c", Address.read("a&b c").url)
     }
 
+    @Test fun `what was searched for is never kept`() {
+        for (url in listOf("https://duckduckgo.com/?q=a", "https://www.google.co.in/search?client=x&q=a+b#top", "https://search.brave.com/search?q=a", "https://in.search.yahoo.com/search?p=a")) assertEquals(url, true, Address.isSearch(url))
+        for (url in listOf("https://duckduckgo.com/", "https://archive.org/search?query=a", "https://google.example.org/?q=a", "https://www.google.com/maps")) assertEquals(url, false, Address.isSearch(url))
+        Memory.visited("https://archive.org/details/sintel", "Sintel")
+        Memory.visited("https://duckduckgo.com/?q=secret", "secret at DuckDuckGo")
+        assertEquals(listOf("Sintel"), Memory.visits.map { it.title })
+    }
+
+    @Test fun `Visor asks Android for nothing about the phone or its owner`() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val asked = app.packageManager.getPackageInfo(app.packageName, android.content.pm.PackageManager.GET_PERMISSIONS).requestedPermissions!!.filter { it.startsWith("android.") }
+        val allowed = listOf("INTERNET", "ACCESS_NETWORK_STATE", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_DATA_SYNC", "POST_NOTIFICATIONS", "WAKE_LOCK", "MODIFY_AUDIO_SETTINGS", "REQUEST_INSTALL_PACKAGES", "UPDATE_PACKAGES_WITHOUT_USER_ACTION")
+        assertEquals(allowed.map { "android.permission.$it" }.sorted(), asked.distinct().sorted())
+    }
+
     @Test fun `only a guessed address may fall back to a page without encryption`() {
         assertEquals(true, Address.read("old.example").isGuess)
         assertEquals(false, Address.read("https://safe.example").isGuess)

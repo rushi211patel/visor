@@ -5,7 +5,7 @@ import test from 'node:test';
 const source = readFileSync(new URL('../app/src/main/assets/finder/rules.js', import.meta.url), 'utf8');
 const module = { exports: {} };
 new Function('module', source)(module);
-const { kindOf, readPlaylist } = module.exports;
+const { kindOf, kindOfText, mayBePlaylist, namedIn, readPlaylist } = module.exports;
 const base = 'https://media.example/show/index.m3u8';
 
 test('recognises videos by type and by address', () => {
@@ -23,6 +23,34 @@ test('ignores pieces of a stream and pages', () => {
     assert.equal(kindOf(`https://a.example/${name}`, 'video/mp4'), null, name);
   assert.equal(kindOf('https://a.example/watch/film.mp4', 'text/html; charset=utf-8'), null);
   assert.equal(kindOf('https://a.example/', 'text/html'), null);
+});
+
+test('takes what a video element loads for a video, whatever the website calls it', () => {
+  assert.equal(kindOf('https://a.example/stream?id=5', 'application/octet-stream', 'media'), 'file');
+  assert.equal(kindOf('https://a.example/stream?id=5', '', 'media'), 'file');
+  assert.equal(kindOf('https://a.example/stream?id=5', 'application/octet-stream', 'xmlhttprequest'), null);
+  assert.equal(kindOf('https://a.example/gone', 'text/html', 'media'), null);
+  assert.equal(kindOf('https://a.example/1.m4s', '', 'media'), null);
+});
+
+test('recognises a playlist behind another name', () => {
+  assert.equal(mayBePlaylist('https://a.example/load.php?id=1', 'text/plain; charset=utf-8', 'xmlhttprequest'), true);
+  assert.equal(mayBePlaylist('https://a.example/api', 'application/json', 'xmlhttprequest'), false);
+  assert.equal(mayBePlaylist('https://a.example/x', 'text/plain', 'script'), false);
+  assert.equal(mayBePlaylist('https://a.example/seg-3.ts', 'application/octet-stream', 'xmlhttprequest'), false);
+  assert.equal(kindOfText('\uFEFF#EXTM3U\n#EXT-X-VERSION:3'), 'hls');
+  assert.equal(kindOfText('<?xml version="1.0"?>\n<!-- made by x -->\n<MPD type="static">'), 'dash');
+  for (const text of ['', 'hello', '<html>', '{"a":"#EXTM3U"}']) assert.equal(kindOfText(text), null);
+});
+
+test('finds the videos that a script names', () => {
+  assert.deepEqual(namedIn(String.raw`player.setup({"file":"https:\/\/a.example\/v\/master.m3u8?t=1\u0026e=2","image":"p.jpg"})`), ['https://a.example/v/master.m3u8?t=1&e=2']);
+  assert.deepEqual(namedIn(`var x = '/films/one.mp4', y = "/films/one.mp4", z = "init.mp4", t = "a film.mp4 b"`), ['/films/one.mp4']);
+  assert.deepEqual(namedIn('const a = "nothing here"'), []);
+  const large = '"' + 'a'.repeat(5e5) + '.mp4';
+  const start = Date.now();
+  assert.deepEqual(namedIn(large + '"b"'.repeat(3e4)), []);
+  assert.ok(Date.now() - start < 300, `took ${Date.now() - start} ms`);
 });
 
 test('reads qualities and languages of an HLS stream', () => {

@@ -38,6 +38,8 @@ object Network {
     /** For Visor's own files. It knows no cookies and never leaves an encrypted connection. */
     val plain by lazy { client.newBuilder().cookieJar(CookieJar.NO_COOKIES).followSslRedirects(false).build() }
 
+    fun forgetCookies() = cookies.clear()
+
     private fun remember(host: String, name: String, value: String) {
         val isPlain = (name + value).all { it.code in 0x21..0x7e || it == ' ' }
         if (isPlain) cookies.getOrPut(host) { ConcurrentHashMap() }[name] = value

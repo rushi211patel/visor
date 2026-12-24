@@ -28,6 +28,15 @@ class Home(private val view: HomeBinding, private val open: (String) -> Unit, pr
         visits.submitList(visited.map { Row(it.title, Uri.parse(it.url).host.orEmpty().removePrefix("www."), R.drawable.ic_clock, onClick = { open(it.url) }) })
     }
 
+    /** The start screen of a private tab shows nothing of what was watched or visited before. */
+    fun showPrivate(sites: List<Memory.Visit>) {
+        show(null, null, sites, emptyList())
+        view.title.text = "Private tab"
+        view.left.text = "Nothing here is kept"
+        view.left.isVisible = true
+        placeTitle()
+    }
+
     fun showShield(shield: Engine.Shield) = view.status.run {
         setText(when (shield) { Engine.Shield.ON -> R.string.protected_now; Engine.Shield.GETTING -> R.string.setting_up; else -> R.string.not_protected })
         setCompoundDrawablesRelativeWithIntrinsicBounds(if (shield == Engine.Shield.ON) R.drawable.ic_shield else R.drawable.ic_shield_off, 0, 0, 0)

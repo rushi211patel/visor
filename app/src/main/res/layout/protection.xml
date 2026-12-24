@@ -18,6 +18,8 @@
         <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginHorizontal="20dp" android:background="@color/line" />
         <Switch android:id="@+id/follow" style="@style/Rule" android:text="@string/rule_follow" />
         <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginHorizontal="20dp" android:background="@color/line" />
+        <Switch android:id="@+id/always_private" style="@style/Rule" android:text="@string/rule_private" />
+        <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginHorizontal="20dp" android:background="@color/line" />
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="16dp" android:layout_marginTop="18dp" android:baselineAligned="false">
             <FrameLayout android:id="@+id/allow" android:layout_width="0dp" android:layout_height="60dp" android:layout_weight="1" android:layout_marginEnd="8dp" android:background="@drawable/button_field">
                 <TextView style="@style/Label" android:text="@string/allow_ads" />
@@ -26,5 +28,7 @@
                 <TextView style="@style/Label" android:drawableStart="@drawable/ic_delete" android:text="@string/clear_history" />
             </FrameLayout>
         </LinearLayout>
+        <include android:id="@+id/access" layout="@layout/row" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" />
+        <include android:id="@+id/blocker" layout="@layout/row" />
     </LinearLayout>
 </ScrollView>
