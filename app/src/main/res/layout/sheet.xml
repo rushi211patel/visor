@@ -1,17 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="8dp">
     <LinearLayout android:id="@+id/panel" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="@drawable/sheet" android:clipToOutline="true">
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingStart="18dp" android:paddingEnd="8dp" android:paddingTop="14dp">
-            <FrameLayout android:id="@+id/frame" android:layout_width="104dp" android:layout_height="68dp" android:layout_marginEnd="14dp" android:background="@drawable/picture_small" android:visibility="gone">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingStart="16dp" android:paddingEnd="6dp" android:paddingTop="6dp">
+            <FrameLayout android:id="@+id/frame" android:layout_width="80dp" android:layout_height="46dp" android:layout_marginEnd="12dp" android:layout_marginTop="6dp" android:layout_marginBottom="4dp" android:background="@drawable/picture_small" android:visibility="gone">
                 <ImageView android:id="@+id/picture" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:importantForAccessibility="no" />
             </FrameLayout>
-            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-                <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/archivo_bold" android:textSize="20sp" android:textColor="@color/text" android:maxLines="3" android:ellipsize="end" android:accessibilityHeading="true" />
-                <TextView android:id="@+id/note" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:textSize="15sp" android:lineSpacingExtra="2dp" android:textColor="@color/soft" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingVertical="5dp">
+                <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/archivo_bold" android:textSize="16sp" android:textColor="@color/text" android:maxLines="2" android:ellipsize="end" android:accessibilityHeading="true" />
+                <TextView android:id="@+id/note" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:textSize="13sp" android:lineSpacingExtra="1dp" android:textColor="@color/soft" />
             </LinearLayout>
-            <ImageButton android:id="@+id/close" style="@style/Tool" android:layout_gravity="top" android:src="@drawable/ic_close" android:contentDescription="@string/close" />
+            <TextView android:id="@+id/word" style="@style/Word" android:layout_height="48dp" android:layout_gravity="top" android:visibility="gone" />
+            <ImageButton android:id="@+id/close" style="@style/Tool" android:layout_gravity="top" android:src="@drawable/ic_close" android:tint="@color/soft" android:contentDescription="@string/close" />
         </LinearLayout>
-        <FrameLayout android:id="@+id/content" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" />
-        <androidx.recyclerview.widget.RecyclerView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingBottom="14dp" android:clipToPadding="false" />
+        <LinearLayout android:id="@+id/tools" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingHorizontal="6dp" android:layout_marginTop="4dp" android:baselineAligned="false" android:visibility="gone" />
+        <FrameLayout android:id="@+id/content" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" />
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingBottom="10dp" android:clipToPadding="false" />
     </LinearLayout>
 </FrameLayout>

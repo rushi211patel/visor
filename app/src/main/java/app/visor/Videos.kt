@@ -1,0 +1,250 @@
+package app.visor
+
+import android.content.ClipData
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import android.provider.OpenableColumns
+import android.provider.Settings
+import android.text.format.DateFormat
+import android.view.LayoutInflater
+import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
+import androidx.activity.ComponentActivity
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.isVisible
+import androidx.core.widget.doAfterTextChanged
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.ListAdapter
+import androidx.recyclerview.widget.RecyclerView
+import app.visor.databinding.ChipBinding
+import app.visor.databinding.ClipBinding
+import app.visor.databinding.VideosBinding
+import java.util.Date
+
+/** The screen with all videos to watch without a website: the ones saved in Visor, and the ones that are on the phone anyway. */
+class Videos(private val view: VideosBinding, private val activity: ComponentActivity, private val saved: Saved, private val tell: (String) -> Unit) {
+    companion object {
+        /** Which of the two lists is shown. Stays while the app is open, like the screen itself. */
+        var isPhone = false
+        /** Null for all folders. */
+        private var folder: String? = null
+    }
+
+    private val items = Items()
+    private val grid = GridLayoutManager(activity, 1)
+    private var clips: List<Clip> = emptyList()
+    private var shown: List<Clip> = emptyList()
+    private var isLoaded = false
+    private var isStarted = false
+
+    private val permission = activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answerCame() }
+    private val picker = activity.registerForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(::playFile) }
+    private val bin = activity.registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) { tell("Moved to the phone's bin. Android empties it after 30 days."); load() }
+    }
+
+    init {
+        view.phone.layoutManager = grid
+        view.phone.itemAnimator = null
+        view.phone.adapter = items
+        view.partSaved.setOnClickListener { switchTo(false) }
+        view.partPhone.setOnClickListener { switchTo(true) }
+        view.askYes.setOnClickListener { ask() }
+        listOf(view.askFile, view.file).forEach { it.setOnClickListener { runCatching { picker.launch(arrayOf("video/*")) }.onFailure { tell("This phone has no app to pick a file with.") } } }
+        view.sort.setOnClickListener { chooseOrder() }
+        view.find.setOnClickListener { showSearch(!view.search.root.isVisible) }
+        view.search.text.setHint(R.string.find_videos)
+        view.search.text.doAfterTextChanged { view.search.empty.isVisible = !it.isNullOrEmpty(); fill() }
+        view.search.empty.setOnClickListener { view.search.text.text.clear() }
+    }
+
+    fun start() { isStarted = true; switchTo(isPhone) }
+    fun stop() { isStarted = false; saved.stop() }
+
+    /** True when the search was open, so "back" only closes that. */
+    fun goBack(): Boolean = (isPhone && view.search.root.isVisible).also { if (it) showSearch(false) }
+
+    private fun switchTo(phone: Boolean) {
+        isPhone = phone
+        if (!phone) showSearch(false)
+        if (phone) { saved.stop(); load() } else saved.start()
+        lay()
+    }
+
+    private fun lay() {
+        val access = PhoneVideos.access(activity)
+        val hasClips = isPhone && access != PhoneVideos.Access.NONE && clips.isNotEmpty()
+        view.partSaved.isActivated = !isPhone
+        view.partPhone.isActivated = isPhone
+        view.partSaved.isSelected = !isPhone
+        view.partPhone.isSelected = isPhone
+        view.free.isVisible = !isPhone
+        view.free.text = readableSize(Downloads.freeSpace).replace(Regex("""\.\d"""), "") + " free"
+        view.find.isVisible = hasClips
+        view.sort.isVisible = hasClips
+        view.file.isVisible = hasClips
+        view.saved.isVisible = !isPhone
+        view.phone.isVisible = hasClips
+        view.foldersLine.isVisible = hasClips && view.folders.childCount > 2
+        view.ask.isVisible = isPhone && !hasClips && (access == PhoneVideos.Access.NONE || isLoaded)
+        if (access == PhoneVideos.Access.NONE) {
+            view.askTitle.text = "Watch your own videos here"
+            view.askDetail.text = "From your camera, chats and downloads, with everything Visor's player can do. Android will ask you first. Visor then sees your videos only, no photos or other files. They never leave your phone, and websites cannot see them."
+        } else {
+            view.askTitle.text = "No videos yet"
+            view.askDetail.text = if (access == PhoneVideos.Access.SOME) "You have not picked any videos for Visor." else "Videos from your camera, chats and downloads appear here."
+        }
+        view.askYes.isVisible = access != PhoneVideos.Access.ALL
+        view.askYes.setText(if (access == PhoneVideos.Access.SOME) R.string.pick_more else R.string.show_mine)
+    }
+
+    // What Android lets Visor see
+
+    private fun ask() = permission.launch(PhoneVideos.permissions)
+
+    private fun answerCame() {
+        load()
+        if (PhoneVideos.access(activity) != PhoneVideos.Access.NONE || activity.shouldShowRequestPermissionRationale(PhoneVideos.permissions[0])) return
+        // After two refusals, Android no longer asks. Then only its settings help.
+        val sheet = Sheet(activity, "Android did not open your videos", "If you want them here, allow \"Photos and videos\" for Visor in Android's settings. Opening a single file works without it.")
+        sheet.show(listOf(
+            Row("Android's settings", "Permissions, then Photos and videos", R.drawable.ic_settings, onClick = { sheet.close(); runCatching { activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${activity.packageName}"))) } }),
+            Row("Open a file", icon = R.drawable.ic_folder, onClick = { sheet.close(); view.file.performClick() }),
+        ))
+    }
+
+    // The list
+
+    private fun load() {
+        if (PhoneVideos.access(activity) == PhoneVideos.Access.NONE) { clips = emptyList(); isLoaded = false; return lay() }
+        PhoneVideos.load { list -> if (!activity.isDestroyed) show(list) }
+    }
+
+    fun show(list: List<Clip>) {
+        clips = list
+        isLoaded = true
+        if (list.none { it.folder == folder }) folder = null
+        fillFolders()
+        fill()
+        lay()
+    }
+
+    private fun fillFolders() {
+        view.folders.removeAllViews()
+        (listOf(null) + PhoneVideos.folders(clips)).forEach { name ->
+            ChipBinding.inflate(activity.layoutInflater, view.folders, true).root.run {
+                text = name ?: "All"
+                isActivated = name == folder
+                isSelected = isActivated
+                setOnClickListener { folder = name; fillFolders(); fill(); view.phone.scrollToPosition(0) }
+            }
+        }
+    }
+
+    private fun fill() {
+        grid.spanCount = (activity.resources.configuration.screenWidthDp / 360).coerceAtLeast(1)
+        val typed = view.search.text.text.toString()
+        shown = PhoneVideos.pick(clips, folder, typed, Memory.order)
+        items.submitList(shown)
+        // Positions and stills may be new, also when the list is the same.
+        items.notifyItemRangeChanged(0, items.itemCount, Unit)
+    }
+
+    private fun showSearch(on: Boolean) {
+        if (view.search.root.isVisible == on) return
+        view.search.root.isVisible = on
+        val keyboard = activity.getSystemService(InputMethodManager::class.java)
+        if (on) { view.search.text.requestFocus(); view.search.text.post { keyboard.showSoftInput(view.search.text, 0) } }
+        else { view.search.text.text.clear(); view.search.text.clearFocus(); keyboard.hideSoftInputFromWindow(view.root.windowToken, 0) }
+    }
+
+    private fun chooseOrder() {
+        val sheet = Sheet(activity, "Sort", if (PhoneVideos.access(activity) == PhoneVideos.Access.SOME) "Visor sees only the videos you picked." else "")
+        sheet.show(PhoneVideos.Order.entries.map { order -> Row(order.title, isChosen = order == Memory.order, onClick = { sheet.close(); Memory.order = order; fill(); view.phone.scrollToPosition(0) }) } +
+            if (PhoneVideos.access(activity) == PhoneVideos.Access.SOME) listOf(Row("Pick more videos", icon = R.drawable.ic_add, onClick = { sheet.close(); ask() })) else emptyList())
+    }
+
+    // One video
+
+    /** The others in the list come after it, in the order of the screen. */
+    private fun play(clip: Clip) {
+        val list = (if (clip in shown) shown else listOf(clip)).map { PlayerActivity.Item(it.toVideo(), null) }
+        PlayerActivity.open(activity, list.first { it.key == clip.key }.apply { list.forEach { it.list = list } })
+    }
+
+    private fun playFile(uri: Uri) {
+        // Without this, the film could not continue after the phone was restarted.
+        runCatching { activity.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        PlayerActivity.open(activity, PlayerActivity.Item(video(activity, uri), null))
+    }
+
+    private fun more(clip: Clip) {
+        val sheet = Sheet(activity, clip.title, listOf(clip.describe(), DateFormat.getMediumDateFormat(activity).format(Date(clip.added))).joinToString(" · ")).setPicture(PhoneVideos.still(clip.uri))
+        sheet.show(listOfNotNull(
+            Row("Play", icon = R.drawable.ic_play, onClick = { sheet.close(); play(clip) }),
+            if (Memory.position(clip.key) > 0) Row("Play from the start", icon = R.drawable.ic_reload, onClick = { sheet.close(); Memory.setPosition(clip.key, 0); play(clip) }) else null,
+            Row("Share", icon = R.drawable.ic_share, onClick = { sheet.close(); share(clip) }),
+            if (Build.VERSION.SDK_INT >= 30) Row("Move to the bin", "Android asks once more, and keeps it for 30 days", R.drawable.ic_delete, onClick = { sheet.close(); moveToBin(clip) }) else null,
+        ))
+    }
+
+    private fun share(clip: Clip) = activity.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(clip.type.ifEmpty { "video/*" }).putExtra(Intent.EXTRA_STREAM, clip.uri)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = ClipData.newRawUri("", clip.uri) }, null))
+
+    private fun moveToBin(clip: Clip) {
+        if (Build.VERSION.SDK_INT < 30) return
+        runCatching { bin.launch(IntentSenderRequest.Builder(MediaStore.createTrashRequest(activity.contentResolver, listOf(clip.uri), true).intentSender).build()) }
+            .onFailure { tell("Android did not allow that.") }
+    }
+
+    private inner class Items : ListAdapter<Clip, RecyclerView.ViewHolder>(object : DiffUtil.ItemCallback<Clip>() {
+        override fun areItemsTheSame(old: Clip, new: Clip) = old.uri == new.uri
+        override fun areContentsTheSame(old: Clip, new: Clip) = old == new
+    }) {
+        override fun onCreateViewHolder(parent: ViewGroup, type: Int) = object : RecyclerView.ViewHolder(ClipBinding.inflate(LayoutInflater.from(parent.context), parent, false).root) {}
+
+        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) = ClipBinding.bind(holder.itemView).run {
+            val clip = getItem(position)
+            val watched = if (clip.length > 0) (Memory.position(clip.key) * 100 / clip.length).toInt() else 0
+            frame.clipToOutline = true
+            PhoneVideos.paint(clip.uri, picture)
+            title.text = clip.title
+            detail.text = clip.describe()
+            length.text = android.text.format.DateUtils.formatElapsedTime(clip.length / 1000).removePrefix("0")
+            length.isVisible = clip.length > 0
+            progress.progress = watched
+            progress.isVisible = watched > 0
+            more.contentDescription = "More for ${clip.title}"
+            more.setOnClickListener { more(clip) }
+            root.contentDescription = listOf("Play ${clip.title}", readableTime(clip.length), clip.describe()).joinToString(", ")
+            root.setOnClickListener { play(clip) }
+            root.setOnLongClickListener { more(clip); true }
+            Unit
+        }
+    }
+}
+
+/** What Android knows about a file that another app or the file picker handed over. */
+fun video(context: android.content.Context, uri: Uri): Video {
+    val name = runCatching { context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull()
+    return Video(uri.toString(), ON_PHONE, runCatching { context.contentResolver.getType(uri) }.getOrNull().orEmpty(), title = PhoneVideos.title(name.orEmpty()))
+}
+
+/** Another app, such as the phone's files, opens a video with Visor. This hands it to the player and is gone. */
+class OpenActivity : android.app.Activity() {
+    override fun onCreate(state: android.os.Bundle?) {
+        super.onCreate(state)
+        val uri = intent?.data
+        // Only what the other app may give away, never something from inside Visor.
+        if (intent?.action == Intent.ACTION_VIEW && uri?.scheme == "content" && !uri.authority.orEmpty().startsWith(packageName)) {
+            // Android lets Visor read it only this time, so there is nothing to continue later. Videos in the phone's own list are the exception.
+            val isKnown = uri.authority == MediaStore.AUTHORITY && PhoneVideos.access(this) == PhoneVideos.Access.ALL
+            PlayerActivity.open(this, PlayerActivity.Item(video(this, uri), null, isPrivate = !isKnown), uri)
+        }
+        finish()
+    }
+}

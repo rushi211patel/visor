@@ -1,5 +1,6 @@
 package app.visor
 
+import android.graphics.Bitmap
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.MediaSession
@@ -12,6 +13,14 @@ class Tab(var url: String = "", var title: String = "", val isPrivate: Boolean =
     var waiting: String? = null
     /** The number the browser gave this tab. It connects the tab to the videos found in it. */
     var number = -1
+    /** The page this one was opened from. Going back from the first page leads there. */
+    var parent: Tab? = null
+    /** Where this tab has been, how far each page was scrolled and what was typed there. */
+    var state: GeckoSession.SessionState? = null
+    /** When this tab opens next, it comes back as it was, instead of loading only its address. */
+    var isReturning = false
+    /** A small picture of the page for the screen with all tabs. In memory only, and never of a private tab. */
+    var picture: Bitmap? = null
     var canGoBack = false
     var canGoForward = false
     var progress = 100
@@ -28,6 +37,15 @@ class Tab(var url: String = "", var title: String = "", val isPrivate: Boolean =
     /** Where reading started, or -1. */
     var scrolled = -1
 
+    /** Opens the page that waits here. */
+    fun load() {
+        val url = waiting ?: return
+        val past = state?.takeIf { isReturning && it.isNotEmpty() }
+        waiting = null
+        isReturning = false
+        if (past != null) session.restoreState(past) else session.loadUri(url)
+    }
+
     val isHome get() = url.isEmpty()
     val host get() = if (url.startsWith("moz-extension:")) "uBlock Origin" else android.net.Uri.parse(url).host.orEmpty().removePrefix("www.")
     val name get() = title.ifBlank { host.ifBlank { if (isPrivate) "Private tab" else "New tab" } }
@@ -36,6 +54,12 @@ class Tab(var url: String = "", var title: String = "", val isPrivate: Boolean =
 object Tabs {
     val all = mutableListOf<Tab>()
     lateinit var current: Tab
+
+    /** Closed since Visor started, the newest first, to open again. Private tabs are never in here. */
+    val closed = mutableListOf<Tab>()
+
+    /** What the user calls a tab: a page. The start screen is not one. */
+    val pages get() = all.filter { !it.isHome }
 
     fun remember() { Memory.openTabs = all.filter { !it.isHome && !it.isPrivate }.map { Memory.Visit(it.url, it.title) } }
 }

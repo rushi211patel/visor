@@ -19,13 +19,20 @@ class App : Application() {
 
 /** What the app remembers between visits. It stays on the phone. */
 object Memory {
+    private const val VISITS_KEPT = 500
+    private const val FILMS_KEPT = 10
     private val store: SharedPreferences by lazy { App.context.getSharedPreferences("memory", Context.MODE_PRIVATE) }
     private val positions: SharedPreferences by lazy { App.context.getSharedPreferences("positions", Context.MODE_PRIVATE) }
 
-    data class Visit(val url: String, val title: String)
+    /** [time] is 0 for the websites on the start screen, and for pages that an older version of Visor kept. */
+    data class Visit(val url: String, val title: String, val time: Long = 0)
 
     /** The film to continue on the start screen. It says where the film was, never the address of the video itself. */
-    data class Film(val title: String, /** The page, or the number of the download. */ val key: String, val isSaved: Boolean, val position: Long, val length: Long)
+    data class Film(val title: String, /** The page, the number of the download, or the place on the phone. */ val key: String, val isSaved: Boolean, val position: Long, val length: Long) {
+        val isOnPhone get() = key.startsWith("content:")
+        val left get() = if (length > 0) readableTime(length - position) + " left" else ""
+        val part get() = if (length > 0) position.toFloat() / length else 0f
+    }
 
     /** The switches of the protection screen. All start on, except that every tab is private. */
     enum class Rule { POPUPS, DANGER, FOLLOWING, PRIVATE }
@@ -40,6 +47,16 @@ object Memory {
     var downloadHeight: Int
         get() = store.getInt("height", ORIGINAL)
         set(value) = store.edit { putInt("height", value) }
+
+    /** How large the text of websites is, in percent. */
+    var textSize: Int
+        get() = store.getInt("text", 100)
+        set(value) = store.edit { putInt("text", value) }
+
+    /** The order of the videos on the phone. */
+    var order: PhoneVideos.Order
+        get() = PhoneVideos.Order.entries.getOrElse(store.getInt("order", 0)) { PhoneVideos.Order.NEWEST }
+        set(value) = store.edit { putInt("order", value.ordinal) }
 
     var lastUpdateCheck: Long
         get() = store.getLong("update", 0)
@@ -69,14 +86,43 @@ object Memory {
             Visit("https://www.mxplayer.in/", "MX Player"), Visit("https://m.youtube.com/", "YouTube"), Visit("https://archive.org/details/feature_films", "Archive"))
         set(value) = write("sites", value)
 
-    var last: Film?
-        get() = runCatching { JSONObject(store.getString("last", null)!!).run { Film(getString("title"), getString("key"), getBoolean("saved"), getLong("position"), getLong("length")) } }.getOrNull()
-        set(value) = store.edit { putString("last", value?.run { JSONObject().put("title", title).put("key", key).put("saved", isSaved).put("position", position).put("length", length).toString() }) }
+    /** Films that were started and not finished, the newest first. */
+    var films: List<Film>
+        get() = runCatching {
+            // Earlier versions kept only the last film.
+            val list = store.getString("films", null)?.let(::JSONArray) ?: JSONArray().apply { store.getString("last", null)?.let { put(JSONObject(it)) } }
+            List(list.length()) { list.getJSONObject(it).run { Film(getString("title"), getString("key"), getBoolean("saved"), getLong("position"), getLong("length")) } }
+        }.getOrDefault(emptyList())
+        private set(value) = store.edit {
+            remove("last")
+            putString("films", JSONArray(value.map { it.run { JSONObject().put("title", title).put("key", key).put("saved", isSaved).put("position", position).put("length", length) } }).toString())
+        }
+
+    /** The film on the start screen. */
+    val last: Film? get() = films.firstOrNull()
+
+    /** Puts [film] first. Returns the ones that no longer fit in the list. */
+    fun watched(film: Film): List<Film> {
+        val list = listOf(film) + films.filter { it.key != film.key }
+        films = list.take(FILMS_KEPT)
+        return list.drop(FILMS_KEPT)
+    }
+
+    fun forgetFilm(key: String) { if (films.any { it.key == key }) films = films.filter { it.key != key } }
 
     fun visited(url: String, title: String) {
         if (!url.startsWith("http") || Address.isSearch(url)) return
-        visits = (listOf(Visit(url, title.ifBlank { url })) + visits.filter { it.url != url && !Address.isSearch(it.url) }).take(200)
+        visits = (listOf(Visit(url, title.ifBlank { url }, System.currentTimeMillis())) + visits.filter { it.url != url && !Address.isSearch(it.url) }).take(VISITS_KEPT)
     }
+
+    /** Takes pages out of the history. Returns them, for whoever changes their mind. */
+    fun forgetVisits(which: (Visit) -> Boolean): List<Visit> {
+        val (gone, kept) = visits.partition(which)
+        if (gone.isNotEmpty()) visits = kept
+        return gone
+    }
+
+    fun returnVisits(gone: List<Visit>) { visits = (visits + gone).distinctBy { it.url }.sortedByDescending { it.time }.take(VISITS_KEPT) }
 
     fun position(of: String): Long = positions.getLong(of, 0)
     fun setPosition(of: String, position: Long) = positions.edit { if (position > 0) putLong(of, position) else remove(of) }
@@ -88,15 +134,20 @@ object Memory {
     /** Forgets what was visited and watched. What belongs to saved films stays with them. */
     fun clear() {
         visits = emptyList()
-        last = null
+        films = emptyList()
         positions.edit { positions.all.keys.filter { !it.startsWith("length ") }.forEach(::remove) }
     }
 
-    private fun read(name: String): List<Visit> = runCatching {
-        val array = JSONArray(store.getString(name, "[]"))
-        List(array.length()) { array.getJSONObject(it).run { Visit(getString("url"), getString("title")) } }
-    }.getOrDefault(emptyList())
+    /** These lists are looked at with every letter that is typed, so they are read from the phone only once. */
+    private val lists = HashMap<String, List<Visit>>()
 
-    private fun write(name: String, list: List<Visit>) =
-        store.edit { putString(name, JSONArray(list.map { JSONObject().put("url", it.url).put("title", it.title) }).toString()) }
+    private fun read(name: String): List<Visit> = lists.getOrPut(name) { runCatching {
+        val array = JSONArray(store.getString(name, "[]"))
+        List(array.length()) { array.getJSONObject(it).run { Visit(getString("url"), getString("title"), optLong("time")) } }
+    }.getOrDefault(emptyList()) }
+
+    private fun write(name: String, list: List<Visit>) {
+        lists[name] = list
+        store.edit { putString(name, JSONArray(list.map { JSONObject().put("url", it.url).put("title", it.title).apply { if (it.time > 0) put("time", it.time) } }).toString()) }
+    }
 }

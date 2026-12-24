@@ -14,21 +14,22 @@ import androidx.recyclerview.widget.RecyclerView
 import app.visor.databinding.HeadingBinding
 import app.visor.databinding.SavedCardBinding
 import app.visor.databinding.SavedFilmBinding
-import app.visor.databinding.SavedHeadBinding
 import app.visor.databinding.WelcomeBinding
 
 /** Saved videos: what is being saved now on top, then the films that are ready, with a picture each. */
-class Saved(private val list: RecyclerView, private val activity: ComponentActivity, private val tell: (String) -> Unit) {
-    private enum class Kind { HEAD, NOW, WAITING, HEADING, FILM, EMPTY }
+class Saved(private val list: RecyclerView, private val activity: ComponentActivity, private val tell: (String) -> Unit, private val offerUndo: (text: String, undo: () -> Unit, otherwise: () -> Unit) -> Unit) {
+    private enum class Kind { NOW, WAITING, HEADING, FILM, EMPTY }
     private class Item(val kind: Kind, val title: String = "", val detail: String = "", val download: Download? = null, val percent: Int = 0, val sign: Int = 0, val label: String = "", val onAction: () -> Unit = {}) {
         val id get() = download?.request?.id ?: title
     }
 
     private val items = Items()
     private val grid = GridLayoutManager(activity, 2)
-    private val tick = object : Runnable { override fun run() { fill(Downloads.all(), Downloads.freeSpace); list.postDelayed(this, 1000) } }
+    private val tick = object : Runnable { override fun run() { fill(Downloads.all()); list.postDelayed(this, 1000) } }
     /** Copies in progress, by download, in percent. */
     private val copies = HashMap<String, Int>()
+    /** Deleted, but for a moment they can still come back. */
+    private val leaving = mutableSetOf<String>()
     /** When each running download was first seen, and how far it was, to say how long it still takes. */
     private val starts = HashMap<String, Pair<Long, Float>>()
 
@@ -42,13 +43,13 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
     fun start() { stop(); Downloads.continueUnfinished(); tick.run() }
     fun stop() { list.removeCallbacks(tick) }
 
-    fun fill(downloads: List<Download>, freeSpace: Long) {
+    fun fill(all: List<Download>) {
+        val downloads = all.filter { it.request.id !in leaving }
         grid.spanCount = (activity.resources.configuration.screenWidthDp / 190).coerceAtLeast(2)
         val (ready, unfinished) = downloads.partition { it.state == Download.STATE_COMPLETED }
         starts.keys.retainAll(unfinished.map { it.request.id }.toSet())
         items.submitList(buildList {
-            add(Item(Kind.HEAD, detail = readableSize(freeSpace).replace(Regex("""\.\d"""), "") + " free"))
-            if (downloads.isEmpty()) add(Item(Kind.EMPTY, "Nothing saved yet", "Open a page with a video. When the orange panel appears, tap Save."))
+            if (downloads.isEmpty()) add(Item(Kind.EMPTY, "Nothing saved yet", "Open a page with a video. When the orange line appears, tap Save."))
             unfinished.forEach { add(unfinished(it)) }
             if (ready.isNotEmpty()) add(Item(Kind.HEADING, "Ready offline"))
             ready.forEach { add(film(it)) }
@@ -91,7 +92,11 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         return Item(Kind.FILM, video.title, detail, download, if (length > 0) (position * 100 / length).toInt() else 0, if (video.isAudio) R.drawable.ic_audio else R.drawable.ic_film)
     }
 
-    fun play(download: Download) = PlayerActivity.open(activity, PlayerActivity.Item(Video.from(download.request.data), download.request))
+    /** The other films that are ready come after it by name, so the episodes of a series follow each other. */
+    fun play(download: Download) {
+        val list = Downloads.all().filter { it.state == Download.STATE_COMPLETED && it.request.id !in leaving }.map { PlayerActivity.Item(Video.from(it.request.data), it.request) }.sortedBy { PhoneVideos.inOrder(it.video.title) }
+        PlayerActivity.open(activity, (list.firstOrNull { it.key == download.request.id } ?: PlayerActivity.Item(Video.from(download.request.data), download.request)).apply { list.forEach { it.list = list } })
+    }
 
     private fun more(download: Download) {
         val video = Video.from(download.request.data)
@@ -101,8 +106,16 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         sheet.show(listOfNotNull(
             if (isDone) Row("Play", icon = R.drawable.ic_play, onClick = { sheet.close(); play(download) }) else null,
             if (isDone) Row("Copy to phone", "Puts it in your gallery, for other apps and sharing", R.drawable.ic_phone, onClick = { sheet.close(); chooseLanguage(download, video) }) else null,
-            Row("Delete", if (isDone) "Frees ${readableSize(download.bytesDownloaded)}" else "Stops saving and removes the part that is here", R.drawable.ic_delete, onClick = { sheet.close(); Downloads.remove(download.request.id); start() }),
+            Row("Delete", if (isDone) "Frees ${readableSize(download.bytesDownloaded)}" else "Stops saving and removes the part that is here", R.drawable.ic_delete, onClick = { sheet.close(); remove(download, video.title) }),
         ))
+    }
+
+    /** The film leaves the list at once and the phone a moment later, so a wrong tap costs nothing. */
+    private fun remove(download: Download, title: String) {
+        val id = download.request.id
+        leaving += id
+        fill(Downloads.all())
+        offerUndo("Deleted $title", { leaving -= id; fill(Downloads.all()) }) { leaving -= id; Downloads.remove(id) }
     }
 
     private fun chooseLanguage(download: Download, video: Video) {
@@ -129,19 +142,17 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         override fun onCreateViewHolder(parent: ViewGroup, type: Int): RecyclerView.ViewHolder {
             val inflater = LayoutInflater.from(parent.context)
             return object : RecyclerView.ViewHolder(when (Kind.entries[type]) {
-                Kind.HEAD -> SavedHeadBinding.inflate(inflater, parent, false).root
                 Kind.NOW, Kind.WAITING -> SavedCardBinding.inflate(inflater, parent, false).root
-                Kind.HEADING -> HeadingBinding.inflate(inflater, parent, false).root.apply { setPadding(paddingLeft / 2, paddingTop, paddingRight, paddingBottom) }
+                Kind.HEADING -> HeadingBinding.inflate(inflater, parent, false).root.apply { fullWidth(parent) }
                 Kind.FILM -> SavedFilmBinding.inflate(inflater, parent, false).root
-                Kind.EMPTY -> WelcomeBinding.inflate(inflater, parent, false).root
+                Kind.EMPTY -> WelcomeBinding.inflate(inflater, parent, false).root.apply { fullWidth(parent) }
             }) {}
         }
 
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
             val item = getItem(position)
             when (item.kind) {
-                Kind.HEAD -> SavedHeadBinding.bind(holder.itemView).free.text = item.detail
-                Kind.HEADING -> HeadingBinding.bind(holder.itemView).root.text = item.title
+                Kind.HEADING -> HeadingBinding.bind(holder.itemView).title.text = item.title
                 Kind.EMPTY -> WelcomeBinding.bind(holder.itemView).run { title.text = item.title; detail.text = item.detail }
                 Kind.NOW, Kind.WAITING -> SavedCardBinding.bind(holder.itemView).fill(item)
                 Kind.FILM -> SavedFilmBinding.bind(holder.itemView).fill(item)

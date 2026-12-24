@@ -1,0 +1,160 @@
+package app.visor
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.drawable.Drawable
+import android.view.LayoutInflater
+import android.view.ViewGroup
+import androidx.core.graphics.scale
+import androidx.core.view.isVisible
+import androidx.recyclerview.widget.DefaultItemAnimator
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.ItemTouchHelper
+import androidx.recyclerview.widget.ListAdapter
+import androidx.recyclerview.widget.RecyclerView
+import app.visor.databinding.HeadingBinding
+import app.visor.databinding.RowBinding
+import app.visor.databinding.TabCardBinding
+import app.visor.databinding.WelcomeBinding
+
+/** All open tabs with a picture each, and below them the ones that were closed. A tab closes with its cross or by sliding it away. */
+class TabsScreen(list: RecyclerView, private val actions: Actions) {
+    interface Actions {
+        fun open(tab: Tab) {}
+        fun close(tabs: List<Tab>) {}
+        fun reopen(tab: Tab) {}
+        fun forgetClosed() {}
+    }
+
+    private enum class Kind { TITLE, HEADING, TAB, EMPTY, CLOSED }
+    private class Item(val kind: Kind, val title: String = "", val tab: Tab? = null, val word: String = "", val onWord: () -> Unit = {})
+
+    private val items = Items()
+    private val grid = GridLayoutManager(list.context, 2)
+    private var current: Tab? = null
+
+    init {
+        grid.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() { override fun getSpanSize(position: Int) = if (items.getItemViewType(position) == Kind.TAB.ordinal) 1 else grid.spanCount }
+        list.layoutManager = grid
+        list.itemAnimator = DefaultItemAnimator().apply { removeDuration = 120; moveDuration = 180; addDuration = 120; supportsChangeAnimations = false }
+        list.adapter = items
+        ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(0, ItemTouchHelper.START or ItemTouchHelper.END) {
+            override fun getSwipeDirs(list: RecyclerView, holder: RecyclerView.ViewHolder) = if (holder.itemViewType == Kind.TAB.ordinal) super.getSwipeDirs(list, holder) else 0
+            override fun onMove(list: RecyclerView, from: RecyclerView.ViewHolder, to: RecyclerView.ViewHolder) = false
+            override fun onSwiped(holder: RecyclerView.ViewHolder, direction: Int) { items.tabAt(holder.bindingAdapterPosition)?.let { actions.close(listOf(it)) } }
+            override fun onChildDraw(canvas: Canvas, list: RecyclerView, holder: RecyclerView.ViewHolder, x: Float, y: Float, state: Int, isHeld: Boolean) {
+                super.onChildDraw(canvas, list, holder, x, y, state, isHeld)
+                holder.itemView.alpha = 1 - (kotlin.math.abs(x) / holder.itemView.width).coerceAtMost(0.8f)
+            }
+            override fun clearView(list: RecyclerView, holder: RecyclerView.ViewHolder) { super.clearView(list, holder); holder.itemView.alpha = 1f }
+        }).attachToRecyclerView(list)
+    }
+
+    fun show(open: List<Tab>, closed: List<Tab>, current: Tab?, screenWidth: Int) {
+        grid.spanCount = (screenWidth / 190).coerceAtLeast(2)
+        this.current = current
+        items.submitList(buildList {
+            add(Item(Kind.TITLE, when (open.size) { 0 -> "Tabs"; 1 -> "1 tab"; else -> "${open.size} tabs" }, word = if (open.size > 1) "Close all" else "", onWord = { actions.close(open) }))
+            if (open.isEmpty()) add(Item(Kind.EMPTY, "No open tabs"))
+            open.forEach { add(Item(Kind.TAB, tab = it)) }
+            if (closed.isNotEmpty()) add(Item(Kind.HEADING, "Closed lately", word = "Clear", onWord = actions::forgetClosed))
+            closed.forEach { add(Item(Kind.CLOSED, tab = it)) }
+        })
+    }
+
+    private inner class Items : ListAdapter<Item, RecyclerView.ViewHolder>(object : DiffUtil.ItemCallback<Item>() {
+        override fun areItemsTheSame(old: Item, new: Item) = old.kind == new.kind && old.tab === new.tab && (old.tab != null || old.word == new.word)
+        // A tab changes while its card stays the same object, so every card is filled in again.
+        @SuppressLint("DiffUtilEquals") override fun areContentsTheSame(old: Item, new: Item) = false
+        override fun getChangePayload(old: Item, new: Item) = Unit
+    }) {
+        fun tabAt(position: Int) = currentList.getOrNull(position)?.tab
+
+        override fun getItemViewType(position: Int) = getItem(position).kind.ordinal
+
+        override fun onCreateViewHolder(parent: ViewGroup, type: Int): RecyclerView.ViewHolder {
+            val inflater = LayoutInflater.from(parent.context)
+            return object : RecyclerView.ViewHolder(when (Kind.entries[type]) {
+                // As tall and as wide as the title of the other screens.
+                Kind.TITLE -> HeadingBinding.inflate(inflater, parent, false).run { title.setTextAppearance(R.style.Title); title.setPadding(0, 0, 0, 0); word.setPadding(word.paddingLeft, 0, word.paddingRight, 0); root.apply { minimumHeight = (48 * resources.displayMetrics.density).toInt(); fullWidth(parent) } }
+                Kind.HEADING -> HeadingBinding.inflate(inflater, parent, false).root.apply { fullWidth(parent) }
+                Kind.EMPTY -> WelcomeBinding.inflate(inflater, parent, false).root.apply { fullWidth(parent) }
+                Kind.TAB -> TabCardBinding.inflate(inflater, parent, false).root
+                Kind.CLOSED -> RowBinding.inflate(inflater, parent, false).root.apply { fullWidth(parent) }
+            }) {}
+        }
+
+        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+            val item = getItem(position)
+            when (item.kind) {
+                Kind.TITLE, Kind.HEADING -> HeadingBinding.bind(holder.itemView).run { title.text = item.title; word.text = item.word; word.isVisible = item.word.isNotEmpty(); word.setOnClickListener { item.onWord() } }
+                Kind.EMPTY -> WelcomeBinding.bind(holder.itemView).run { title.text = item.title; detail.text = "Hold a link on any page to open it here, in the background." }
+                Kind.TAB -> TabCardBinding.bind(holder.itemView).fill(item.tab!!)
+                Kind.CLOSED -> item.tab!!.let { tab -> RowBinding.bind(holder.itemView).fill(Row(tab.name, tab.host, letter = Home.letters(Home.siteName(tab.url)), action = R.drawable.ic_undo, actionLabel = "Open ${tab.name} again", onAction = { actions.reopen(tab) }, onClick = { actions.reopen(tab) })) }
+            }
+        }
+    }
+
+    private fun TabCardBinding.fill(tab: Tab) {
+        val isReady = Found.isReady(tab)
+        frame.clipToOutline = true
+        title.text = tab.name
+        picture.setImageBitmap(tab.picture)
+        picture.isVisible = tab.picture != null
+        letter.text = Home.letters(Home.siteName(tab.url))
+        letter.isVisible = tab.picture == null && !tab.isPrivate
+        sign.isVisible = tab.isPrivate
+        ready.isVisible = isReady
+        root.isActivated = tab === current
+        root.contentDescription = listOfNotNull(tab.name, tab.host, "private".takeIf { tab.isPrivate }, "video ready".takeIf { isReady }, "in use".takeIf { tab === current }).joinToString(", ")
+        root.setOnClickListener { actions.open(tab) }
+        close.contentDescription = "Close ${tab.name}"
+        close.setOnClickListener { actions.close(listOf(tab)) }
+    }
+
+    companion object {
+        /** The upper part of a page, small enough to keep one of every tab. */
+        fun shrink(page: Bitmap): Bitmap {
+            val top = Bitmap.createBitmap(page, 0, 0, page.width, minOf(page.height, page.width * 2 / 3))
+            return top.scale(420, 420 * top.height / top.width).copy(Bitmap.Config.RGB_565, false)
+        }
+    }
+}
+
+/** The sign for tabs, with their number in it. */
+class TabCount(context: Context) : Drawable() {
+    private val size = context.resources.displayMetrics.density
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.9f * size }
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = context.resources.getFont(R.font.archivo_bold); textAlign = Paint.Align.CENTER; textSize = 11f * size }
+    private var colors = ColorStateList.valueOf(Color.WHITE)
+    var count = 0
+        set(value) { if (field != value) { field = value; invalidateSelf() } }
+
+    override fun draw(canvas: Canvas) {
+        val color = colors.getColorForState(state, colors.defaultColor)
+        line.color = color
+        text.color = color
+        val (x, y) = bounds.exactCenterX() to bounds.exactCenterY()
+        val half = 8.2f * size
+        canvas.drawRoundRect(x - half, y - half, x + half, y + half, 3.6f * size, 3.6f * size, line)
+        // More than two digits do not fit, and nobody counts that far.
+        if (count > 0) canvas.drawText(if (count > 99) "∞" else count.toString(), x, y - (text.ascent() + text.descent()) / 2, text)
+    }
+
+    override fun getIntrinsicWidth() = (24 * size).toInt()
+    override fun getIntrinsicHeight() = (24 * size).toInt()
+    override fun setTintList(tint: ColorStateList?) { colors = tint ?: ColorStateList.valueOf(Color.WHITE); invalidateSelf() }
+    override fun isStateful() = colors.isStateful
+    override fun onStateChange(state: IntArray): Boolean { invalidateSelf(); return true }
+    override fun setAlpha(alpha: Int) = Unit
+    override fun setColorFilter(filter: ColorFilter?) = Unit
+    @Deprecated("Asked for by older versions of Android") override fun getOpacity() = PixelFormat.TRANSLUCENT
+}

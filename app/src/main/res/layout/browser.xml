@@ -5,8 +5,9 @@
 
     <org.mozilla.geckoview.GeckoView android:id="@+id/page" android:layout_width="match_parent" android:layout_height="match_parent" android:layout_marginBottom="@dimen/page_bar" />
     <include android:id="@+id/home" layout="@layout/home" />
-    <androidx.recyclerview.widget.RecyclerView android:id="@+id/saved" android:layout_width="match_parent" android:layout_height="match_parent"
-        android:paddingHorizontal="10dp" android:clipToPadding="false" android:visibility="gone" />
+    <androidx.recyclerview.widget.RecyclerView android:id="@+id/open_tabs" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:paddingHorizontal="12dp" android:clipToPadding="false" android:visibility="gone" />
+    <include android:id="@+id/videos" layout="@layout/videos" android:visibility="gone" />
     <include android:id="@+id/protection" layout="@layout/protection" android:visibility="gone" />
     <androidx.recyclerview.widget.RecyclerView android:id="@+id/suggestions" android:layout_width="match_parent" android:layout_height="match_parent"
         android:background="@color/background" android:clipToPadding="false" android:visibility="gone" />
@@ -14,64 +15,86 @@
         android:progressDrawable="@drawable/progress" android:max="100" android:visibility="invisible" android:importantForAccessibility="no" />
 
     <!-- Everything to touch is down here, within reach of the thumb. -->
-    <LinearLayout android:id="@+id/stack" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom" android:orientation="vertical" android:padding="8dp">
-        <LinearLayout android:id="@+id/message" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="58dp" android:layout_marginBottom="8dp" android:gravity="center_vertical"
-            android:paddingStart="20dp" android:paddingEnd="8dp" android:background="@drawable/button_strong" android:visibility="gone">
-            <TextView android:id="@+id/message_text" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:paddingVertical="10dp"
-                android:textSize="16sp" android:textColor="@color/on_strong" android:accessibilityLiveRegion="polite" />
-            <TextView android:id="@+id/message_action" android:layout_width="wrap_content" android:layout_height="48dp" android:gravity="center" android:paddingHorizontal="14dp"
-                android:background="?android:attr/selectableItemBackgroundBorderless" android:fontFamily="@font/archivo_bold" android:textSize="16sp" android:textColor="@color/on_strong" />
+    <LinearLayout android:id="@+id/stack" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom" android:orientation="vertical" android:paddingHorizontal="8dp" android:paddingVertical="4dp">
+        <LinearLayout android:id="@+id/message" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:layout_marginBottom="6dp" android:gravity="center_vertical"
+            android:paddingStart="16dp" android:paddingEnd="4dp" android:background="@drawable/button_strong" android:visibility="gone">
+            <TextView android:id="@+id/message_text" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:paddingVertical="8dp" android:layout_marginEnd="8dp"
+                android:textSize="14sp" android:textColor="@color/on_strong" android:maxLines="3" android:ellipsize="end" android:accessibilityLiveRegion="polite" />
+            <TextView android:id="@+id/message_action" style="@style/Label" android:layout_height="48dp" android:minWidth="64dp" android:paddingHorizontal="14dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless" android:textColor="@color/on_strong" />
         </LinearLayout>
 
-        <TextView android:id="@+id/found_small" style="@style/Label" android:layout_height="52dp" android:layout_gravity="end" android:layout_marginBottom="8dp" android:paddingStart="20dp" android:paddingEnd="16dp"
-            android:background="@drawable/button_action" android:textColor="@color/ink" android:drawableTint="@color/ink" android:drawableEnd="@drawable/ic_up" android:elevation="4dp" android:visibility="gone" />
+        <FrameLayout android:id="@+id/found_small" android:layout_width="wrap_content" android:layout_height="48dp" android:layout_gravity="end" android:layout_marginBottom="2dp" android:visibility="gone">
+            <TextView android:id="@+id/found_small_text" style="@style/Label" android:layout_height="36dp" android:paddingStart="10dp" android:paddingEnd="14dp" android:background="@drawable/button_action"
+                android:textSize="13sp" android:textColor="@color/ink" android:drawableTint="@color/ink" android:drawableStart="@drawable/ic_play" android:drawablePadding="4dp" android:elevation="3dp" />
+        </FrameLayout>
+
+        <!-- The found video rises from behind the bar in one piece. The frame cuts off what is still below. -->
+        <FrameLayout android:id="@+id/drawer" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="-28dp" android:visibility="gone">
+            <LinearLayout android:id="@+id/found" android:layout_width="match_parent" android:layout_height="84dp" android:gravity="center_vertical" android:paddingStart="4dp" android:paddingEnd="8dp" android:paddingBottom="@dimen/drawer_hidden"
+                android:background="@drawable/found" android:clickable="true" android:baselineAligned="false">
+                <LinearLayout android:id="@+id/found_options" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:gravity="center_vertical" android:background="@drawable/press">
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingStart="12dp" android:paddingEnd="4dp">
+                        <TextView android:id="@+id/found_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/archivo_bold" android:textSize="14sp" android:textColor="@color/ink" android:maxLines="1" android:ellipsize="end" android:accessibilityLiveRegion="polite" />
+                        <TextView android:id="@+id/found_detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/ink" android:maxLines="1" android:ellipsize="end" />
+                    </LinearLayout>
+                    <ImageView android:layout_width="22dp" android:layout_height="22dp" android:layout_marginEnd="8dp" android:src="@drawable/ic_settings" android:tint="@color/ink" android:contentDescription="@string/options" />
+                </LinearLayout>
+                <FrameLayout android:id="@+id/found_save" android:layout_width="wrap_content" android:layout_height="48dp" android:layout_marginStart="2dp" android:contentDescription="@string/save">
+                    <TextView android:id="@+id/found_save_text" style="@style/Label" android:layout_height="38dp" android:paddingStart="9dp" android:paddingEnd="13dp" android:background="@drawable/button_white" android:drawablePadding="4dp"
+                        android:drawableStart="@drawable/ic_download" android:drawableTint="@color/ink" android:textColor="@color/ink" android:text="@string/save" android:importantForAccessibility="no" />
+                </FrameLayout>
+                <FrameLayout android:id="@+id/found_play" android:layout_width="wrap_content" android:layout_height="48dp" android:layout_marginStart="6dp" android:contentDescription="@string/play">
+                    <TextView style="@style/Label" android:layout_height="38dp" android:paddingStart="10dp" android:paddingEnd="16dp" android:background="@drawable/button_ink" android:drawablePadding="4dp"
+                        android:drawableStart="@drawable/ic_play" android:drawableTint="@color/white" android:textColor="@color/white" android:text="@string/play" android:importantForAccessibility="no" />
+                </FrameLayout>
+            </LinearLayout>
+        </FrameLayout>
 
         <LinearLayout android:id="@+id/bar" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="center_horizontal" android:orientation="vertical" android:background="@drawable/bar" android:clickable="true">
-            <LinearLayout android:id="@+id/found" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingStart="12dp">
-                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:layout_marginEnd="8dp">
-                        <TextView android:id="@+id/found_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/archivo_bold" android:textSize="19sp" android:textColor="@color/ink" android:maxLines="1" android:ellipsize="end" android:accessibilityLiveRegion="polite" />
-                        <TextView android:id="@+id/found_detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="15sp" android:textColor="@color/ink" android:maxLines="1" android:ellipsize="end" />
-                    </LinearLayout>
-                    <TextView android:id="@+id/found_options" style="@style/Label" android:layout_height="48dp" android:paddingHorizontal="16dp" android:background="@drawable/small_line"
-                        android:text="@string/options" android:textColor="@color/ink" />
-                    <ImageButton android:id="@+id/found_hide" style="@style/Tool" android:src="@drawable/ic_close" android:tint="@color/ink" android:contentDescription="@string/hide_found" />
-                </LinearLayout>
-                <LinearLayout android:layout_width="match_parent" android:layout_height="72dp" android:layout_marginVertical="10dp" android:baselineAligned="false">
-                    <FrameLayout android:id="@+id/found_play" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.35" android:background="@drawable/button_ink" android:contentDescription="@string/play">
-                        <TextView style="@style/Large" android:drawableStart="@drawable/ic_play" android:drawableTint="@color/white" android:textColor="@color/white" android:text="@string/play" android:importantForAccessibility="no" />
-                    </FrameLayout>
-                    <FrameLayout android:id="@+id/found_save" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="8dp" android:background="@drawable/button_white" android:contentDescription="@string/save">
-                        <TextView style="@style/Large" android:drawableStart="@drawable/ic_download" android:drawableTint="@color/ink" android:textColor="@color/ink" android:text="@string/save" android:importantForAccessibility="no" />
-                    </FrameLayout>
-                </LinearLayout>
-            </LinearLayout>
-
-            <LinearLayout android:id="@+id/page_row" android:layout_width="match_parent" android:layout_height="58dp" android:gravity="center_vertical" android:paddingHorizontal="5dp">
+            <LinearLayout android:id="@+id/page_row" android:layout_width="match_parent" android:layout_height="48dp" android:gravity="center_vertical" android:paddingHorizontal="4dp">
                 <ImageButton android:id="@+id/back" style="@style/Tool" android:src="@drawable/ic_back" android:contentDescription="@string/back" />
-                <FrameLayout android:id="@+id/place" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:background="?android:attr/selectableItemBackground">
-                    <TextView android:id="@+id/host" style="@style/Label" android:drawablePadding="6dp" android:textSize="17sp" android:ellipsize="start" android:importantForAccessibility="no" />
+                <FrameLayout android:id="@+id/place" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:background="@drawable/press">
+                    <TextView android:id="@+id/host" style="@style/Label" android:drawablePadding="5dp" android:textSize="15sp" android:ellipsize="start" android:importantForAccessibility="no" />
                 </FrameLayout>
-                <TextView android:id="@+id/shield" style="@style/Label" android:layout_height="48dp" android:minWidth="48dp" android:paddingHorizontal="10dp" android:drawablePadding="5dp"
+                <TextView android:id="@+id/shield" style="@style/Label" android:layout_height="48dp" android:minWidth="44dp" android:paddingHorizontal="8dp" android:drawablePadding="3dp" android:textSize="12sp"
                     android:background="?android:attr/selectableItemBackgroundBorderless" android:drawableStart="@drawable/ic_shield" />
-                <ImageButton android:id="@+id/tabs" style="@style/Tool" android:src="@drawable/ic_tabs" />
-                <ImageButton android:id="@+id/menu" style="@style/Tool" android:src="@drawable/ic_more" android:contentDescription="@string/more" />
+                <ImageButton android:id="@+id/tabs" style="@style/Tool" />
+                <ImageButton android:id="@+id/menu" style="@style/Tool" android:src="@drawable/ic_menu" android:contentDescription="@string/more" />
             </LinearLayout>
 
-            <LinearLayout android:id="@+id/field" android:layout_width="match_parent" android:layout_height="60dp" android:layout_margin="10dp" android:gravity="center_vertical" android:paddingStart="18dp" android:paddingEnd="6dp" android:background="@drawable/address">
-                <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_search" android:tint="@color/text" android:importantForAccessibility="no" />
-                <EditText android:id="@+id/address" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:paddingHorizontal="10dp" android:background="@null"
-                    android:hint="@string/address" android:textSize="17sp" android:textColor="@color/text" android:textColorHint="@color/soft" android:inputType="textUri|textNoSuggestions"
+            <LinearLayout android:id="@+id/find_row" android:layout_width="match_parent" android:layout_height="48dp" android:gravity="center_vertical" android:paddingStart="16dp" android:paddingEnd="4dp" android:visibility="gone">
+                <EditText android:id="@+id/find_text" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@null" android:hint="@string/find" android:textSize="15sp" android:textColor="@color/text" android:textColorHint="@color/soft"
+                    android:inputType="textNoSuggestions" android:imeOptions="actionSearch|flagNoExtractUi|flagNoPersonalizedLearning" android:singleLine="true" android:importantForAutofill="no" />
+                <TextView android:id="@+id/find_count" android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingHorizontal="8dp" android:textSize="13sp" android:textColor="@color/soft" android:accessibilityLiveRegion="polite" />
+                <ImageButton android:id="@+id/find_up" style="@style/Tool" android:src="@drawable/ic_up" android:contentDescription="@string/find_up" />
+                <ImageButton android:id="@+id/find_down" style="@style/Tool" android:src="@drawable/ic_down" android:contentDescription="@string/find_down" />
+                <ImageButton android:id="@+id/find_close" style="@style/Tool" android:src="@drawable/ic_close" android:contentDescription="@string/close" />
+            </LinearLayout>
+
+            <LinearLayout android:id="@+id/field" android:layout_width="match_parent" android:layout_height="48dp" android:layout_margin="6dp" android:gravity="center_vertical" android:paddingStart="14dp" android:paddingEnd="5dp" android:background="@drawable/address">
+                <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_search" android:tint="@color/soft" android:importantForAccessibility="no" />
+                <EditText android:id="@+id/address" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:paddingHorizontal="9dp" android:background="@null"
+                    android:hint="@string/address" android:textSize="15sp" android:textColor="@color/text" android:textColorHint="@color/soft" android:inputType="textUri|textNoSuggestions"
                     android:imeOptions="actionGo|flagNoExtractUi|flagNoPersonalizedLearning" android:singleLine="true" android:selectAllOnFocus="true" android:importantForAutofill="no" />
-                <TextView android:id="@+id/paste" style="@style/Label" android:layout_height="48dp" android:paddingHorizontal="16dp" android:drawablePadding="7dp" android:background="@drawable/small_strong"
-                    android:drawableStart="@drawable/ic_link" android:text="@string/paste" android:textColor="@color/on_strong" android:drawableTint="@color/on_strong" />
+                <TextView android:id="@+id/paste" style="@style/Label" android:layout_height="48dp" android:paddingStart="11dp" android:paddingEnd="14dp" android:drawablePadding="4dp" android:background="@drawable/paste"
+                    android:drawableStart="@drawable/ic_link" android:text="@string/paste" android:textSize="13sp" android:textColor="@color/on_strong" android:drawableTint="@color/on_strong" />
                 <ImageButton android:id="@+id/clear" style="@style/Tool" android:src="@drawable/ic_close" android:contentDescription="@string/clear" android:visibility="gone" />
             </LinearLayout>
 
-            <LinearLayout android:id="@+id/nav" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingHorizontal="8dp" android:paddingBottom="10dp">
+            <LinearLayout android:id="@+id/tabs_row" android:layout_width="match_parent" android:layout_height="44dp" android:layout_margin="6dp" android:baselineAligned="false" android:visibility="gone">
+                <FrameLayout android:id="@+id/new_tab" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@drawable/button_strong" android:contentDescription="@string/new_tab">
+                    <TextView style="@style/Label" android:drawableStart="@drawable/ic_add" android:text="@string/new_tab" android:textColor="@color/on_strong" android:drawableTint="@color/on_strong" android:importantForAccessibility="no" />
+                </FrameLayout>
+                <FrameLayout android:id="@+id/new_private" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="6dp" android:background="@drawable/button_field" android:contentDescription="@string/new_private">
+                    <TextView style="@style/Label" android:drawableStart="@drawable/ic_private" android:text="@string/private_tab" android:importantForAccessibility="no" />
+                </FrameLayout>
+            </LinearLayout>
+
+            <LinearLayout android:id="@+id/nav" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingHorizontal="6dp" android:paddingBottom="6dp">
                 <TextView android:id="@+id/nav_home" style="@style/Nav" android:drawableTop="@drawable/ic_home" android:text="@string/home" />
-                <TextView android:id="@+id/nav_tabs" style="@style/Nav" android:drawableTop="@drawable/ic_tabs" android:text="@string/tabs" />
-                <TextView android:id="@+id/nav_saved" style="@style/Nav" android:drawableTop="@drawable/ic_download" android:text="@string/saved" />
+                <TextView android:id="@+id/nav_tabs" style="@style/Nav" android:text="@string/tabs" />
+                <TextView android:id="@+id/nav_videos" style="@style/Nav" android:drawableTop="@drawable/ic_film" android:text="@string/videos" />
                 <TextView android:id="@+id/nav_more" style="@style/Nav" android:drawableTop="@drawable/ic_more" android:text="@string/more" />
             </LinearLayout>
         </LinearLayout>

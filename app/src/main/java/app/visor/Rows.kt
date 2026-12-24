@@ -2,16 +2,22 @@ package app.visor
 
 import android.app.Activity
 import android.app.Dialog
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.recyclerview.widget.DiffUtil
@@ -21,6 +27,7 @@ import androidx.recyclerview.widget.RecyclerView
 import app.visor.databinding.HeadingBinding
 import app.visor.databinding.RowBinding
 import app.visor.databinding.SheetBinding
+import app.visor.databinding.ToolBinding
 import app.visor.databinding.WelcomeBinding
 
 /** One line of any list in the app. Every list and sheet is made of these, so they all look and behave the same. */
@@ -28,12 +35,15 @@ class Row(
     val title: String,
     val detail: String = "",
     val icon: Int = 0,
+    /** Stands for a website, in place of an icon. */
+    val letter: String = "",
     val kind: Kind = Kind.ITEM,
     /** Marks the choice in use, for example the language that is playing. */
     val isChosen: Boolean = false,
     val action: Int = 0,
     val actionLabel: String = "",
     val onAction: () -> Unit = {},
+    val onHold: (() -> Unit)? = null,
     val onClick: (() -> Unit)? = null,
 ) {
     enum class Kind { ITEM, HEADING, WELCOME }
@@ -63,32 +73,70 @@ class Rows : ListAdapter<Row, RecyclerView.ViewHolder>(Difference) {
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         val row = getItem(position)
         when (row.kind) {
-            Row.Kind.HEADING -> HeadingBinding.bind(holder.itemView).root.text = row.title
-            Row.Kind.WELCOME -> WelcomeBinding.bind(holder.itemView).run { title.text = row.title; detail.text = row.detail }
-            Row.Kind.ITEM -> RowBinding.bind(holder.itemView).run {
+            Row.Kind.HEADING -> HeadingBinding.bind(holder.itemView).run {
                 title.text = row.title
-                detail.text = row.detail
-                detail.isVisible = row.detail.isNotEmpty()
-                tile.isVisible = row.icon != 0
-                if (row.icon != 0) icon.setImageResource(row.icon)
-                // The icon inside follows its tile.
-                tile.isActivated = row.isChosen
-                val hasAction = row.action != 0
-                // Colour alone would not show everyone which choice is in use, so it also gets a check mark.
-                action.isVisible = hasAction || row.isChosen
-                action.setImageResource(if (hasAction) row.action else R.drawable.ic_check)
-                action.contentDescription = row.actionLabel
-                action.importantForAccessibility = if (hasAction) View.IMPORTANT_FOR_ACCESSIBILITY_YES else View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                action.setOnClickListener { row.onAction() }
-                action.isClickable = hasAction
-                root.minimumHeight = ((if (row.icon == 0 && row.detail.isEmpty()) 56 else 68) * root.resources.displayMetrics.density).toInt()
-                root.isSelected = row.isChosen
-                root.setOnClickListener(row.onClick?.let { click -> View.OnClickListener { click() } })
-                root.isClickable = row.onClick != null
+                word.isVisible = row.actionLabel.isNotEmpty()
+                word.text = row.actionLabel
+                word.setOnClickListener { row.onAction() }
             }
+            Row.Kind.WELCOME -> WelcomeBinding.bind(holder.itemView).run { title.text = row.title; detail.text = row.detail }
+            Row.Kind.ITEM -> RowBinding.bind(holder.itemView).fill(row)
         }
     }
 }
+
+fun RowBinding.fill(row: Row) {
+    title.text = row.title
+    title.maxLines = if (row.letter.isEmpty()) 2 else 1
+    detail.text = row.detail
+    detail.isVisible = row.detail.isNotEmpty()
+    detail.maxLines = if (row.letter.isEmpty()) 4 else 1
+    tile.isVisible = row.icon != 0 || row.letter.isNotEmpty()
+    icon.isVisible = row.icon != 0
+    if (row.icon != 0) icon.setImageResource(row.icon)
+    letter.isVisible = row.letter.isNotEmpty()
+    letter.text = row.letter
+    // Only a choice in use and a website have a filled tile. An icon alone is quieter.
+    tile.setBackgroundResource(if (row.isChosen) R.drawable.choice else if (row.letter.isNotEmpty()) R.drawable.letter else 0)
+    tile.isActivated = row.isChosen
+    // An icon is smaller than its place. Moved a little, it stands on the same line as headings and pictures.
+    val edge = if (row.letter.isEmpty()) (-6 * root.resources.displayMetrics.density).toInt() else 0
+    if ((tile.layoutParams as ViewGroup.MarginLayoutParams).marginStart != edge) tile.updateLayoutParams<ViewGroup.MarginLayoutParams> { marginStart = edge }
+    val hasAction = row.action != 0
+    // Colour alone would not show everyone which choice is in use, so it also gets a check mark.
+    action.isVisible = hasAction || row.isChosen
+    action.setImageResource(if (hasAction) row.action else R.drawable.ic_check)
+    action.imageTintList = ColorStateList.valueOf(root.context.getColor(if (hasAction) R.color.soft else R.color.text))
+    action.contentDescription = row.actionLabel
+    action.importantForAccessibility = if (hasAction) View.IMPORTANT_FOR_ACCESSIBILITY_YES else View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    action.setOnClickListener { row.onAction() }
+    action.isClickable = hasAction
+    root.isSelected = row.isChosen
+    root.setOnClickListener(row.onClick?.let { click -> View.OnClickListener { click() } })
+    root.isClickable = row.onClick != null
+    root.setOnLongClickListener(row.onHold?.let { hold -> View.OnLongClickListener { hold(); true } })
+    root.isLongClickable = row.onHold != null
+}
+
+/** In a grid with a distance to the edge, a line of text reaches over the full width and keeps its own distance. */
+fun View.fullWidth(grid: View) = updateLayoutParams<ViewGroup.MarginLayoutParams> { marginStart = -grid.paddingLeft; marginEnd = -grid.paddingRight }
+
+/** Makes the letters a little narrower where a word would not fit, on a small phone or with large text. */
+fun TextView.squeezeToFit() {
+    val fit = Runnable {
+        val longest = text.lines().maxOf { paint.measureText(it) } / textScaleX
+        val scale = ((width - compoundPaddingLeft - compoundPaddingRight) / longest.coerceAtLeast(1f)).coerceIn(0.78f, 1f)
+        if (width > 0 && kotlin.math.abs(scale - textScaleX) > 0.01f) textScaleX = scale
+    }
+    // Not in the middle of a layout, and only once for several changes.
+    val main = Handler(Looper.getMainLooper())
+    fun fitSoon() { main.removeCallbacks(fit); main.post(fit) }
+    addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fitSoon() }
+    doAfterTextChanged { fitSoon() }
+}
+
+/** An address as people read it. What is not encrypted keeps its "http". */
+fun shortAddress(url: String) = url.removePrefix("https://").removePrefix("www.").trimEnd('/').take(140)
 
 /** With [fromBottom], the first row is the lowest one, next to the thumb and the text field. */
 fun RecyclerView.showRows(fromBottom: Boolean = false): Rows {
@@ -130,6 +178,31 @@ class Sheet(private val activity: Activity, title: String, note: String = "") {
         view.note.text = note
         view.note.isVisible = note.isNotEmpty()
     }
+
+    /** A word beside the close button, for something that is about the whole list. */
+    fun setWord(word: String, onClick: () -> Unit): Sheet {
+        view.word.text = word
+        view.word.isVisible = word.isNotEmpty()
+        view.word.setOnClickListener { onClick() }
+        return this
+    }
+
+    /** What is used most, in one line above the list: an icon, its name, and whether it can be used now. */
+    fun setTools(vararg tools: Tool): Sheet {
+        view.tools.isVisible = true
+        tools.forEach { tool ->
+            ToolBinding.inflate(activity.layoutInflater, view.tools, true).root.run {
+                text = tool.name
+                setCompoundDrawablesWithIntrinsicBounds(0, tool.icon, 0, 0)
+                isEnabled = tool.isOn
+                alpha = if (tool.isOn) 1f else 0.4f
+                setOnClickListener { close(); tool.onClick() }
+            }
+        }
+        return this
+    }
+
+    class Tool(val name: String, val icon: Int, val isOn: Boolean = true, val onClick: () -> Unit)
 
     fun setPicture(picture: Bitmap?): Sheet {
         view.frame.isVisible = picture != null

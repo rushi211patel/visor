@@ -30,6 +30,7 @@ abstract class PhoneTest {
 
         val website = Website { path ->
             when {
+                path == "/long" -> page("<h1>A long page</h1>" + (1..120).joinToString("") { "<p>Line $it, <a href='/named'>a link</a></p>" })
                 path == "/named" -> page("<h1>A film</h1><video src='/film.mp4' preload=none controls></video>")
                 path == "/script" -> page("<h1>A player</h1><script>const settings = {\"file\":\"\\/stream\\/master.m3u8?t=1\\u0026e=2\"};</script>")
                 path == "/hidden" -> page("<h1>A hidden playlist</h1><script>setTimeout(() => fetch('/load.php?id=1').then(r => r.text()).then(t => document.title = t.slice(0, 7)), 500)</script>")
@@ -141,6 +142,7 @@ class VisorTest : PhoneTest() {
         picture("player")
         onScreen { screen.finish() }
         waitFor("the film on the start screen") { Memory.last?.takeIf { it.title == "Test film" } }
+        waitFor("the browser") { activity<BrowserActivity>() }
 
         for (video in listOf(stream, foundOn("/named").copy(title = "Test file"))) {
             var said = ""
@@ -182,6 +184,78 @@ class VisorTest : PhoneTest() {
         assertEquals("A private tab is not in the history", visits.map { it.url }, Memory.visits.map { it.url })
         note("Private tabs start without cookies and stay out of the history")
     }
+
+    private fun call(name: String, vararg values: Any) = onScreen {
+        val screen = activity<BrowserActivity>()!!
+        BrowserActivity::class.java.declaredMethods.single { it.name == name && it.parameterCount == values.size }.apply { isAccessible = true }.invoke(screen, *values)
+    }
+    private fun <T : android.view.View> seen(id: Int): T? = activity<BrowserActivity>()?.findViewById<T>(id)?.takeIf { it.isShown }
+    private fun press(id: Int) { val view = waitFor("a button") { seen<android.view.View>(id) }; onScreen { view.performClick() } }
+
+    @Test fun f_opensBehindAndTakesBack() {
+        val first = open(website.address + "/long")
+        waitFor("the long page") { first.takeIf { it.progress == 100 && it.title == "Test" } }
+        call("openBehind", website.address + "/named", "A film")
+        assertTrue("The page stays", onScreen { Tabs.current === first })
+        picture("behind")
+        val behind = onScreen { Tabs.all.first { it.parent === first } }
+        waitFor("the video of the page in the background") { Found.of(behind.number).firstOrNull() }
+
+        // A tab that was closed comes back with its earlier pages.
+        onScreen { first.session.loadUri(website.address + "/script") }
+        waitFor("the second page") { first.takeIf { it.canGoBack && it.progress == 100 && it.url.endsWith("/script") && (it.state?.size ?: 0) > 1 } }
+        waitFor("the drawer") { seen<android.view.View>(R.id.found_play) }
+        Thread.sleep(1500)
+        picture("drawer")
+        press(R.id.tabs)
+        waitFor("the screen with all tabs") { seen<android.view.View>(R.id.open_tabs) }
+        Thread.sleep(600)
+        assertTrue("A picture of the page", onScreen { first.picture != null })
+        picture("tabs")
+        call("closeForNow", onScreen { Tabs.pages }, first)
+        assertEquals(0, onScreen { Tabs.pages.size })
+        Thread.sleep(500)
+        picture("tabs-closed")
+        press(R.id.message_action)
+        assertEquals(listOf("/script", "/named"), onScreen { Tabs.pages.map { Uri.parse(it.url).path } })
+        waitFor("the page to come back") { first.takeIf { it === Tabs.current && it.progress == 100 && it.canGoBack && it.number > 0 } }
+        onScreen { first.session.goBack() }
+        waitFor("the first page again") { first.takeIf { it.url.endsWith("/long") } }
+        note("A link opened in the background, and closed tabs came back with their earlier pages")
+    }
+
+    @Test fun g_playsVideosFromThePhone() {
+        val files = app.contentResolver
+        val names = listOf("Show 1.mp4", "Show 2.mp4")
+        for (name in names) {
+            val place = files.insert(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, android.content.ContentValues().apply {
+                put("_display_name", name); put("mime_type", "video/mp4"); put("relative_path", "Movies/Test")
+            })!!
+            files.openOutputStream(place)!!.use { it.write(file("film.mp4")) }
+        }
+        assertEquals(PhoneVideos.Access.ALL, onScreen { PhoneVideos.access(screenOrApp()) })
+        onScreen { Memory.order = PhoneVideos.Order.NAME }
+        call("goHome", false)
+        press(R.id.nav_videos)
+        press(R.id.part_phone)
+        val list = waitFor("the videos on the phone") { seen<androidx.recyclerview.widget.RecyclerView>(R.id.phone)?.takeIf { (it.adapter?.itemCount ?: 0) >= 2 } }
+        Thread.sleep(1500)
+        picture("phone")
+        onScreen { list.findViewHolderForAdapterPosition(0)!!.itemView.performClick() }
+        val screen = waitFor("the player") { activity<PlayerActivity>() }
+        val item = PlayerActivity::class.java.getDeclaredField("item").apply { isAccessible = true }
+        fun title() = (item.get(screen) as PlayerActivity.Item).video.title
+        val player = PlayerActivity::class.java.getDeclaredField("player").apply { isAccessible = true }
+        assertEquals("Show 1", onScreen { title() })
+        waitFor("the video from the phone to play") { (player.get(screen) as? ExoPlayer)?.takeIf { it.currentPosition > 500 } }
+        picture("phone-player")
+        onScreen { (player.get(screen) as ExoPlayer).run { seekTo(duration - 300) } }
+        waitFor("the next episode by itself") { title().takeIf { it == "Show 2" && (player.get(screen) as ExoPlayer).currentPosition > 300 } }
+        onScreen { screen.finish() }
+        note("Listed and played videos from the phone, and the next episode started by itself")
+    }
+
+    private fun screenOrApp(): android.content.Context = activity<Activity>() ?: app
 
 }
 
