@@ -3,6 +3,8 @@ plugins { id("com.android.application") }
 // Every published build gets the next number. A build on the laptop is number 1 and does not look for updates.
 val number = providers.gradleProperty("visor.build").getOrElse("1").toInt()
 val updates = providers.gradleProperty("visor.updates").getOrElse("")
+// Phones have the first kind of chip. The virtual phone that runs the tests has "x86_64".
+val chip = providers.gradleProperty("visor.chip").getOrElse("arm64-v8a")
 val keyFile = providers.environmentVariable("VISOR_KEY_FILE").orNull
 
 android {
@@ -17,8 +19,8 @@ android {
         versionCode = number
         versionName = if (updates.isEmpty()) "1.0 from the laptop" else "1.$number"
         buildConfigField("String", "UPDATES", "\"$updates\"")
-        // Every phone sold in recent years uses this chip type. Add others here if an older phone needs them.
-        ndk { abiFilters += "arm64-v8a" }
+        ndk { abiFilters += chip }
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     // A phone accepts an update only with the same signature, so the key must never be lost. It is not part of this project.
     if (keyFile != null) signingConfigs.create("visor") {
@@ -64,7 +66,10 @@ dependencies {
     implementation("androidx.media3:media3-inspector:$media3")
     implementation("androidx.media3:media3-inspector-frame:$media3")
     // The browser engine of Firefox. It runs uBlock Origin, which Android's own web view cannot.
-    implementation("org.mozilla.geckoview:geckoview-arm64-v8a:162.0.20261218144139")
+    implementation("org.mozilla.geckoview:geckoview-$chip:162.0.20261218144139")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.18.1")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test:core:1.7.0")
+    androidTestImplementation("junit:junit:4.13.2")
 }
