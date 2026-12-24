@@ -21,8 +21,8 @@ class LogicTest {
         assertEquals("https://www.mxplayer.in/shows?a=1", Address.read(" www.mxplayer.in/shows?a=1 ").url)
         assertEquals("http://old.example/x", Address.read("http://old.example/x").url)
         assertEquals("https://192.168.1.5:8080/film", Address.read("192.168.1.5:8080/film").url)
-        for (text in listOf("best hindi films", "what is 3.5", "node.js tutorial", "hello")) assertEquals(text, true, Address.read(text).url.startsWith("https://www.google.com/search?q="))
-        assertEquals("https://www.google.com/search?q=a%26b+c", Address.read("a&b c").url)
+        for (text in listOf("best hindi films", "what is 3.5", "node.js tutorial", "hello")) assertEquals(text, true, Address.read(text).url.startsWith("https://duckduckgo.com/?q="))
+        assertEquals("https://duckduckgo.com/?q=a%26b+c", Address.read("a&b c").url)
     }
 
     @Test fun `only a guessed address may fall back to a page without encryption`() {

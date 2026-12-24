@@ -14,7 +14,8 @@ class Address private constructor(val url: String, /** True when "https://" was 
             if (full.matches(typed)) return Address(typed, false)
             val host = typed.substringBefore('/').substringBefore('?').substringBefore('#').replace(Regex(""":\d{1,5}$"""), "")
             if (typed.none { it.isWhitespace() } && (number.matches(host) || name.matches(host))) return Address("https://$typed", true)
-            return Address("https://www.google.com/search?q=" + URLEncoder.encode(typed, "UTF-8"), false)
+            // It does not keep who searched for what.
+            return Address("https://duckduckgo.com/?q=" + URLEncoder.encode(typed, "UTF-8"), false)
         }
     }
 }
