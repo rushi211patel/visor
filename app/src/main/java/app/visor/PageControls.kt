@@ -1,0 +1,230 @@
+package app.visor
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.pm.ActivityInfo
+import android.media.AudioManager
+import android.util.AttributeSet
+import android.view.MotionEvent
+import android.view.ScaleGestureDetector
+import android.view.ViewConfiguration
+import android.view.accessibility.AccessibilityManager
+import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
+import androidx.core.view.isVisible
+import app.visor.databinding.PageControlsBinding
+import org.json.JSONObject
+import org.mozilla.geckoview.WebExtension
+import kotlin.math.abs
+
+val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+fun speedName(speed: Float) = if (speed == 1f) "Normal" else "${speed.toString().removeSuffix(".0")}×"
+
+/** A slide up or down on a film: brightness on its left half and volume on its right. The same in Visor's own player and over the video of a page. */
+class Levels(private val activity: ComponentActivity) {
+    private val sound = activity.getSystemService(AudioManager::class.java)
+    private var isBrightness = false
+    private var start = 0f
+
+    fun begin(isLeft: Boolean) {
+        isBrightness = isLeft
+        start = if (isLeft) brightness() else sound.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / sound.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+    }
+
+    /** [part] is how much of the screen's height the finger has moved up. Returns what to tell about it. */
+    fun move(part: Float): String {
+        val level = (start + part / 0.7f).coerceIn(0f, 1f)
+        if (isBrightness) activity.window.attributes = activity.window.attributes.apply { screenBrightness = level.coerceAtLeast(0.01f) }
+        else sound.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(level * sound.getStreamMaxVolume(AudioManager.STREAM_MUSIC)), 0)
+        return "${if (isBrightness) "Brightness" else "Volume"} ${(level * 100).toInt()}%"
+    }
+
+    /** From here on, the phone decides about the brightness again. */
+    fun leave() { activity.window.attributes = activity.window.attributes.apply { screenBrightness = -1f } }
+
+    private fun brightness(): Float = activity.window.attributes.screenBrightness.takeIf { it >= 0 }
+        ?: runCatching { android.provider.Settings.System.getInt(activity.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS) / 255f }.getOrDefault(0.5f)
+}
+
+/** Holds the page. While a video of the page fills the screen, [controls] see every touch first and take what is meant for them. */
+class PageFrame @JvmOverloads constructor(context: Context, attributes: AttributeSet? = null) : FrameLayout(context, attributes) {
+    var controls: PageControls? = null
+    override fun onInterceptTouchEvent(event: MotionEvent) = controls?.takes(event) == true
+    // Only touches that were taken arrive here. A screen reader uses the buttons instead.
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent) = controls?.touch(event) ?: super.onTouchEvent(event)
+}
+
+/**
+ * Visor's controls over a video that a page shows in full screen: brightness, volume, a picture without bars, speed and a lock.
+ * The page keeps its own player with its own controls, and gets every touch that is not a slide up or down or made with two fingers.
+ */
+class PageControls(private val activity: ComponentActivity, private val frame: PageFrame, private val view: PageControlsBinding) {
+    private companion object { const val SHOWN = 3500L }
+
+    private val levels = Levels(activity)
+    /** The way to the page's video, while it fills the screen. */
+    private var page: WebExtension.Port? = null
+    private var isFilled = false
+    private var canFill = false
+    private var speed = 1f
+    var isLocked = false; private set
+
+    private val hideButtons = Runnable { show(false) }
+    private val hideHint = Runnable { view.hint.isVisible = false }
+
+    init {
+        view.lock.setOnClickListener { lock(true) }
+        view.unlock.setOnClickListener { lock(false) }
+        view.fit.setOnClickListener { fill(!isFilled) }
+        view.speed.setOnClickListener { chooseSpeed() }
+    }
+
+    /** [next] leads to the video that fills the screen now, or is null without one. */
+    fun follow(next: WebExtension.Port?) {
+        if (next === page) return
+        page = next
+        frame.controls = if (next != null) this else null
+        view.root.isVisible = next != null
+        view.root.removeCallbacks(hideButtons)
+        hideHint.run()
+        if (isLocked) { isLocked = false; activity.requestedOrientation = wayBeforeLock }
+        isFilled = false
+        canFill = false
+        isAsked = false
+        speed = 1f
+        if (next == null) return levels.leave()
+        // Whatever the page said before this moment may be lost, so it is asked once more.
+        next.postMessage(JSONObject())
+        show(true)
+    }
+
+    /** What the page says about its video. */
+    fun receive(message: JSONObject) {
+        // The finger is on a menu of the page, and scrolls that.
+        if (message.optBoolean("isInList")) { isInList = true; return }
+        val wasFilled = isFilled
+        speed = message.optDouble("speed", 1.0).toFloat()
+        isFilled = message.optBoolean("isFilled")
+        canFill = message.optBoolean("canFill")
+        if (isAsked) { isAsked = false; hint(if (isFilled) "Fills the screen" else if (wasFilled) "Whole picture" else "No bars to fill") }
+        label()
+    }
+
+    private fun label() {
+        view.fit.isVisible = canFill
+        view.fit.isActivated = isFilled
+        view.fit.contentDescription = activity.getString(if (isFilled) R.string.whole_picture else R.string.fill_screen)
+        view.speed.isActivated = speed != 1f
+        view.speed.contentDescription = activity.getString(R.string.speed_is, speedName(speed))
+    }
+
+    // Buttons
+
+    /** Shows the buttons for a moment. With a screen reader they stay, because it cannot bring them back with a tap on the page. */
+    private fun show(on: Boolean) {
+        val stays = activity.getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled
+        view.buttons.isVisible = (on || stays) && !isLocked
+        view.unlock.isVisible = (on || stays) && isLocked
+        view.root.removeCallbacks(hideButtons)
+        if (on) view.root.postDelayed(hideButtons, SHOWN)
+        label()
+    }
+
+    private fun hint(text: String) {
+        view.root.removeCallbacks(hideHint)
+        view.hint.text = text
+        view.hint.isVisible = true
+        view.root.postDelayed(hideHint, 1200)
+    }
+
+    private var wayBeforeLock = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+
+    private fun lock(on: Boolean) {
+        isLocked = on
+        if (on) { wayBeforeLock = activity.requestedOrientation; activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LOCKED } else activity.requestedOrientation = wayBeforeLock
+        if (on) hint("Locked")
+        show(!on)
+    }
+
+    /** For the back gesture, which must not leave a locked video by accident. */
+    fun showUnlock() = show(true)
+
+    /** The page has not answered yet. Its answer says what came of it. */
+    private var isAsked = false
+
+    private fun fill(on: Boolean) {
+        isAsked = true
+        page?.postMessage(JSONObject().put("isFilled", on))
+        show(true)
+    }
+
+    private fun chooseSpeed() {
+        view.root.removeCallbacks(hideButtons)
+        val sheet = Sheet(activity, activity.getString(R.string.speed))
+        sheet.onClose { activity.showBars(page == null); show(true) }.show(SPEEDS.map { item ->
+            Row(speedName(item), isChosen = item == speed, onClick = { sheet.close(); page?.postMessage(JSONObject().put("speed", item.toDouble())); hint("Speed ${speedName(item).lowercase()}") })
+        })
+    }
+
+    // Touches
+
+    private var startX = 0f
+    private var startY = 0f
+    private var isAdjusting = false
+    private var isInList = false
+    /** More than a tap: a slide, or two fingers. */
+    private var isMoving = false
+    private val slop = ViewConfiguration.get(activity).scaledTouchSlop
+
+    /** How far two fingers moved apart since they touched the film. */
+    private var spread = 1f
+    private val pinch = ScaleGestureDetector(activity, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+        override fun onScaleBegin(detector: ScaleGestureDetector): Boolean { spread = 1f; return true }
+        override fun onScale(detector: ScaleGestureDetector): Boolean { spread *= detector.scaleFactor; return true }
+        override fun onScaleEnd(detector: ScaleGestureDetector) {
+            if (!isLocked && (spread > 1.15f && !isFilled || spread < 0.87f && isFilled)) fill(!isFilled)
+        }
+    })
+
+    /** Sees each touch on its way to the page. Once this returns true, the page learns that the touch is over, and the rest arrives at [touch]. */
+    fun takes(event: MotionEvent): Boolean {
+        pinch.onTouchEvent(event)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { startX = event.x; startY = event.y; isAdjusting = false; isInList = false; isMoving = false }
+            MotionEvent.ACTION_POINTER_DOWN -> { isMoving = true; return true }
+            MotionEvent.ACTION_MOVE -> {
+                val across = abs(event.x - startX)
+                val down = abs(event.y - startY)
+                if (maxOf(across, down) > slop) isMoving = true
+                // The edges belong to the phone's own gestures.
+                val margin = frame.height / 10f
+                if (!isLocked && !isInList && down > slop * 2 && down > across * 2 && startY > margin && startY < frame.height - margin) {
+                    isAdjusting = true
+                    levels.begin(isLeft = startX < frame.width / 2)
+                    startY = event.y
+                    return true
+                }
+            }
+            // The page's own controls come and go with a tap as well.
+            MotionEvent.ACTION_UP -> if (!isMoving && !isLocked) show(!view.buttons.isVisible)
+        }
+        return isLocked
+    }
+
+    /** The rest of a touch that was taken. */
+    fun touch(event: MotionEvent): Boolean {
+        // The first event of a taken touch has been there already.
+        if (event.actionMasked != MotionEvent.ACTION_DOWN) pinch.onTouchEvent(event)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_POINTER_DOWN -> isAdjusting = false
+            MotionEvent.ACTION_MOVE -> {
+                if (abs(event.x - startX) > slop || abs(event.y - startY) > slop) isMoving = true
+                if (isInList) isAdjusting = false
+                if (isAdjusting) hint(levels.move((startY - event.y) / frame.height))
+            }
+            MotionEvent.ACTION_UP -> if (isLocked && !isMoving) show(true)
+        }
+        return true
+    }
+}

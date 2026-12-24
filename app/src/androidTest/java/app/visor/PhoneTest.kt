@@ -2,8 +2,14 @@ package app.visor
 
 import android.app.Activity
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.media.AudioManager
 import android.net.Uri
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.view.View
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.offline.Download
 import androidx.test.platform.app.InstrumentationRegistry
@@ -36,6 +42,11 @@ abstract class PhoneTest {
                 path == "/hidden" -> page("<h1>A hidden playlist</h1><script>setTimeout(() => fetch('/load.php?id=1').then(r => r.text()).then(t => document.title = t.slice(0, 7)), 500)</script>")
                 path == "/element" -> page("<h1>A film without a name</h1><video src='/watch?id=5' autoplay muted controls></video>")
                 path == "/app" -> page("<h1>An app</h1><video autoplay muted controls src='/film.mp4?1'></video><script>next = () => { history.pushState(0, '', '/app/2'); document.querySelector('video').src = '/film.mp4?2'; }; addEventListener('click', () => next())</script>")
+                path == "/who" -> page("<h1>Who asks?</h1><script>setTimeout(() => document.title = JSON.stringify({ name: navigator.userAgent, width: innerWidth }), 400)</script>")
+                path == "/theatre" -> page("""<h1>A film in full screen</h1><div id=box style='background:#000;display:grid;place-items:center'><video id=v src='/film.mp4' muted loop autoplay style='width:80vw'></video></div><script>
+                    let taps = 0;
+                    addEventListener('click', () => { taps++; if (!document.fullscreenElement) box.requestFullscreen().then(() => screen.orientation.lock('landscape')).catch(() => {}); });
+                    setInterval(() => document.title = JSON.stringify({ isFull: !!document.fullscreenElement, scale: getComputedStyle(v).scale, taps }), 200)</script>""")
                 path == "/locked" -> page("<h1>A protected stream</h1><script>fetch('/locked.m3u8').then(r => r.text())</script>")
                 path == "/locked.m3u8" -> Website.Answer("application/vnd.apple.mpegurl", "#EXTM3U\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"skd://1\",KEYFORMAT=\"com.apple.streamingkeydelivery\"\n#EXTINF:4,\na.ts\n#EXT-X-ENDLIST\n".toByteArray())
                 path == "/cookie" -> page("<h1>A cookie</h1>", "who=me; Path=/; Max-Age=9999")
@@ -291,6 +302,121 @@ class VisorTest : PhoneTest() {
         waitFor("the next episode by itself") { title().takeIf { it == "Show 2" && (player.get(screen) as ExoPlayer).currentPosition > 300 } }
         onScreen { screen.finish() }
         note("Listed and played videos from the phone, and the next episode started by itself")
+    }
+
+    /** A finger on the screen, at places from 0 to 1 across and down. */
+    private fun finger(vararg places: Pair<Float, Float>) {
+        val (width, height) = onScreen { activity<BrowserActivity>()!!.window.decorView.run { width to height } }
+        val start = SystemClock.uptimeMillis()
+        fun send(action: Int, place: Pair<Float, Float>) = tools.uiAutomation.injectInputEvent(MotionEvent.obtain(start, SystemClock.uptimeMillis(), action, place.first * width, place.second * height, 0).apply { source = InputDevice.SOURCE_TOUCHSCREEN }, true)
+        send(MotionEvent.ACTION_DOWN, places.first())
+        places.drop(1).forEach { Thread.sleep(16); send(MotionEvent.ACTION_MOVE, it) }
+        Thread.sleep(50)
+        send(MotionEvent.ACTION_UP, places.last())
+    }
+
+    private fun slide(across: Float, from: Float, to: Float) = finger(*Array(15) { across to from + (to - from) * it / 14 })
+
+    @Test fun h_laysControlsOverAPageInFullScreen() {
+        val tab = open("${website.address}/theatre")
+        fun page() = runCatching { JSONObject(tab.title) }.getOrNull()
+        waitFor("the page") { page() }
+        val screen = waitFor("the browser") { activity<BrowserActivity>() }
+        val sound = app.getSystemService(AudioManager::class.java)
+        sound.setStreamVolume(AudioManager.STREAM_MUSIC, 5, 0)
+        Thread.sleep(1500)
+        finger(0.5f to 0.6f)
+        val over = onScreen { screen.findViewById<View>(R.id.over) }
+        fun part(id: Int) = over.findViewById<View>(id)
+        waitFor("the controls") { part(R.id.buttons).takeIf { it.isShown } }
+        waitFor("the phone to turn") { screen.takeIf { it.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE } }
+        waitFor("the zoom button") { part(R.id.fit).takeIf { it.isShown } }
+        picture("page-controls")
+
+        slide(0.8f, 0.75f, 0.35f)
+        val loud = sound.getStreamVolume(AudioManager.STREAM_MUSIC)
+        slide(0.2f, 0.3f, 0.7f)
+        val bright = onScreen { screen.window.attributes.screenBrightness }
+        assertTrue("volume $loud, brightness $bright", loud > 5 && bright in 0f..1f)
+        onScreen { part(R.id.fit).performClick() }
+        val scale = waitFor("the picture to fill the screen") { page()?.getString("scale")?.takeIf { it != "none" } }
+        Thread.sleep(500)
+        picture("page-filled")
+        onScreen { part(R.id.lock).performClick() }
+        finger(0.5f to 0.5f)
+        waitFor("the unlock button") { part(R.id.unlock).takeIf { it.isShown } }
+        picture("page-locked")
+        onScreen { screen.onBackPressedDispatcher.onBackPressed() }
+        Thread.sleep(800)
+        // Only the first tap was for the page.
+        assertEquals(listOf(true, 1), onScreen { page()!!.run { listOf(getBoolean("isFull"), getInt("taps")) } })
+        onScreen { part(R.id.unlock).performClick() }
+        finger(0.5f to 0.5f)
+        waitFor("a tap for the page") { page()?.takeIf { it.getInt("taps") == 2 } }
+        onScreen { screen.onBackPressedDispatcher.onBackPressed() }
+        waitFor("the page as before") { page()?.takeIf { !it.getBoolean("isFull") && it.getString("scale") == "none" && !over.isShown } }
+        assertEquals(-1f, onScreen { screen.window.attributes.screenBrightness })
+        note("Over a page in full screen: volume from 5 to $loud, brightness ${(bright * 100).toInt()}%, picture enlarged $scale times, locked and unlocked")
+    }
+
+    @Test fun i_clearsWhatWasWatched() {
+        val kept = onScreen { Memory.films }
+        val films = listOf("One", "Two", "Three").map { Memory.Film("Film $it", "${website.address}/$it", false, 60_000, 600_000) }
+        fun titles() = onScreen { Memory.films.map { it.title } }
+        onScreen { kept.forEach { Memory.forgetFilm(it.key) }; films.reversed().forEach(Memory::watched) }
+        call("goHome", false)
+        press(R.id.watching_clear)
+        assertEquals(emptyList<String>(), titles())
+        waitFor("no films on the start screen") { activity<BrowserActivity>()?.takeIf { seen<View>(R.id.watching) == null && seen<View>(R.id.visor) != null } }
+        Thread.sleep(500)
+        picture("films-cleared")
+        press(R.id.message_action)
+        assertEquals(films.map { it.title }, titles())
+        waitFor("the films to come back") { seen<View>(R.id.watching) }
+        Thread.sleep(500)
+        picture("films")
+        // The cross of the large film. The next one takes its place.
+        onScreen { activity<BrowserActivity>()!!.findViewById<View>(R.id.home).findViewById<View>(R.id.remove).performClick() }
+        assertEquals(listOf("Film Two", "Film Three"), titles())
+        onScreen { films.forEach { Memory.forgetFilm(it.key) }; kept.reversed().forEach(Memory::watched) }
+        note("Cleared the films to continue all at once, brought them back, and removed one")
+    }
+
+    @Test fun j_showsTheDesktopSite() {
+        /** What the website was told and what the page sees: a phone or a computer, and how wide its window is. */
+        fun look(tab: Tab, count: Int): Pair<Boolean, Int> {
+            val seen = waitFor("the page's answer") { website.asked.drop(count).lastOrNull { it.path.startsWith("/who") }?.let { asked -> runCatching { JSONObject(tab.title) }.getOrNull()?.takeIf { it.getString("name") == asked.headers["user-agent"] } } }
+            return ("Android" !in seen.getString("name")) to seen.getInt("width")
+        }
+        fun visit(isPrivate: Boolean = false): Pair<Tab, Pair<Boolean, Int>> { val count = website.asked.size; val tab = open("${website.address}/who?${System.nanoTime()}", isPrivate); return tab to look(tab, count) }
+        fun switch(tab: Tab): Pair<Boolean, Int> { val count = website.asked.size; call("switchDesktop"); return look(tab, count) }
+
+        val (tab, phone) = visit()
+        assertTrue("$phone", !phone.first && phone.second < 700)
+        val computer = switch(tab)
+        assertTrue("$computer", computer.first && computer.second > 900)
+        Thread.sleep(800)
+        picture("desktop")
+        call("showMenu")
+        Thread.sleep(1200)
+        picture("desktop-menu")
+        tools.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+        val (again, later) = visit()
+        assertEquals("Another tab remembers it", computer, later)
+        assertEquals("Back to the phone's page", phone, switch(again))
+
+        // What is chosen in a private tab stays there.
+        val (hidden, first) = visit(isPrivate = true)
+        assertEquals(phone.first, first.first)
+        assertTrue(switch(hidden).first)
+        assertTrue("Nothing is kept of it", !Memory.isDesktop(website.address))
+        assertEquals(phone.first, visit(isPrivate = true).second.first)
+
+        onScreen { Memory.allDesktop = true }
+        assertTrue("Every website", visit().second.first)
+        onScreen { Memory.allDesktop = false }
+        assertEquals(phone, visit().second)
+        note("Desktop site: the page saw a window ${phone.second} wide on the phone and ${computer.second} as on a computer, remembered for the website and forgotten in a private tab")
     }
 
     private fun screenOrApp(): android.content.Context = activity<Activity>() ?: app

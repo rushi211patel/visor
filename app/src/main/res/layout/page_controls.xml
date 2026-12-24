@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Over a video that a page shows in full screen. The page has its own controls at the top, at the bottom and in the middle, so these are at the edge. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/page_controls" android:layout_width="match_parent" android:layout_height="match_parent">
+    <TextView android:id="@+id/hint" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_gravity="top|center_horizontal" android:layout_marginTop="58dp" android:gravity="center" android:paddingHorizontal="14dp" android:background="@drawable/hint" android:fontFamily="@font/archivo_bold" android:textSize="13sp" android:textColor="@color/white" android:accessibilityLiveRegion="polite" android:visibility="gone" />
+    <LinearLayout android:id="@+id/buttons" android:layout_width="48dp" android:layout_height="wrap_content" android:layout_gravity="end|center_vertical" android:layout_marginEnd="10dp" android:orientation="vertical" android:background="@drawable/film_pill">
+        <ImageButton android:id="@+id/lock" style="@style/FilmTool" android:src="@drawable/ic_secure" android:contentDescription="@string/lock" />
+        <ImageButton android:id="@+id/fit" style="@style/FilmTool" android:src="@drawable/ic_fit" android:tint="@color/film_tool" android:contentDescription="@string/fill_screen" />
+        <ImageButton android:id="@+id/speed" style="@style/FilmTool" android:src="@drawable/ic_speed" android:tint="@color/film_tool" />
+    </LinearLayout>
+    <TextView android:id="@+id/unlock" style="@style/Label" android:layout_height="48dp" android:layout_gravity="bottom|center_horizontal" android:layout_marginBottom="24dp" android:paddingHorizontal="22dp" android:background="@drawable/button_action"
+        android:drawableStart="@drawable/ic_secure" android:drawableTint="@color/ink" android:textColor="@color/ink" android:text="@string/unlock" android:visibility="gone" />
+</FrameLayout>

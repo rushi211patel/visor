@@ -3,7 +3,9 @@
     android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/background"
     android:focusableInTouchMode="true" android:descendantFocusability="beforeDescendants">
 
-    <org.mozilla.geckoview.GeckoView android:id="@+id/page" android:layout_width="match_parent" android:layout_height="match_parent" android:layout_marginBottom="@dimen/page_bar" />
+    <app.visor.PageFrame android:id="@+id/page_frame" android:layout_width="match_parent" android:layout_height="match_parent" android:layout_marginBottom="@dimen/page_bar">
+        <org.mozilla.geckoview.GeckoView android:id="@+id/page" android:layout_width="match_parent" android:layout_height="match_parent" />
+    </app.visor.PageFrame>
     <include android:id="@+id/home" layout="@layout/home" />
     <androidx.recyclerview.widget.RecyclerView android:id="@+id/open_tabs" android:layout_width="match_parent" android:layout_height="match_parent"
         android:paddingHorizontal="12dp" android:clipToPadding="false" android:visibility="gone" />
@@ -99,4 +101,6 @@
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>
+
+    <include android:id="@+id/over" layout="@layout/page_controls" android:visibility="gone" />
 </FrameLayout>

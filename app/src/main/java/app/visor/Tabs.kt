@@ -25,12 +25,46 @@ class Tab(var url: String = "", var title: String = "", val isPrivate: Boolean =
     var canGoForward = false
     var progress = 100
     var isSecure = false
+
+    /** Whether websites get to know this tab as one on a computer, with a computer's wide window. */
     var isDesktop = false
+        private set(on) {
+            if (on == field) return
+            field = on
+            session.settings.userAgentMode = if (on) GeckoSessionSettings.USER_AGENT_MODE_DESKTOP else GeckoSessionSettings.USER_AGENT_MODE_MOBILE
+            session.settings.viewportMode = if (on) GeckoSessionSettings.VIEWPORT_MODE_DESKTOP else GeckoSessionSettings.VIEWPORT_MODE_MOBILE
+        }
+    /** What was chosen in a private tab goes with it. All other choices are in [Memory]. */
+    private val desktopHere = HashMap<String, Boolean>()
+
+    /** Before [url] opens: the way that was chosen for its website. */
+    fun prepare(url: String) {
+        if (url.startsWith("http")) isDesktop = (if (desktopHere.isEmpty()) null else desktopHere[Address.site(url)]) ?: Memory.isDesktop(url)
+    }
+
+    /** From now on, the website on this tab opens as on a computer, or no longer does. */
+    fun chooseDesktop(on: Boolean) {
+        val site = Address.site(url)
+        if (isPrivate) desktopHere[site] = on else Memory.setDesktop(site, on)
+        isDesktop = on
+        val wide = Address.forComputer(url)
+        // The page for phones is not one to go back to: it would lead here again.
+        if (on && wide != url) session.load(GeckoSession.Loader().uri(wide).flags(GeckoSession.LOAD_FLAGS_REPLACE_HISTORY))
+        // Without the copy that the browser kept, or the same page would come back.
+        else session.reload(GeckoSession.LOAD_FLAGS_BYPASS_CACHE)
+    }
+
+    /** A page that was opened from a private tab belongs to the same visit. */
+    fun follow(parent: Tab) { if (isPrivate && parent.isPrivate) desktopHere += parent.desktopHere }
+
     /** The address as typed without "https://", to be tried without encryption if the website has none. */
     var guessed: String? = null
     var blocker: WebExtension.Action? = null
     /** What the page itself is playing. */
     var media: MediaSession? = null
+
+    /** The way to the video that fills the screen on this page. */
+    var film: WebExtension.Port? = null
 
     /** The panel with the found video is folded away, by the user or by reading on. */
     var isFoundSmall = false
@@ -48,7 +82,8 @@ class Tab(var url: String = "", var title: String = "", val isPrivate: Boolean =
         val past = state?.takeIf { isReturning && it.isNotEmpty() }
         waiting = null
         isReturning = false
-        if (past != null) session.restoreState(past) else session.loadUri(url)
+        prepare(url)
+        if (past != null) session.restoreState(past) else session.loadUri(if (isDesktop) Address.forComputer(url) else url)
     }
 
     val isHome get() = url.isEmpty()

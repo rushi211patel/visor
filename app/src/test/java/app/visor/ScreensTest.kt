@@ -14,8 +14,10 @@ import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadProgress
 import androidx.media3.exoplayer.offline.DownloadRequest
 import app.visor.databinding.BrowserBinding
+import app.visor.databinding.PageControlsBinding
 import app.visor.databinding.PlayerBinding
 import app.visor.databinding.SegmentBinding
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -87,6 +89,31 @@ abstract class ScreensTest(private val theme: String) {
         view.navHome.isActivated = true
         Home(view.home, object : Home.Actions {}).run { showPrivate(Memory.sites); showShield(Engine.Shield.ON) }
         draw(view.root, "home-private")
+    }
+
+    @Test fun `each film on the start screen has a cross, and one word clears them all`() {
+        val done = mutableListOf<String>()
+        val view = browser().home
+        val home = Home(view, object : Home.Actions {
+            override fun play(film: Memory.Film?) { done += "play ${film?.title}" }
+            override fun forget(film: Memory.Film) { done += "forget ${film.title}" }
+            override fun clearFilms() { done += "clear" }
+        })
+        val films = listOf("One", "Two", "Three").map { Memory.Film(it, it, false, 60_000, 600_000) }
+        home.show(films, emptyList(), emptyList())
+        view.remove.performClick()
+        view.films.getChildAt(1).run { findViewById<View>(R.id.remove).performClick(); performClick() }
+        view.watchingClear.performClick()
+        assertEquals(listOf("forget One", "forget Three", "play Three", "clear"), done)
+        assertEquals("Remove One", view.remove.contentDescription)
+
+        // One film is at the top, and nothing below it. Without a film there is nothing to remove.
+        home.show(films.take(1), emptyList(), emptyList())
+        assertEquals(listOf(true, false, false), listOf(view.remove, view.watching, view.filmsLine).map { it.isVisible })
+        home.show(emptyList(), emptyList(), emptyList())
+        assertEquals(listOf(false, false), listOf(view.remove, view.watching).map { it.isVisible })
+        home.showPrivate(emptyList())
+        assertEquals(false, view.remove.isVisible)
     }
 
     @Test fun page() {
@@ -205,9 +232,13 @@ abstract class ScreensTest(private val theme: String) {
         drawSheet("language")
         Sheet(activity, "Night of the Living Dead", "No video found yet. Start it on the page, and Play and Save appear.")
             .setTools(Sheet.Tool("Forward", R.drawable.ic_forward, isOn = false) {}, Sheet.Tool("Reload", R.drawable.ic_reload) {}, Sheet.Tool("Add", R.drawable.ic_add) {}, Sheet.Tool("Find", R.drawable.ic_find) {}, Sheet.Tool("Share", R.drawable.ic_share) {})
-            .show(listOf(Row("New tab", icon = R.drawable.ic_add, onClick = {}), Row("New private tab", icon = R.drawable.ic_private, onClick = {}), Row("Home", icon = R.drawable.ic_home, onClick = {}), Row("Videos", icon = R.drawable.ic_film, onClick = {}),
-                Row("History", icon = R.drawable.ic_clock, onClick = {}), Row("Text size of websites", "100%", R.drawable.ic_text, onClick = {}), Row("Desktop version", "On for this tab", R.drawable.ic_globe, isChosen = true, onClick = {})))
+            .show(listOf(Row("Desktop site", "Show archive.org as on a computer", R.drawable.ic_desktop, isOn = true, onClick = {}), Row("New tab", icon = R.drawable.ic_add, onClick = {}), Row("New private tab", icon = R.drawable.ic_private, onClick = {}), Row("Home", icon = R.drawable.ic_home, onClick = {}), Row("Videos", icon = R.drawable.ic_film, onClick = {}),
+                Row("History", icon = R.drawable.ic_clock, onClick = {}), Row("Text size of websites", "100%", R.drawable.ic_text, onClick = {})))
         drawSheet("more")
+        Sheet(activity, "More").show(listOf(Row("History", icon = R.drawable.ic_clock, onClick = {}), Row("Clear history", icon = R.drawable.ic_delete, onClick = {}), Row("Protection", "Ads, trackers, pop-ups and private tabs", R.drawable.ic_shield, onClick = {}),
+            Row("Quality for saving", "Original", R.drawable.ic_settings, onClick = {}), Row("Text size of websites", "100%", R.drawable.ic_text, onClick = {}), Row("Desktop site", "Show every website as on a computer", R.drawable.ic_desktop, isOn = false, onClick = {}),
+            Row("Your websites", "Change what is on the start screen", R.drawable.ic_globe, onClick = {}), Row("Check for updates", "This is Visor 1.4", R.drawable.ic_reload, onClick = {})))
+        drawSheet("more-start")
         Sheet(activity, "Episode 4: The return", shortAddress("https://archive.org/details/episode-4")).show(listOf(Row("Open in the background", "What you see now stays", R.drawable.ic_behind, onClick = {}), Row("Open in a new tab", icon = R.drawable.ic_add, onClick = {}),
             Row("Open in a private tab", icon = R.drawable.ic_private, onClick = {}), Row("Copy the link", icon = R.drawable.ic_copy, onClick = {}), Row("Share", icon = R.drawable.ic_share, onClick = {}), Row("Save the picture", icon = R.drawable.ic_picture, onClick = {})))
         drawSheet("link")
@@ -306,6 +337,20 @@ abstract class ScreensTest(private val theme: String) {
         view.problemLower.isVisible = true
         view.problemLower.text = activity.getString(R.string.play_lower, 720)
         draw(view.root, "problem-lower", 1720, 822)
+    }
+
+    /** What Visor lays over a page whose video fills the screen. The page's own controls are only hinted at. */
+    @Test fun pageInFullScreen() {
+        val view = PageControlsBinding.inflate(activity.layoutInflater)
+        view.root.background = android.graphics.drawable.BitmapDrawable(activity.resources, picture("sintel"))
+        view.hint.text = "Volume 60%"
+        view.hint.isVisible = true
+        view.fit.isActivated = true
+        draw(view.root, "page-full", 1720, 822)
+        view.buttons.isVisible = false
+        view.hint.isVisible = false
+        view.unlock.isVisible = true
+        draw(view.root, "page-locked", 1720, 822)
     }
 
     @Test fun icon() {

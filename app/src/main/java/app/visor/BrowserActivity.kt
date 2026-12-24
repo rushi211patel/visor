@@ -22,6 +22,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
+import androidx.core.view.ViewCompat
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
@@ -35,7 +36,6 @@ import org.json.JSONObject
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
-import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.GeckoWebExecutor
 import org.mozilla.geckoview.MediaSession
@@ -67,6 +67,7 @@ class BrowserActivity : ComponentActivity() {
     private lateinit var protection: Protection
     private lateinit var suggestions: Rows
     private lateinit var prompts: Prompts
+    private lateinit var controls: PageControls
     private val hideMessage = Runnable {
         view.message.isVisible = false
         val gone = onMessageGone
@@ -89,7 +90,8 @@ class BrowserActivity : ComponentActivity() {
         super.onCreate(state)
         view = BrowserBinding.inflate(layoutInflater)
         setContentView(view.root)
-        view.root.keepClearOfBars { isOpen -> isKeyboardOpen = isOpen; layBar() }
+        view.root.keepClearOfBars(view.over.root, { isFullScreen }) { isOpen -> isKeyboardOpen = isOpen; layBar() }
+        controls = PageControls(this, view.pageFrame, view.over)
         prompts = Prompts(this)
         home = Home(view.home, homeActions)
         history = History(this, historyActions)
@@ -114,6 +116,8 @@ class BrowserActivity : ComponentActivity() {
         val isNew = Tabs.all.isEmpty()
         if (isNew) {
             Export.clearLeftovers()
+            // Stills of films that were cleared, if Visor was closed before Undo had gone.
+            Pictures.clear(Downloads.all().map { it.request.id } + Memory.films.map { it.key })
             Memory.openTabs.forEach { visit -> Tabs.all += Tab(visit.url, visit.title, false).apply { waiting = visit.url } }
             Tabs.all += Tab()
         }
@@ -265,6 +269,7 @@ class BrowserActivity : ComponentActivity() {
         when {
             isTyping -> stopTyping()
             isFinding -> { stopFinding(); refresh() }
+            controls.isLocked -> controls.showUnlock()
             isFullScreen -> tab.session.exitFullScreen()
             screen == Screen.VIDEOS && videos.goBack() -> Unit
             screen != Screen.WEB -> go(Screen.WEB)
@@ -306,6 +311,7 @@ class BrowserActivity : ComponentActivity() {
     /** A tab that was opened from a page stands next to it, after the others from there. */
     private fun newTab(isPrivate: Boolean, parent: Tab? = null) = Tab(isPrivate = isPrivate).also { new ->
         new.parent = parent
+        parent?.let(new::follow)
         val place = Tabs.all.indexOfLast { parent != null && (it === parent || it.parent === parent) }
         Tabs.all.add(if (place < 0) Tabs.all.size else place + 1, new)
         connect(new)
@@ -323,7 +329,8 @@ class BrowserActivity : ComponentActivity() {
         // It loads, but plays nothing until it is on the screen.
         new.session.setActive(false)
         Engine.runtime.webExtensionController.setTabActive(new.session, false)
-        new.session.loadUri(url)
+        new.waiting = url
+        new.load()
         Tabs.remember()
         refresh()
         // The number of tabs moves, so it is clear where the page went.
@@ -420,6 +427,8 @@ class BrowserActivity : ComponentActivity() {
         override fun addSite() = this@BrowserActivity.addSite()
         override fun play(film: Memory.Film?) = if (film == null) startTyping() else continueFilm(film)
         override fun hold(film: Memory.Film) = showFilm(film)
+        override fun forget(film: Memory.Film) = forgetFilms(listOf(film))
+        override fun clearFilms() = forgetFilms(Memory.films)
         override fun showHistory() = history.show()
         override fun clearVisits() = history.clear { true }
         // The start screen shows one line for each website. All its pages go, or the next one would take the place of this one.
@@ -450,6 +459,8 @@ class BrowserActivity : ComponentActivity() {
                 // Some pages go to the next video without loading anew.
                 if (url.substringBefore('?') != tab.url.substringBefore('?')) tab.startFresh()
                 tab.url = url
+                // Going back may lead to another website.
+                tab.prepare(url)
                 changed(tab)
             }
 
@@ -457,7 +468,10 @@ class BrowserActivity : ComponentActivity() {
             override fun onCanGoForward(session: GeckoSession, canGoForward: Boolean) { tab.canGoForward = canGoForward }
 
             override fun onLoadRequest(session: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny> = when (Uri.parse(request.uri).scheme) {
-                "http", "https", "about", "data", "blob", "moz-extension", "javascript" -> GeckoResult.allow()
+                "http", "https", "about", "data", "blob", "moz-extension", "javascript" -> {
+                    if (request.target != GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW) tab.prepare(request.uri)
+                    GeckoResult.allow()
+                }
                 "mailto", "tel" -> { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(request.uri))) }; GeckoResult.deny() }
                 else -> { tell("This page tried to open another app. Visor stayed here."); GeckoResult.deny() }
             }
@@ -511,6 +525,17 @@ class BrowserActivity : ComponentActivity() {
                     return null
                 }
             }, "tab")
+            // Open for as long as a video of this page fills the screen.
+            addons.setMessageDelegate(finder, object : WebExtension.MessageDelegate {
+                override fun onConnect(port: WebExtension.Port) {
+                    tab.film = port
+                    port.setDelegate(object : WebExtension.PortDelegate {
+                        override fun onPortMessage(message: Any, port: WebExtension.Port) { if (message is JSONObject && port === tab.film && tab === this@BrowserActivity.tab) controls.receive(message) }
+                        override fun onDisconnect(port: WebExtension.Port) { if (port === tab.film) { tab.film = null; if (tab === this@BrowserActivity.tab) controls.follow(null) } }
+                    })
+                    if (isFullScreen && tab === this@BrowserActivity.tab) controls.follow(port)
+                }
+            }, "screen")
         }
         Engine.blocker?.let { blocker ->
             addons.setActionDelegate(blocker, object : WebExtension.ActionDelegate {
@@ -539,7 +564,7 @@ class BrowserActivity : ComponentActivity() {
         val target = Uri.parse(url).host.orEmpty()
         val isSignIn = target in listOf("accounts.google.com", "appleid.apple.com", "www.facebook.com", "login.microsoftonline.com", "github.com")
         if (isAllowed || site in allowedWindows || isSignIn || target.isNotEmpty() && Network.site(target) == site) {
-            val opened = newTab(from.isPrivate, from).apply { this.url = url.takeIf { it.startsWith("http") } ?: from.url }
+            val opened = newTab(from.isPrivate, from).apply { this.url = url.takeIf { it.startsWith("http") } ?: from.url; prepare(this.url) }
             showWhenOpen(opened)
             return GeckoResult.fromValue(opened.session)
         }
@@ -574,7 +599,11 @@ class BrowserActivity : ComponentActivity() {
     private fun setFullScreen(on: Boolean) {
         isFullScreen = on
         showBars(!on)
+        controls.follow(if (on) tab.film else null)
         if (!on) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        // Beside the camera, black belongs to the film. Visor's blue would look like a strip on it.
+        view.root.setBackgroundColor(getColor(if (on) R.color.black else R.color.background))
+        ViewCompat.requestApplyInsets(view.root)
         refresh()
     }
 
@@ -637,7 +666,7 @@ class BrowserActivity : ComponentActivity() {
         view.navMore.mark(false)
         view.nav.updatePadding(top = if (view.field.isVisible || view.tabsRow.isVisible) 0 else (6 * resources.displayMetrics.density).toInt())
         val room = if (hasBar) resources.getDimensionPixelSize(R.dimen.page_bar) else 0
-        if ((view.page.layoutParams as FrameLayout.LayoutParams).bottomMargin != room) view.page.updateLayoutParams<FrameLayout.LayoutParams> { bottomMargin = room }
+        if ((view.pageFrame.layoutParams as FrameLayout.LayoutParams).bottomMargin != room) view.pageFrame.updateLayoutParams<FrameLayout.LayoutParams> { bottomMargin = room }
         showFieldButton()
         showFound()
     }
@@ -731,14 +760,18 @@ class BrowserActivity : ComponentActivity() {
         sheet.show(listOfNotNull(
             Row("Continue", icon = R.drawable.ic_play, onClick = { sheet.close(); continueFilm(film) }),
             if (film.key.startsWith("http") && !film.isSaved) Row("Open its page", icon = R.drawable.ic_globe, onClick = { sheet.close(); openInNewTab(film.key) }) else null,
-            Row("Remove from the start screen", icon = R.drawable.ic_close, onClick = {
-                sheet.close()
-                val films = Memory.films
-                Memory.forgetFilm(film.key)
-                refresh()
-                offerUndo("Removed ${film.title}", { films.reversed().forEach(Memory::watched); refresh() }) { if (!film.isSaved) Pictures.forget(film.key) }
-            }),
+            Row("Remove from the start screen", icon = R.drawable.ic_close, onClick = { sheet.close(); forgetFilms(listOf(film)) }),
         ))
+    }
+
+    /** Takes films off the start screen. Saved films stay saved. The stills of the others go once Undo is no longer offered. */
+    private fun forgetFilms(gone: List<Memory.Film>) {
+        val before = Memory.films
+        gone.forEach { Memory.forgetFilm(it.key) }
+        refresh()
+        offerUndo(gone.singleOrNull()?.let { "Removed ${it.title}" } ?: "Cleared ${gone.size} videos", { before.reversed().forEach(Memory::watched); refresh() }) {
+            gone.filter { film -> !film.isSaved && Memory.films.none { it.key == film.key } }.forEach { Pictures.forget(it.key) }
+        }
     }
 
     /** Adds a website to the start screen, and removes the ones that are there. */
@@ -948,7 +981,7 @@ class BrowserActivity : ComponentActivity() {
             val kept = Memory.sites.firstOrNull { it.url == tab.url }
             sheet.setTools(
                 Sheet.Tool("Forward", R.drawable.ic_forward, isOn = tab.canGoForward) { tab.session.goForward() },
-                if (tab.progress < 100) Sheet.Tool("Stop", R.drawable.ic_close) { tab.session.stop() } else Sheet.Tool("Reload", R.drawable.ic_reload) { tab.session.reload() },
+                if (tab.progress < 100) Sheet.Tool("Stop", R.drawable.ic_close) { tab.session.stop() } else Sheet.Tool("Reload", R.drawable.ic_reload) { tab.prepare(tab.url); tab.session.reload() },
                 Sheet.Tool(if (kept == null) "Add" else "Added", if (kept == null) R.drawable.ic_add else R.drawable.ic_check) {
                     if (kept != null) return@Tool removeSite(kept)
                     val sites = Memory.sites
@@ -959,14 +992,15 @@ class BrowserActivity : ComponentActivity() {
                 Sheet.Tool("Share", R.drawable.ic_share) { share(tab.url) },
             )
         }
-        sheet.show(if (isPage) listOf(
+        fun fill() { sheet.show(if (isPage) listOfNotNull(
+            if (!tab.url.startsWith("http")) null
+            else Row("Desktop site", "Show ${tab.host} as on a computer", R.drawable.ic_desktop, isOn = tab.isDesktop, onClick = choose(::switchDesktop)),
             Row("New tab", icon = R.drawable.ic_add, onClick = choose { goHome(Memory.has(Memory.Rule.PRIVATE)) }),
             Row("New private tab", icon = R.drawable.ic_private, onClick = choose { goHome(true) }),
             Row("Home", icon = R.drawable.ic_home, onClick = choose(::goHome)),
             Row("Videos", icon = R.drawable.ic_film, onClick = choose { go(Screen.VIDEOS) }),
             pages,
             textSize,
-            Row("Desktop version", if (tab.isDesktop) "On for this tab" else "", R.drawable.ic_globe, isChosen = tab.isDesktop, onClick = choose(::switchDesktop)),
         ) else listOfNotNull(
             Updates.next?.let { Row("Update to Visor ${it.name}", readableSize(it.toGet), R.drawable.ic_download, onClick = choose { showUpdate(it) }) },
             pages,
@@ -974,9 +1008,11 @@ class BrowserActivity : ComponentActivity() {
             Row("Protection", "Ads, trackers, pop-ups and private tabs", R.drawable.ic_shield, onClick = choose { go(Screen.PROTECTION) }),
             Row("Quality for saving", qualityName(Memory.downloadHeight), R.drawable.ic_settings, onClick = choose(::chooseQuality)),
             textSize,
+            Row("Desktop site", "Show every website as on a computer", R.drawable.ic_desktop, isOn = Memory.allDesktop, onClick = { Memory.allDesktop = !Memory.allDesktop; fill() }),
             Row("Your websites", "Change what is on the start screen", R.drawable.ic_globe, onClick = choose(::addSite)),
             if (Updates.isPossible && Updates.next == null) Row("Check for updates", "This is Visor ${BuildConfig.VERSION_NAME}", R.drawable.ic_reload, onClick = choose(::checkForUpdate)) else null,
-        ))
+        )) }
+        fill()
     }
 
     private fun chooseTextSize() {
@@ -993,10 +1029,8 @@ class BrowserActivity : ComponentActivity() {
     }
 
     private fun switchDesktop() {
-        tab.isDesktop = !tab.isDesktop
-        tab.session.settings.userAgentMode = if (tab.isDesktop) GeckoSessionSettings.USER_AGENT_MODE_DESKTOP else GeckoSessionSettings.USER_AGENT_MODE_MOBILE
-        tab.session.settings.viewportMode = if (tab.isDesktop) GeckoSessionSettings.VIEWPORT_MODE_DESKTOP else GeckoSessionSettings.VIEWPORT_MODE_MOBILE
-        tab.session.reload()
+        tab.chooseDesktop(!tab.isDesktop)
+        tell("Desktop site is ${if (tab.isDesktop) "on" else "off"} for ${Address.site(tab.url)}")
     }
 
     private fun qualityName(height: Int) = if (height == ORIGINAL) "Original" else "Up to ${height}p"

@@ -21,6 +21,8 @@ export class Firefox {
     cpSync(fileURLToPath(new URL('../../app/src/main/assets/finder', import.meta.url)), addon, { recursive: true });
     const change = (name, edit) => writeFileSync(join(addon, name), edit(readFileSync(join(addon, name), 'utf8')));
     change('background.js', text => text.replace("browser.runtime.sendNativeMessage('finder', message)", `(globalThis.line = (globalThis.line || Promise.resolve()).then(() => fetch('${listen}', { method: 'POST', body: JSON.stringify(message) })))`));
+    change('full.js', text => text.replace("browser.runtime.connectNative('screen')", `(app => { app({ event: 'screen', isOpen: true }); return { postMessage: message => app({ event: 'screen', ...message }), disconnect: () => app({ event: 'screen', isOpen: false }), onMessage: { addListener: listen => addEventListener('visor', ({ detail }) => listen(JSON.parse(detail))) }, onDisconnect: { addListener() {} } }; })(message => browser.runtime.sendMessage({ visor: message }))`));
+    change('background.js', text => text + "\nbrowser.runtime.onMessage.addListener(message => { if (message?.visor) report(message.visor); });");
     change('manifest.json', text => text.replace(', "nativeMessagingFromContent", "geckoViewAddons"', ''));
     mkdirSync(profile);
     writeFileSync(join(profile, 'user.js'), ['media.autoplay.default", 0', 'app.update.enabled", false', 'browser.shell.checkDefaultBrowser", false', 'datareporting.policy.dataSubmissionEnabled", false', 'network.captive-portal-service.enabled", false', 'network.connectivity-service.enabled", false'].map(line => `user_pref("${line});`).join('\n'));
@@ -41,7 +43,8 @@ export class Firefox {
     const { capabilities } = await self.call('session.new', { capabilities: {} });
     self.version = capabilities.browserVersion;
     await self.call('webExtension.install', { extensionData: { type: 'path', path: addon } });
-    self.tab = (await self.call('browsingContext.getTree', {})).contexts[0].context;
+    // Unlike the first tab, a new one is in front, and only there may a page fill the screen.
+    self.tab = (await self.call('browsingContext.create', { type: 'tab', background: false })).context;
     return self;
   }
 
@@ -62,6 +65,12 @@ export class Firefox {
     const { result, exceptionDetails } = await this.call('script.evaluate', { expression: script, target: { context: this.tab }, awaitPromise: true, userActivation: true });
     if (exceptionDetails) throw new Error(exceptionDetails.text);
     return result.value;
+  }
+
+  /** Clicks the way a person does, because some things only a person may start. */
+  async click(x, y, context = this.tab) {
+    const move = { type: 'pointerMove', x, y }, press = ['pointerDown', 'pointerUp'].map(type => ({ type, button: 0 }));
+    await this.call('input.performActions', { context, actions: [{ type: 'pointer', id: 'finger', actions: [move, ...press] }] });
   }
 
   /** Waits for a report since number [from] that [fits]. */

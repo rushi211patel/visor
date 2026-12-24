@@ -9,5 +9,6 @@
         <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="15sp" android:textColor="@color/text" android:maxLines="2" android:ellipsize="end" />
         <TextView android:id="@+id/detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:textSize="13sp" android:textColor="@color/soft" android:maxLines="4" android:ellipsize="end" />
     </LinearLayout>
+    <Switch android:id="@+id/toggle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="10dp" android:clickable="false" android:focusable="false" android:importantForAccessibility="no" android:background="@null" android:thumb="@drawable/switch_thumb" android:track="@drawable/switch_track" android:switchMinWidth="48dp" android:showText="false" android:thumbTextPadding="0dp" android:visibility="gone" />
     <ImageButton android:id="@+id/action" style="@style/Tool" android:layout_width="44dp" />
 </LinearLayout>

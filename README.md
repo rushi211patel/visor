@@ -12,10 +12,11 @@ A browser for Android with strong ad blocking that finds the videos on a page, p
 
 Scrolling down folds the orange line into a small button. Tap that to open it again.
 
-The visor on the start screen continues the film watched last, and "Continue watching" has up to nine more. Hold one to remove it. "Add site" puts a website on the start screen.
+The visor on the start screen continues the film watched last, and "Continue watching" has up to nine more. The cross removes one, and "Clear" removes all of them, with the one at the top. Undo brings them back. "Add site" puts a website on the start screen.
 
 ### Tabs
 
+- "Desktop site" under More shows a website as on a computer. Visor remembers that for the website. In a private tab, it is forgotten when the tab closes. The same switch under More on the start screen is for all websites.
 - Hold a link to open it in the background, in a new tab or in a private tab. In the background, the page on the screen stays as it is.
 - Tabs shows a picture of every page. Close one with its cross or slide it away. "Close all" closes them together.
 - After closing, Undo brings back one tab or all of them, with their earlier pages. "Closed lately" keeps the last 20 until Visor closes. Private tabs come back only with Undo.
@@ -45,6 +46,10 @@ While a video is being saved, its card shows the speed and the time that is left
 - The next episode of a series starts by itself after five seconds. A tap on the film stops that.
 - The timer stops the film after a while or at its end. Subtitles can also come from a file on the phone.
 - The lock keeps the screen from reacting to touches.
+
+### Videos that stay on their website
+
+Some videos only play on their own page. Put one in full screen with the website's own button, and Visor adds its controls on top: slide up or down on the left for brightness and on the right for volume, move two fingers apart to fill the screen, and use the buttons at the right edge for the lock, filling the screen and the speed. A tap shows the buttons. The website's own controls keep working.
 
 The colours follow the phone's light or dark theme.
 
@@ -152,6 +157,7 @@ The finder is also tested in the real engine, against a small website with test 
 | `assets/finder/` | Browser add-on that sees which videos a page loads or names |
 | `Engine.kt` | Firefox's engine (GeckoView), its privacy rules, uBlock Origin and the finder |
 | `BrowserActivity.kt`, `Tabs.kt`, `Prompts.kt` | The browser and its bottom bar |
+| `PageControls.kt`, `assets/finder/full.js` | Brightness, volume, zoom, lock and speed over a website's video in full screen |
 | `Home.kt`, `VisorView.kt` | The start screen and its picture |
 | `TabsScreen.kt`, `History.kt` | All tabs with their pictures, the history and clearing it |
 | `Protection.kt` | The protection screen and its switches |

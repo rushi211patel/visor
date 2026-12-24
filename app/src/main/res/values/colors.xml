@@ -20,6 +20,7 @@
     <color name="ink">#0B1538</color>
     <color name="ice">#A9DEFA</color>
     <color name="white">#FFFFFF</color>
+    <color name="black">#000000</color>
     <color name="night_bar">#17244F</color>
     <color name="night_field">#25376F</color>
     <color name="action">#FF7430</color>
