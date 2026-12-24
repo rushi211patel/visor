@@ -68,6 +68,8 @@ browser.webRequest.onHeadersReceived.addListener(details => {
   const { asked = url, askedCookie = '', time = Infinity, ...question } = sent.get(requestId) || { referer: refererFor(details.documentUrl || '', url), agent: navigator.userAgent };
   // A slow answer to the page before. It has nothing to do with this one.
   if (request !== 'main_frame' && (time < pageOf(tab).opened || details.tabId >= 0 && isOld(tab, frameId, details.documentUrl))) return;
+  // The contents come later than this answer. By then, another page may be open.
+  const page = pageOf(tab), isHere = () => pages.get(tab) === page;
   const frames = details.tabId >= 0 ? framesFrom(tab, frameId) : [0];
   const range = /(?:bytes )?(\d+)-\d+\/(\d+|\*)$/.exec(header(details.responseHeaders, 'content-range'));
   const size = Number(range?.[2]) || (statusCode === 200 && Number(header(details.responseHeaders, 'content-length'))) || 0;
@@ -90,7 +92,7 @@ browser.webRequest.onHeadersReceived.addListener(details => {
     if (kind === 'file') {
       copy.disconnect();
       const { isPiece, isSilent } = readStart(new Uint8Array(data));
-      if (!isPiece) show({ ...video, isSilent });
+      if (!isPiece && isHere()) show({ ...video, isSilent });
       return;
     }
     if (!isSettings) kind ||= kindOfText(new TextDecoder().decode(data.slice(0, 600)));
@@ -100,12 +102,13 @@ browser.webRequest.onHeadersReceived.addListener(details => {
   };
   copy.onstop = () => {
     copy.close();
+    if (!isHere()) return;
     // The settings of a player name every quality, also the ones that the page does not play.
     if (isSettings) return keepSets(tab, versionsIn(text).map(set => set.map(item => ({ ...item, url: new URL(item.url, details.documentUrl || url).href }))));
     const found = kind && kind !== 'file' && readPlaylist(kind, text, url);
     if (found) show({ ...video, kind, ...found });
   };
-  copy.onerror = () => { if (isKnown) show(video); };
+  copy.onerror = () => { if (isKnown && isHere()) show(video); };
 }, everything, ['blocking', 'responseHeaders']);
 
 for (const event of ['onCompleted', 'onErrorOccurred']) browser.webRequest[event].addListener(({ requestId }) => sent.delete(requestId), everything);

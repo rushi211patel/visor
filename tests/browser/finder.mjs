@@ -93,6 +93,14 @@ page('what the page before still asks for while the next one is on its way', asy
   assert.deepEqual(seen(from), []);
 });
 
+page('what the page before had begun to get when the next one answered', async () => {
+  await firefox.open(site.first + '/dripping');
+  await pause(500);
+  const from = await firefox.open(site.second + '/late');
+  await pause(900);
+  assert.deepEqual(seen(from).map(({ url }) => url), []);
+});
+
 page('a page that changes without loading anew', async () => {
   const from = await firefox.open(site.first + '/app');
   await firefox.waitFor('the first film', from, isVideo);
