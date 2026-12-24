@@ -46,6 +46,8 @@
             </LinearLayout>
         </FrameLayout>
     </FrameLayout>
+    <TextView android:id="@+id/restart" style="@style/Label" android:layout_height="48dp" android:layout_gravity="bottom|start" android:layout_marginBottom="112dp" android:layout_marginStart="24dp" android:paddingHorizontal="16dp" android:background="@drawable/hint"
+        android:textSize="14sp" android:textColor="@color/white" android:drawableTint="@color/white" android:stateListAnimator="@animator/press" android:visibility="gone" />
     <TextView android:id="@+id/up_next" style="@style/Button" android:layout_height="48dp" android:layout_gravity="bottom|end" android:layout_marginBottom="112dp" android:layout_marginEnd="24dp" android:maxWidth="360dp" android:drawableStart="@drawable/ic_next" android:ellipsize="end" android:visibility="gone" />
     <TextView android:id="@+id/unlock" style="@style/Button" android:layout_height="52dp" android:layout_gravity="bottom|center_horizontal" android:layout_marginBottom="24dp"
         android:drawableStart="@drawable/ic_secure" android:text="@string/unlock" android:visibility="gone" />

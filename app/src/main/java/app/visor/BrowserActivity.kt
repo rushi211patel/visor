@@ -1,7 +1,9 @@
 package app.visor
 
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.ColorStateList
@@ -19,6 +21,7 @@ import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.view.textclassifier.TextClassifier
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
@@ -56,6 +59,7 @@ class BrowserActivity : ComponentActivity() {
         // From the menu that opens when Visor's icon is held.
         const val NEW_TAB = "app.visor.NEW_TAB"
         const val PRIVATE_TAB = "app.visor.PRIVATE_TAB"
+        const val IN_SETTINGS = "settings"
     }
 
     private lateinit var view: BrowserBinding
@@ -83,8 +87,14 @@ class BrowserActivity : ComponentActivity() {
     private val allowedWindows = mutableSetOf<String>()
     private val tab get() = Tabs.current
     private val isTyping get() = view.address.hasFocus()
+    private val settings by lazy { Settings(this, { qualityName(Memory.downloadHeight) }, ::chooseQuality, ::chooseTextSize) }
 
     // Starting and closing
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        wearTheme()
+    }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -98,7 +108,10 @@ class BrowserActivity : ComponentActivity() {
         saved = Saved(view.videos.saved, this, { tell(it) }, ::offerUndo)
         saved.openPage = { url, isPrivate -> load(homeTab(isPrivate), url) }
         videos = Videos(view.videos, this, saved) { tell(it) }
-        openTabs = TabsScreen(view.openTabs, tabActions)
+        videos.findVideo = { goHome() }
+        openTabs = TabsScreen(view.openTabs, view.tabsEmpty, tabActions)
+        view.typingEmpty.copied.setOnClickListener { pasteLink() }
+        view.typingEmpty.root.stayAtEnd()
         protection = Protection(view.protection, ::offerReload, ::allowAds, history::chooseClear, ::switchPrivate, ::showBlockerSettings, ::showAccess)
         suggestions = view.suggestions.showRows(fromBottom = true, asCards = true)
         connectButtons()
@@ -128,6 +141,13 @@ class BrowserActivity : ComponentActivity() {
         Downloads.continueUnfinished()
         Updates.onChange = { updateSheet?.refresh(); offerUpdate() }
         onBackPressedDispatcher.addCallback(this) { goBack() }
+        // Another theme builds the screen anew. The settings, where it was chosen, stay open.
+        if (state?.getBoolean(IN_SETTINGS) == true) view.root.post { settings.show() }
+    }
+
+    override fun onSaveInstanceState(state: Bundle) {
+        super.onSaveInstanceState(state)
+        state.putBoolean(IN_SETTINGS, settings.isOpen)
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); openLink(intent) }
@@ -149,7 +169,7 @@ class BrowserActivity : ComponentActivity() {
 
     override fun onStart() { super.onStart(); if (!tab.isHome) tab.session.setActive(true); go(screen) }
     override fun onResume() { super.onResume(); Updates.check(); offerUpdate() }
-    override fun onStop() { super.onStop(); hideMessage.run(); view.root.removeCallbacks(hideMessage); videos.stop(); Tabs.remember(); tab.session.setActive(false) }
+    override fun onStop() { super.onStop(); hideMessage.run(); view.root.removeCallbacks(hideMessage); videos.stop(); Tabs.remember(); tab.session.setActive(false); controls.keep() }
     override fun onDestroy() { super.onDestroy(); view.page.releaseSession() }
 
     override fun onConfigurationChanged(config: Configuration) { super.onConfigurationChanged(config); placeBar(); refresh() }
@@ -206,7 +226,7 @@ class BrowserActivity : ComponentActivity() {
     private fun padLists() = view.run {
         val top = if (tabsRow.isVisible) tabsRow.top else bar.top
         val space = stack.height - top + (14 * resources.displayMetrics.density).toInt()
-        listOf(home.root, openTabs, videos.saved, videos.phone, protection.root, suggestions).forEach { list -> if (list.paddingBottom != space) list.post { list.updatePadding(bottom = space) } }
+        listOf(home.root, openTabs, tabsEmpty.root, videos.saved, videos.savedEmpty.root, videos.phone, protection.root, suggestions, typingEmpty.root).forEach { list -> if (list.paddingBottom != space) list.post { list.updatePadding(bottom = space) } }
     }
 
     /** On a wide screen the bar stays as wide as two thumbs reach. */
@@ -419,6 +439,7 @@ class BrowserActivity : ComponentActivity() {
 
     private val tabActions = object : TabsScreen.Actions {
         override fun open(tab: Tab) { go(Screen.WEB); show(tab) }
+        override fun openSite(url: String) { go(Screen.WEB); load(homeTab(Memory.has(Memory.Rule.PRIVATE)), url) }
         override fun close(tabs: List<Tab>) = closeForNow(tabs)
         override fun reopen(tab: Tab) { putBack(tab); go(Screen.WEB); show(tab) }
         override fun forgetClosed() { val gone = Tabs.closed.toList(); Tabs.closed.clear(); refresh(); offerUndo("Closed tabs forgotten", { Tabs.closed.addAll(gone); refresh() }) }
@@ -632,7 +653,8 @@ class BrowserActivity : ComponentActivity() {
         view.suggestions.isVisible = isTyping
         val blocked = tab.blocker?.badgeText.orEmpty()
         if (view.home.root.isVisible) fillHome()
-        if (screen == Screen.TABS) fillTabs()
+        if (screen == Screen.TABS) fillTabs() else view.tabsEmpty.root.isVisible = false
+        if (!isTyping) view.typingEmpty.root.isVisible = false
         // The list of open apps shows a picture of each. Private pages and their names stay out of it.
         val canBeSeen = !tab.isPrivate && (screen != Screen.TABS || Tabs.all.none { it.isPrivate })
         if (Build.VERSION.SDK_INT >= 33 && canBeSeen != isInRecents) { isInRecents = canBeSeen; setRecentsScreenshotEnabled(canBeSeen) }
@@ -747,16 +769,17 @@ class BrowserActivity : ComponentActivity() {
         home.showShield(Engine.shield)
     }
 
-    private fun fillTabs() = openTabs.show(Tabs.pages, Tabs.closed, tab, resources.configuration.screenWidthDp)
+    private fun fillTabs() = openTabs.show(Tabs.pages, Tabs.closed, tab, resources.configuration.screenWidthDp, Memory.sites)
 
     /** Goes on where the film stopped: from the phone, from the link that is still known, or on its page. */
     private fun continueFilm(film: Memory.Film) {
         val download = if (film.isSaved) Downloads.find(film.key) else null
         val known = PlayerActivity.last?.takeIf { it.key == film.key }
+        // "Continue watching" says what it does, so it goes on where the film was, whatever is chosen for other videos.
         when {
-            download != null -> saved.play(download)
-            known != null -> PlayerActivity.open(this, known)
-            film.isOnPhone -> PlayerActivity.open(this, PlayerActivity.Item(Video(film.key, ON_PHONE, title = film.title), null))
+            download != null -> saved.play(download, continues = true)
+            known != null -> PlayerActivity.open(this, known.apply { continues = true })
+            film.isOnPhone -> PlayerActivity.open(this, PlayerActivity.Item(Video(film.key, ON_PHONE, title = film.title), null).apply { continues = true })
             film.isSaved -> { Memory.forgetFilm(film.key); refresh() }
             else -> { openInNewTab(film.key); tell("Opening its page. Play appears as soon as the video is ready.") }
         }
@@ -807,11 +830,36 @@ class BrowserActivity : ComponentActivity() {
         fun fits(url: String, title: String) = isUntouched || typed.isEmpty() || url.contains(typed, true) || title.contains(typed, true)
         val open = if (typed.isEmpty() || isUntouched) emptyList() else Tabs.pages.filter { it !== tab && it.isPrivate == tab.isPrivate && fits(it.url, it.title) }.take(3)
         val visits = Memory.visits.filter { page -> fits(page.url, page.title) && open.none { it.url == page.url } }.take(8)
-        suggestions.submitList(buildList {
+        val rows = buildList {
             if (typed.isNotEmpty() && !isUntouched) add(Row(typed, "Open or search", R.drawable.ic_search, onClick = { go(typed) }))
             open.forEach { add(Row(it.name, "Open tab · ${it.host}", R.drawable.ic_tabs, onClick = { stopTyping(); show(it) })) }
             visits.forEach { page -> add(page.toRow({ go(page.url) }, { stopTyping(); showPage(page.title, page.url) }) { Memory.forgetVisits { it.url == page.url }; suggest(view.address.text.toString()) }) }
-        })
+        }
+        suggestions.submitList(rows)
+        offerStart(isNothing = rows.isEmpty() && isTyping)
+    }
+
+    /** With nothing to suggest yet, the screen above the keyboard offers the user's websites and the link that was copied. */
+    private fun offerStart(isNothing: Boolean) = view.typingEmpty.run {
+        root.isVisible = isNothing
+        if (!isNothing) return@run
+        note.setText(if (tab.isPrivate) R.string.where_to_private else R.string.where_to_note)
+        art.isVisible = !resources.configuration.isShort
+        websites.showSites(Memory.sites) { go(it) }
+        copied.isVisible = hasCopiedLink()
+    }
+
+    /** Only what Android says about the clipboard is looked at. The text itself is read on a tap, and nowhere else. */
+    private fun hasCopiedLink(): Boolean {
+        val about = getSystemService(ClipboardManager::class.java).primaryClipDescription ?: return false
+        if (about.hasMimeType(ClipDescription.MIMETYPE_TEXT_URILIST)) return true
+        return Build.VERSION.SDK_INT >= 31 && about.classificationStatus == ClipDescription.CLASSIFICATION_COMPLETE && about.getConfidenceScore(TextClassifier.TYPE_URL) > 0.5f
+    }
+
+    /** A link may have been copied in another app since the field was opened. */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && isTyping) suggest(view.address.text.toString())
     }
 
     /** Says something above the bar. [otherwise] happens when the message goes and [action] was not taken. */
@@ -1014,22 +1062,21 @@ class BrowserActivity : ComponentActivity() {
             )),
             Row("Home", icon = R.drawable.ic_home, onClick = choose(::goHome)),
             textSize,
+            Row("Settings", "Theme, playback and saving", R.drawable.ic_settings, onClick = choose(settings::show)),
         ) else listOfNotNull(
             Updates.next?.let { Row("Update to Visor ${it.name}", readableSize(it.toGet), R.drawable.ic_download, onClick = choose { showUpdate(it) }) },
             pages,
             Row("Clear history", icon = R.drawable.ic_delete, onClick = choose(history::chooseClear)),
             Row("Protection", "Ads, trackers, pop-ups and private tabs", R.drawable.ic_shield, onClick = choose { go(Screen.PROTECTION) }),
-            Row("Quality for saving", qualityName(Memory.downloadHeight), R.drawable.ic_settings, onClick = choose(::chooseQuality)),
-            textSize,
-            Row("Desktop site", "Show every website as on a computer", R.drawable.ic_desktop, isOn = Memory.allDesktop, onClick = { Memory.allDesktop = !Memory.allDesktop; fill() }),
             Row("Your websites", "Change what is on the start screen", R.drawable.ic_globe, onClick = choose(::addSite)),
+            Row("Settings", "Theme, playback, saving and text size", R.drawable.ic_settings, onClick = choose(settings::show)),
             if (Updates.isPossible && Updates.next == null) Row("Check for updates", "This is Visor ${BuildConfig.VERSION_NAME}", R.drawable.ic_reload, onClick = choose(::checkForUpdate)) else null,
         )) }
         fill()
     }
 
-    private fun chooseTextSize() {
-        val sheet = Sheet(this, "Text size of websites", "Visor's own text follows the size you chose in Android.")
+    private fun chooseTextSize(done: () -> Unit = {}) {
+        val sheet = Sheet(this, "Text size of websites", "Visor's own text follows the size you chose in Android.").onClose(done)
         sheet.show(listOf(80, 90, 100, 110, 125, 150).map { size -> Row(if (size == 100) "Normal" else "$size%", isChosen = size == Memory.textSize, onClick = { sheet.close(); Memory.textSize = size; Engine.applyTextSize() }) })
     }
 
@@ -1048,8 +1095,8 @@ class BrowserActivity : ComponentActivity() {
 
     private fun qualityName(height: Int) = if (height == ORIGINAL) "Original" else "Up to ${height}p"
 
-    private fun chooseQuality() {
-        val sheet = Sheet(this, "Quality for saving", "Used when you tap Save. Original keeps the full picture and sound. The others save space and data.")
+    private fun chooseQuality(done: () -> Unit = {}) {
+        val sheet = Sheet(this, "Quality for saving", "Used when you tap Save. Original keeps the full picture and sound. The others save space and data.").onClose(done)
         sheet.show(listOf(ORIGINAL, 1080, 720, 480).map { height ->
             Row(qualityName(height), isChosen = height == Memory.downloadHeight, onClick = { Memory.downloadHeight = height; sheet.close() })
         })

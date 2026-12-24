@@ -3,6 +3,7 @@ package app.visor
 import android.content.Context
 import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
@@ -11,10 +12,16 @@ import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.text.style.TypefaceSpan
 import android.util.AttributeSet
+import android.view.MotionEvent
 import android.view.View
+import android.view.View.MeasureSpec
+import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.withStyledAttributes
 import androidx.core.graphics.ColorUtils
+import androidx.core.graphics.scale
 import androidx.core.text.buildSpannedString
 import androidx.core.text.inSpans
 
@@ -95,4 +102,45 @@ class Corners @JvmOverloads constructor(context: Context, attributes: AttributeS
     }
 
     override fun onDraw(canvas: Canvas) = canvas.drawPath(path, paint)
+}
+
+/**
+ * The room around a film, in the colours of its picture, dimmed so that the film stands out from it.
+ * Without a picture, a soft light in Visor's own colour.
+ */
+fun ImageView.showAmbient(picture: Bitmap?) {
+    // So small that, stretched over the room, nothing but the colours is left of it, each on its own side.
+    setImageBitmap(picture?.scale(4, 4))
+    setBackgroundResource(if (picture == null) R.drawable.header_glow else 0)
+    alpha = if (picture == null) 1f else 0.55f
+}
+
+/** Where not all of it fits, what was at the bottom stays in view: the rows nearest to the thumb. */
+fun ScrollView.stayAtEnd() = addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> scrollTo(0, getChildAt(0).height) }
+
+/**
+ * The upright player. Everything below the film keeps its height and its place, and the film takes the room that is left,
+ * whatever shape it has. Where that would leave the film too little, such as a small phone with large text, all of it scrolls.
+ */
+class PlayerColumn(context: Context, attributes: AttributeSet?) : ScrollView(context, attributes) {
+    private val column get() = getChildAt(0) as ViewGroup
+    private val film get() = column.getChildAt(0)
+
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        val width = MeasureSpec.getSize(widthSpec) - paddingLeft - paddingRight
+        var below = 0
+        for (index in 1 until column.childCount) {
+            val part = column.getChildAt(index)
+            if (part.visibility == GONE) continue
+            measureChildWithMargins(part, widthSpec, 0, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), 0)
+            below += part.measuredHeight + (part.layoutParams as ViewGroup.MarginLayoutParams).run { topMargin + bottomMargin }
+        }
+        val edges = film.layoutParams as ViewGroup.MarginLayoutParams
+        val room = MeasureSpec.getSize(heightSpec) - paddingTop - paddingBottom - below - edges.topMargin - edges.bottomMargin
+        edges.height = maxOf((width * 0.45f).toInt(), room)
+        super.onMeasure(widthSpec, heightSpec)
+    }
+
+    /** A slide on the film sets brightness, volume or the place in it, so it never scrolls the screen. */
+    override fun onInterceptTouchEvent(event: MotionEvent) = event.y > film.bottom - scrollY && super.onInterceptTouchEvent(event)
 }

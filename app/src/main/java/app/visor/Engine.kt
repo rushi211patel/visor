@@ -49,6 +49,7 @@ object Engine {
         rules.forEach { (name, value) -> GeckoPreferenceController.setGeckoPref(name, value, GeckoPreferenceController.PREF_BRANCH_USER) }
         applyRules()
         applyTextSize()
+        applyTheme()
         val addons = runtime.webExtensionController
         addons.setPromptDelegate(object : WebExtensionController.PromptDelegate {
             // Only these two add-ons may be installed. A website cannot add another.
@@ -78,6 +79,16 @@ object Engine {
         if (extension == null || extension.metaData.allowedInPrivateBrowsing) GeckoResult.fromValue(extension) else runtime.webExtensionController.setAllowedInPrivateBrowsing(extension, true)
 
     fun applyTextSize() { runtime.settings.setFontSizeFactor(Memory.textSize / 100f) }
+
+    /** Websites that have a light and a dark look follow Visor's choice. */
+    fun applyTheme() {
+        if (!::runtime.isInitialized) return
+        runtime.settings.preferredColorScheme = when (Memory.theme) {
+            Memory.Theme.LIGHT -> GeckoRuntimeSettings.COLOR_SCHEME_LIGHT
+            Memory.Theme.DARK -> GeckoRuntimeSettings.COLOR_SCHEME_DARK
+            Memory.Theme.SYSTEM -> GeckoRuntimeSettings.COLOR_SCHEME_SYSTEM
+        }
+    }
 
     /** Follows the switches of the protection screen. */
     fun applyRules() {

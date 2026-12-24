@@ -230,6 +230,7 @@ object Downloads {
         Memory.setPosition(id, 0)
         Memory.forgetFilm(id)
         Memory.setTrouble(id, Trouble.NONE)
+        Memory.setCopy(id, null)
     }
 
     fun find(id: String): Download? = all().firstOrNull { it.request.id == id && it.state == Download.STATE_COMPLETED }

@@ -21,6 +21,7 @@ import androidx.core.view.updateLayoutParams
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ListAdapter
@@ -256,6 +257,17 @@ class Sheet(private val activity: Activity, title: String, note: String = "") {
     /** Puts [content] between the title and the list. */
     fun add(content: View): Sheet { view.content.addView(content); return this }
 
+    /** Puts [content] above the rows, where it scrolls with them. For a sheet that can be taller than the screen. */
+    fun addAbove(content: View): Sheet {
+        content.layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        view.list.adapter = ConcatAdapter(object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+            override fun getItemCount() = 1
+            override fun onCreateViewHolder(parent: ViewGroup, type: Int) = object : RecyclerView.ViewHolder(content) {}
+            override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {}
+        }, rows)
+        return this
+    }
+
     fun show(list: List<Row>): Sheet {
         rows.submitList(list)
         // A long list scrolls inside the sheet, so its title and close button always stay in view.
@@ -263,7 +275,8 @@ class Sheet(private val activity: Activity, title: String, note: String = "") {
             val limit = (activity.resources.displayMetrics.heightPixels * 7 / 10 - view.content.height).coerceAtLeast((72 * activity.resources.displayMetrics.density).toInt())
             if (view.list.height > limit) view.list.layoutParams = view.list.layoutParams.apply { height = limit }
         }
-        if (!dialog.isShowing && !activity.isFinishing) dialog.show()
+        // Not on a screen that is being taken down, for example while it is built anew in another theme.
+        if (!dialog.isShowing && !activity.isFinishing && (activity as? ComponentActivity)?.lifecycle?.currentState != Lifecycle.State.DESTROYED) dialog.show()
         return this
     }
 

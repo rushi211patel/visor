@@ -123,6 +123,19 @@ class LogicTest {
         assertEquals("Mr. Bean", PhoneVideos.title("Mr. Bean"))
     }
 
+    @Test fun `a name that a camera made up says what the video is`() {
+        listOf("PXL 20261224 183000123", "PXL 20261224 183000123.TS", "VID 20261224 183000", "VID20261224183000", "20261224 183000 (1)", "video 2026-12-24 18-30-00", "IMG 1234").forEach { assertEquals(it, "Video", PhoneVideos.kindOf(it)) }
+        assertEquals("WhatsApp video", PhoneVideos.kindOf("VID-20261224-WA0003"))
+        listOf("Screen Recording 20261224 183000 YouTube", "screen-20261224-183000", "Screenrecorder-2026-12-24-18-30-00-123").forEach { assertEquals(it, "Screen recording", PhoneVideos.kindOf(it)) }
+        // What a person wrote stays as it is.
+        listOf("Birthday 2026", "20261224 183000 Goa", "Show S01E02", "1917", "Screen recording", "Sintel").forEach { assertEquals(it, null, PhoneVideos.kindOf(it)) }
+        assertEquals("Beach in Goa", PhoneVideos.readable("Beach in Goa", 0))
+        // Found by what is read and by the name of the file.
+        val filmed = clip("VID 20261224 183000").copy(name = PhoneVideos.readable("VID 20261224 183000", 1_798_000_000_000))
+        assertEquals(true, filmed.name.startsWith("Video, "))
+        for (typed in listOf("video", "20261224")) assertEquals(listOf(filmed), PhoneVideos.pick(listOf(filmed, clip("Birthday")), null, typed, PhoneVideos.Order.NEWEST))
+    }
+
     @Test fun `only the next part of a series starts by itself`() {
         assertEquals(true, PhoneVideos.isSeries("Show S01E02", "show s01e03"))
         assertEquals(true, PhoneVideos.isSeries("Show 1 - Pilot", "Show 2 - The return"))
@@ -171,6 +184,39 @@ class LogicTest {
         assertEquals(listOf(true, true, true), on())
         Memory.allDesktop = false
         assertEquals(listOf(false, false, false), on())
+    }
+
+    @Test fun `the theme and the way videos open are remembered, and clearing the history keeps them`() {
+        assertEquals(Memory.Theme.SYSTEM to Memory.Start.RESUME, Memory.theme to Memory.start)
+        Memory.theme = Memory.Theme.DARK
+        Memory.start = Memory.Start.ASK
+        Memory.clear()
+        assertEquals(Memory.Theme.DARK to Memory.Start.ASK, Memory.theme to Memory.start)
+        Memory.theme = Memory.Theme.SYSTEM
+        Memory.start = Memory.Start.RESUME
+    }
+
+    @Test fun `brightness and volume are remembered until the switch is turned off`() {
+        fun levels() = listOf(Memory.brightness, Memory.volume(onHeadphones = false), Memory.volume(onHeadphones = true))
+        assertEquals(true, Memory.keepsLevels)
+        assertEquals(listOf(-1f, -1f, -1f), levels())
+        Memory.brightness = 0.4f
+        Memory.setVolume(false, 0.8f)
+        Memory.setVolume(true, 0.2f)
+        assertEquals(listOf(0.4f, 0.8f, 0.2f), levels())
+        Memory.keepsLevels = false
+        assertEquals(listOf(-1f, -1f, -1f), levels())
+        Memory.keepsLevels = true
+    }
+
+    @Test fun `the place of a copy in the gallery outlasts the history, and goes with the saved video`() {
+        assertEquals(false, Export.hasCopy("a film"))
+        Memory.setCopy("a film", "content://media/external/video/media/7")
+        Memory.setPosition("a film", 60_000)
+        Memory.clear()
+        assertEquals("content://media/external/video/media/7" to 0L, Memory.copy("a film") to Memory.position("a film"))
+        Memory.setCopy("a film", null)
+        assertNull(Memory.copy("a film"))
     }
 
     @Test fun `a computer gets the page that is not for phones`() {

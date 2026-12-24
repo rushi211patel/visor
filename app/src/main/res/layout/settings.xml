@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The two choices at the top of the settings. The rows with everything else come below them. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+    <TextView style="@style/Section" android:layout_marginTop="6dp" android:text="@string/theme" />
+    <LinearLayout android:id="@+id/theme" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingHorizontal="12dp" android:baselineAligned="false" />
+    <TextView style="@style/Section" android:text="@string/when_opened" />
+    <LinearLayout android:id="@+id/start" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingHorizontal="12dp" android:baselineAligned="false" />
+    <TextView android:id="@+id/start_note" style="@style/Text.Detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingHorizontal="20dp" android:layout_marginTop="4dp" android:layout_marginBottom="6dp" android:lineSpacingExtra="2dp" />
+</LinearLayout>

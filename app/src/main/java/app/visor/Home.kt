@@ -12,8 +12,27 @@ import app.visor.History.Companion.toRow
 import app.visor.databinding.HomeBinding
 import app.visor.databinding.HomeFilmBinding
 import app.visor.databinding.SiteBinding
+import app.visor.databinding.WebsitesBinding
 import java.time.LocalTime
 import java.util.Locale
+
+/** Up to four of the user's websites in one line, on screens that would be empty without them. Without any, the whole part goes. */
+fun WebsitesBinding.showSites(sites: List<Memory.Visit>, open: (url: String) -> Unit) {
+    root.isVisible = sites.isNotEmpty()
+    line.removeAllViews()
+    sites.take(4).forEach { site ->
+        val tile = SiteBinding.inflate(LayoutInflater.from(line.context), line, true)
+        tile.letters.text = Home.letters(site.title)
+        tile.icon.isVisible = false
+        tile.name.text = site.title
+        tile.name.squeezeToFit()
+        tile.tile.background = SiteColour.circle(line.context, SiteColour.of(site.url))
+        tile.tile.contentDescription = site.title
+        tile.name.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        listOf(tile.tile, tile.root).forEach { it.setOnClickListener { open(site.url) } }
+        tile.root.isFocusable = false
+    }
+}
 
 /** The start screen: the films to continue, the user's websites and the pages visited lately. */
 class Home(private val view: HomeBinding, private val actions: Actions) {

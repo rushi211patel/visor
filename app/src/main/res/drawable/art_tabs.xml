@@ -1,0 +1,12 @@
+<!-- For no open tabs: two pages, and one more to open. In the colours of the theme. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="180dp" android:height="136dp" android:viewportWidth="180" android:viewportHeight="136">
+    <path android:fillColor="@color/accent" android:fillAlpha="0.11" android:pathData="M4 70a86 60 0 1 0 172 0a86 60 0 1 0-172 0z" />
+    <group android:rotation="9" android:pivotX="103" android:pivotY="62">
+        <path android:fillColor="@color/well" android:pathData="M82 14h42a16 16 0 0 1 16 16v64a16 16 0 0 1-16 16H82a16 16 0 0 1-16-16V30a16 16 0 0 1 16-16z" />
+    </group>
+    <path android:fillColor="@color/card" android:strokeColor="@color/line" android:strokeWidth="2" android:pathData="M62 22h46a16 16 0 0 1 16 16v68a16 16 0 0 1-16 16H62a16 16 0 0 1-16-16V38a16 16 0 0 1 16-16z" />
+    <path android:fillColor="@color/well" android:pathData="M66 34h38a8 8 0 0 1 8 8v20a8 8 0 0 1-8 8H66a8 8 0 0 1-8-8V42a8 8 0 0 1 8-8z" />
+    <path android:strokeColor="@color/soft" android:strokeAlpha="0.6" android:strokeWidth="5" android:strokeLineCap="round" android:pathData="M58 84h44M58 98h30" />
+    <path android:fillColor="@color/accent" android:pathData="M104 100a22 22 0 1 0 44 0a22 22 0 1 0-44 0z" />
+    <path android:strokeColor="@color/on_accent" android:strokeWidth="4" android:strokeLineCap="round" android:pathData="M126 90v20M116 100h20" />
+</vector>

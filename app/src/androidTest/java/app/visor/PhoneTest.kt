@@ -170,6 +170,9 @@ class VisorTest : PhoneTest() {
         note("The film ran after ${System.currentTimeMillis() - started} ms, at ${onScreen { (player.get(screen) as ExoPlayer).videoSize.height }} lines")
         waitFor("eleven seconds of it") { (player.get(screen) as ExoPlayer).takeIf { it.currentPosition > 11_000 } }
         picture("player")
+        // Upright, everything is in view without scrolling, down to the button that saves.
+        val shown = PlayerActivity::class.java.getDeclaredField("view").apply { isAccessible = true }
+        onScreen { (shown.get(screen) as app.visor.databinding.PlayerBinding).column?.run { assertTrue("Save is in view", getChildAt(0).height <= height) } }
         onScreen { screen.finish() }
         waitFor("the film on the start screen") { Memory.last?.takeIf { it.title == "Test film" } }
         waitFor("the browser") { activity<BrowserActivity>() }
@@ -304,6 +307,24 @@ class VisorTest : PhoneTest() {
         waitFor("the next episode by itself") { title().takeIf { it == "Show 2" && (player.get(screen) as ExoPlayer).currentPosition > 300 } }
         onScreen { screen.finish() }
         note("Listed and played videos from the phone, and the next episode started by itself")
+    }
+
+    @Test fun h_changesTheme() {
+        call("goHome", false)
+        val field = BrowserActivity::class.java.getDeclaredField("settings\$delegate").apply { isAccessible = true }
+        fun night() = activity<BrowserActivity>()?.resources?.configuration?.run { uiMode and Configuration.UI_MODE_NIGHT_MASK }
+        fun settings() = activity<BrowserActivity>()?.let { (field.get(it) as Lazy<*>).value as Settings }
+        val phone = waitFor("the start screen") { night() }
+        onScreen { settings()!!.show() }
+        for ((theme, wanted) in listOf(Memory.Theme.DARK to Configuration.UI_MODE_NIGHT_YES, Memory.Theme.LIGHT to Configuration.UI_MODE_NIGHT_NO)) {
+            onScreen { activity<BrowserActivity>()!!.chooseTheme(theme) }
+            waitFor("the settings in $theme") { settings()?.takeIf { night() == wanted && it.isOpen } }
+            Thread.sleep(1500)
+            picture("settings-${theme.name.lowercase()}")
+        }
+        onScreen { activity<BrowserActivity>()!!.chooseTheme(Memory.Theme.SYSTEM) }
+        waitFor("the phone's own theme again") { night()?.takeIf { it == phone } }
+        note("Light and dark can be chosen, the settings stay open, and System follows the phone again")
     }
 
     /** A finger on the screen, at places from 0 to 1 across and down. */

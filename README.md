@@ -12,13 +12,13 @@ A browser for Android with strong ad blocking that finds the videos on a page, p
 
 Scrolling down folds the orange card into a small button. Tap that to open it again.
 
-The large card on the start screen continues the film watched last, and "Continue watching" has up to nine more. The cross removes one, and "Clear" removes all of them, with the one at the top. Undo brings them back. "Add site" puts a website on the start screen.
+The large card on the start screen continues the film watched last, and "Continue watching" has up to nine more. The cross removes one, and "Clear" removes all of them, with the one at the top. Undo brings them back. "Add site" puts a website on the start screen. Before anything is typed or visited, the open address field offers these websites and the link that was copied.
 
 ### Tabs
 
-- "Desktop site" under More shows a website as on a computer. Visor remembers that for the website. In a private tab, it is forgotten when the tab closes. The same switch under More on the start screen is for all websites.
+- "Desktop site" under More shows a website as on a computer. Visor remembers that for the website. In a private tab, it is forgotten when the tab closes. A switch in Settings does it for all websites.
 - Hold a link to open it in the background, in a new tab or in a private tab. In the background, the page on the screen stays as it is.
-- Tabs shows a picture of every page. Close one with its cross or slide it away. "Close all" closes them together.
+- Tabs shows a picture of every page. Close one with its cross or slide it away. "Close all" closes them together. With none open and none closed lately, it offers a new tab and the websites of the start screen.
 - After closing, Undo brings back one tab or all of them, with their earlier pages. "Closed lately" keeps the last 20 until Visor closes. Private tabs come back only with Undo.
 - Slide sideways on the address for the next tab. Hold the address to copy it, the tabs button for the shortest way to a new or closed tab, and the back button to jump to an earlier page.
 
@@ -28,7 +28,7 @@ The large card on the start screen continues the film watched last, and "Continu
 
 ### Videos
 
-"Saved" has the videos from websites. They play without internet and keep every audio language that was chosen. Their three dots have "Copy to phone", which puts one in the gallery, and "Delete".
+"Saved" has the videos from websites. They play without internet and keep every audio language that was chosen. Their three dots have "Copy to phone", which puts one in the gallery, and "Delete". Until the first one is saved, the screen shows how a video gets there, with a button to find one. A video with a copy in the gallery goes at once, with Undo. Before one that is only in Visor goes, it asks, and offers to copy it first.
 
 While a video is being saved, its card shows the speed and the time that is left. It can be paused, and it goes on by itself after a lost connection or a restart. When something stops it, the card says what:
 
@@ -36,26 +36,31 @@ While a video is being saved, its card shows the speed and the time that is left
 - **The phone is almost full.** Visor stops while 200 MB are still free, and goes on once there is room.
 - **The website does not hand over this quality.** A tap on the card offers the next lower one. Visor never takes a lower one by itself.
 
-"On this phone" has the videos from the camera, chats and downloads, by folder, with a search and four ways to sort them. Android asks before it shows them to Visor. "Open a file" plays a single video without that, and other apps can open a video with Visor.
+"On this phone" has the videos from the camera, chats and downloads, by folder, with a search and four ways to sort them. Android asks before it shows them to Visor. "Open a file" plays a single video without that, and other apps can open a video with Visor. A name that a camera or an app made up, such as VID_20261224_183000, is written as "Video", "WhatsApp video" or "Screen recording" with the day and time.
 
 ### Player
 
+- Upright, the buttons keep their place for every shape of video. The film takes the room above them, with its own colours around it.
 - Turn the phone or tap the full screen button.
 - Double-tap the left or right side to skip 10 seconds, or slide sideways to go further. Hold to play at double speed.
 - In full screen, slide up or down on the left for brightness and on the right for volume. Move two fingers apart to fill the screen.
 - The next episode of a series starts by itself after five seconds. A tap on the film stops that.
 - The timer stops the film after a while or at its end. Subtitles can also come from a file on the phone.
 - The lock keeps the screen from reacting to touches.
+- A video that was stopped partway goes on from there, and "Start over" is offered for a moment. Settings can make it start at the beginning or ask instead. "Continue watching" always goes on.
+- Brightness and volume are there again for the next video, also over a video on a website. The speaker and headphones each keep their own volume, so a loud level never reaches the ears. Settings can switch this off.
 
 ### Videos that stay on their website
 
 Some videos only play on their own page. Put one in full screen with the website's own button, and Visor adds its controls on top: slide up or down on the left for brightness and on the right for volume, move two fingers apart to fill the screen, and use the buttons at the right edge for the lock, filling the screen and the speed. A tap shows the buttons. The website's own controls keep working.
 
-The colours follow the phone's light or dark theme.
+### Settings
+
+"Settings", under More, has the theme (the phone's, light or dark), what happens when a video opens, remembering brightness and volume, the quality for saving, the text size of websites and the desktop site.
 
 ### Quality
 
-Videos play and save in the original quality: the best picture and sound that the website has and the phone can play. It never drops by itself. For a slow connection, choose Auto or a lower quality for that video under Quality. "Quality for saving" under More changes what the Save button takes.
+Videos play and save in the original quality: the best picture and sound that the website has and the phone can play. It never drops by itself. For a slow connection, choose Auto or a lower quality for that video under Quality. "Quality for saving" in Settings changes what the Save button takes.
 
 "Copy to phone" does not convert anything either. It only puts the picture and one language into a normal video file.
 
@@ -96,7 +101,7 @@ During 2027 Google will ask for one more step on phones with Google services, fo
 
 ## Trying a version first
 
-A push to the branch `try` runs Visor on a virtual phone, see `.github/workflows/phone.yml`. It gets the ad blocker, finds, plays and saves a test film, opens a link in the background, brings back closed tabs, plays videos from the phone, checks what a page can learn and opens a few known websites. The report and its pictures are put in the branch `report`.
+A push to the branch `try` runs Visor on a virtual phone, see `.github/workflows/phone.yml`. It gets the ad blocker, finds, plays and saves a test film, opens a link in the background, brings back closed tabs, plays videos from the phone, changes the theme, checks what a page can learn and opens a few known websites. The report and its pictures are put in the branch `report`.
 
 When all of that went well, the same code becomes a new version of **Visor Test**, a separate app next to Visor with its own tabs and videos. So a new version takes this way:
 
@@ -173,6 +178,7 @@ The finder is also tested in the real engine, against a small website with test 
 | `Downloads.kt`, `Parts.kt`, `Saved.kt`, `Export.kt` | Saving, saving in parts, the saved videos, copying to the phone |
 | `Updates.kt`, `UpdateSheet.kt`, `release/` | Finding, building and installing a new version |
 | `Rows.kt` | The one list and sheet design used everywhere |
+| `Settings.kt` | The settings sheet, and light or dark |
 | `res/values/`, `res/values-night/` | Colours for light and dark, styles and texts |
 
 uBlock Origin is downloaded from Mozilla's add-on store when the app first starts, and updates itself.

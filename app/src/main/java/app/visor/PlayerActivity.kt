@@ -5,13 +5,13 @@ import android.content.Context
 import android.app.PictureInPictureParams
 import android.content.Intent
 import android.content.pm.ActivityInfo
-import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.provider.Settings
@@ -37,7 +37,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.graphics.Insets
-import androidx.core.graphics.scale
 import androidx.core.text.buildSpannedString
 import androidx.core.text.inSpans
 import androidx.core.view.ViewCompat
@@ -81,6 +80,11 @@ class PlayerActivity : ComponentActivity() {
     class Item(val video: Video, val download: DownloadRequest?, val wish: Wish = Wish(), /** From a private tab, so nothing about it is kept. */ val isPrivate: Boolean = false) {
         /** The list that this one was opened from, with itself in it. */
         var list: List<Item> = emptyList()
+        /** Opened to go on where it was, whatever is chosen for other videos. */
+        var continues = false
+        /** For a video of this phone's list: the name of its file, and the folder that it lies in. */
+        var file: String? = null
+        var folder: String? = null
         fun beside(step: Int) = list.indexOf(this).let { if (it < 0) null else list.getOrNull(it + step) }
         /** Positions are kept per page, because the address of a video often changes with every visit. */
         val key get() = download?.id ?: video.page.ifEmpty { video.url }
@@ -118,6 +122,11 @@ class PlayerActivity : ComponentActivity() {
     private class Problem(val title: String, val detail: String, val canRetry: Boolean, val lower: Int)
     private var problem: Problem? = null
     private val subtitlePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(::addSubtitles) }
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        wearTheme()
+    }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -161,7 +170,7 @@ class PlayerActivity : ComponentActivity() {
             space = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             view.inside?.setPadding(space.left, space.top, space.right, space.bottom)
             view.column?.updatePadding(left = space.left, right = space.right)
-            sizeStage()
+            view.fitUpright(space)
             insets
         }
         WindowInsetsControllerCompat(window, view.root).run {
@@ -180,6 +189,7 @@ class PlayerActivity : ComponentActivity() {
 
     private fun fillIn() {
         view.title.text = item.video.title
+        view.title.maxLines = titleLines
         showFrom()
         showGlow()
         view.download.isVisible = item.download == null && !item.video.live && !item.video.isOnPhone
@@ -192,6 +202,7 @@ class PlayerActivity : ComponentActivity() {
         showChoices()
         showProblem()
         showControls(true)
+        showOffer()
         tick.run()
         if (secondsToNext >= 0) countDown.run()
     }
@@ -199,36 +210,41 @@ class PlayerActivity : ComponentActivity() {
     /** At the end of the list, its button stays in place but does nothing. */
     private fun mark(button: View, item: Item?) { button.isEnabled = item != null; button.alpha = if (item != null) 1f else 0.35f }
 
-    /** The film gets its own shape, but never so tall that the controls below it have no room. */
-    private fun sizeStage() {
-        val size = if (::player.isInitialized) player.videoSize else VideoSize.UNKNOWN
-        val ratio = if (size.width > 0 && size.height > 0) size.width * size.pixelWidthHeightRatio / size.height else 16 / 9f
-        view.fitUpright(space, ratio)
-    }
+    /** A long name is cut off after this. A tap on it shows the rest. */
+    private val titleLines get() = if (resources.configuration.isShort) 1 else 2
 
     /** Where the film is from and how sharp it is, below its name. */
     private fun showFrom() {
         val from = view.from ?: return
         val video = item.video
         val place = when {
-            video.isOnPhone -> "On this phone"
+            video.isOnPhone -> listOfNotNull(item.folder?.ifEmpty { null }, "On this phone").joinToString(" · ")
             item.download != null -> "Saved"
             else -> Uri.parse(video.page).host?.removePrefix("www.")
         }
-        val lines = if (::player.isInitialized) player.videoSize.height.takeIf { it > 0 }?.let { "${it}p" } else null
+        // The height as the video is stored, which is what "Quality" names too. A phone's upright video is stored lying down.
+        val lines = if (::player.isInitialized) player.videoFormat?.height?.takeIf { it > 0 }?.let { "${it}p" } else null
         from.text = listOfNotNull(place, lines).joinToString(" · ")
         from.isVisible = from.text.isNotEmpty()
     }
 
-    /** A soft light behind the top of the screen, in the colours of the film's picture. */
+    /** A few dots of the film as it started, for a video that has no still yet. They are not kept anywhere. */
+    private var colours: Bitmap? = null
+
+    /** Upright, the room that the film leaves free is filled with its own colours, so no shape of video looks lost in it. */
     private fun showGlow() {
         val glow = view.glow ?: return
-        // So small that, stretched over the screen, nothing but the colours is left of it.
-        val still = Pictures.of(item.key)?.scale(8, 5)
-        glow.setImageBitmap(still)
-        glow.setBackgroundResource(if (still == null) R.drawable.header_glow else 0)
-        // Faint enough that the words and the phone's own icons on it stay easy to read.
-        glow.alpha = if (still == null) 1f else if (resources.getBoolean(R.bool.is_light)) 0.35f else 0.5f
+        glow.showAmbient(Pictures.of(item.key) ?: colours ?: if (item.video.isOnPhone) PhoneVideos.still(Uri.parse(item.video.url)) else null)
+    }
+
+    private fun takeColours() {
+        val surface = view.video.videoSurfaceView as? SurfaceView ?: return
+        if (Pictures.of(item.key) != null || surface.width == 0 || surface.height == 0 || !surface.holder.surface.isValid) return
+        val dots = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+        val asked = item
+        runCatching {
+            PixelCopy.request(surface, dots, { result -> if (result == PixelCopy.SUCCESS && item === asked && !Pictures.isDark(dots)) { colours = dots; showGlow() } }, main)
+        }
     }
 
     override fun onConfigurationChanged(config: Configuration) {
@@ -306,14 +322,71 @@ class PlayerActivity : ComponentActivity() {
                 val sound = groups(C.TRACK_TYPE_AUDIO)
                 if (sound.isNotEmpty() && sound.none { it.isSupported }) hint("This phone cannot play the sound of this video", 6000)
             }
-            override fun onVideoSizeChanged(size: VideoSize) { sizeStage(); showChoices(); showFrom() }
+            override fun onVideoSizeChanged(size: VideoSize) { showChoices(); showFrom() }
+            override fun onRenderedFirstFrame() = takeColours()
             override fun onPlayerError(error: PlaybackException) = explain(error)
         })
         view.video.player = player
-        player.setMediaItem(mediaItem(), Memory.position(item.key).takeIf { it > 0 && !item.video.live } ?: C.TIME_UNSET)
+        val stopped = Memory.position(item.key).takeIf { it > 0 && !item.video.live }
+        val way = if (item.continues) Memory.Start.RESUME else Memory.start
+        item.continues = false
+        val from = stopped.takeIf { way != Memory.Start.BEGINNING }
+        isStartedOver = stopped != null && from == null
+        main.removeCallbacks(withdrawOffer)
+        withdrawOffer.run()
+        player.setMediaItem(mediaItem(), from ?: C.TIME_UNSET)
         player.prepare()
-        player.play()
+        val isAsking = stopped != null && way == Memory.Start.ASK
+        if (!isAsking) player.play()
         fillIn()
+        if (stopped == null) return
+        if (isAsking) askWhereToStart(stopped) else offerOtherStart(stopped, hasResumed = from != null)
+    }
+
+    // Where a video that was stopped partway starts
+
+    /** While this is so, a quick look does not lose the place where the video was. */
+    private var isStartedOver = false
+    /** The other way of starting, one tap away for a moment: its words, its sign and what it does. */
+    private var offer: Triple<String, Int, () -> Unit>? = null
+    private val main = Handler(Looper.getMainLooper())
+    private val withdrawOffer = Runnable { offer = null; if (::view.isInitialized) view.restart.isVisible = false }
+
+    private fun offerOtherStart(stopped: Long, hasResumed: Boolean) {
+        offer = if (hasResumed) Triple(getString(R.string.start_over_from), R.drawable.ic_reload) { isStartedOver = true; player.seekTo(0) }
+            else Triple(getString(R.string.resume_from, clock(stopped)), R.drawable.ic_play) { isStartedOver = false; player.seekTo(stopped) }
+        // Longer for whoever needs it, as set in Android's accessibility settings.
+        val time = getSystemService(AccessibilityManager::class.java).getRecommendedTimeoutMillis(8000, AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS)
+        main.postDelayed(withdrawOffer, time.toLong())
+        showOffer()
+    }
+
+    private fun showOffer() {
+        val now = offer
+        view.restart.isVisible = now != null && !isInPictureInPictureMode && !isLocked
+        if (now == null) return
+        view.restart.text = now.first
+        view.restart.setCompoundDrawablesRelativeWithIntrinsicBounds(now.second, 0, 0, 0)
+        view.restart.setOnClickListener { main.removeCallbacks(withdrawOffer); now.third(); withdrawOffer.run() }
+    }
+
+    /** The question of where to start, while it is open. */
+    private var asking: Sheet? = null
+
+    private fun askWhereToStart(stopped: Long) {
+        keepControls()
+        val asked = item
+        val sheet = Sheet(this, "Start where you left off?", item.video.title).also { asking = it }
+        // Closing the question without an answer goes on where the video was.
+        sheet.onClose {
+            if (lifecycle.currentState == Lifecycle.State.DESTROYED || item !== asked) return@onClose
+            showBars(!isFull || view.controls.isVisible)
+            player.play()
+        }
+        sheet.show(listOf(
+            Row("Resume at ${clock(stopped)}", icon = R.drawable.ic_play, onClick = { sheet.close() }),
+            Row("Start from the beginning", icon = R.drawable.ic_reload, onClick = { isStartedOver = true; player.seekTo(0); sheet.close() }),
+        ))
     }
 
     private fun mediaItem(): MediaItem {
@@ -328,6 +401,8 @@ class PlayerActivity : ComponentActivity() {
         stayHere()
         remember()
         view.root.removeCallbacks(tick)
+        // A question about the video that is being left.
+        asking?.close()
         player.release()
         item = to
         keep(to)
@@ -335,6 +410,7 @@ class PlayerActivity : ComponentActivity() {
         problem = null
         subtitles = null
         hasEarlyPicture = false
+        colours = null
         start()
     }
 
@@ -357,7 +433,7 @@ class PlayerActivity : ComponentActivity() {
     private fun offerNext() {
         if (isTimerAtEnd) { isTimerAtEnd = false; showChoices(); return hint("Paused by the sleep timer", 4000) }
         val next = item.beside(1) ?: return
-        if (PhoneVideos.isSeries(item.video.title, next.video.title) && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) { secondsToNext = 5; return countDown.run() }
+        if (PhoneVideos.isSeries(item.file ?: item.video.title, next.file ?: next.video.title) && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) { secondsToNext = 5; return countDown.run() }
         view.upNext.text = getString(R.string.next_is, next.video.title)
         view.upNext.isVisible = true
     }
@@ -461,6 +537,7 @@ class PlayerActivity : ComponentActivity() {
         val length = player.duration
         val position = player.currentPosition
         if (length == C.TIME_UNSET) return
+        if (isStartedOver && position <= 30_000) return
         val isDone = position >= length * 95 / 100
         Memory.setPosition(item.key, if (position > 30_000 && !isDone) position else 0)
         if (item.download != null) Memory.setLength(item.key, length)
@@ -487,12 +564,19 @@ class PlayerActivity : ComponentActivity() {
         val width = minOf(720, surface.width)
         val picture = Bitmap.createBitmap(width, maxOf(1, width * surface.height / surface.width), Bitmap.Config.ARGB_8888)
         val key = item.key
-        runCatching { PixelCopy.request(surface, picture, { result -> if (result == PixelCopy.SUCCESS) Pictures.keep(key, picture) }, Handler(mainLooper)) }
+        runCatching { PixelCopy.request(surface, picture, { result -> if (result == PixelCopy.SUCCESS) { Pictures.keep(key, picture); if (item.key == key) showGlow() } }, main) }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (::player.isInitialized) levels.restore()?.let { hint(it, 2000) }
     }
 
     override fun onPause() {
         super.onPause()
-        if (::player.isInitialized && problem == null && player.currentPosition > STEP) takePicture()
+        if (!::player.isInitialized) return
+        levels.keep()
+        if (problem == null && player.currentPosition > STEP) takePicture()
     }
 
     override fun onStop() {
@@ -507,6 +591,7 @@ class PlayerActivity : ComponentActivity() {
         super.onDestroy()
         if (!::player.isInitialized) return
         view.root.removeCallbacks(tick)
+        main.removeCallbacks(withdrawOffer)
         hand.disable()
         player.release()
     }
@@ -530,6 +615,7 @@ class PlayerActivity : ComponentActivity() {
     private fun connectButtons() = view.run {
         if (!isFull) listOf(audio, captions, quality, speed, timer).forEach { it.squeezeToFit() }
         back.setOnClickListener { goBack() }
+        if (!isFull) title.setOnClickListener { title.maxLines = if (title.maxLines == titleLines) 4 else titleLines }
         play.setOnClickListener { togglePlay() }
         replay.setOnClickListener { player.seekBack(); hideSoon() }
         ahead.setOnClickListener { player.seekForward(); hideSoon() }
@@ -624,6 +710,7 @@ class PlayerActivity : ComponentActivity() {
         view.touch.setOnTouchListener { touched, event ->
             pinch.onTouchEvent(event)
             if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                if (isAdjusting) levels.keep()
                 isAdjusting = false
                 if (target >= 0 && event.actionMasked == MotionEvent.ACTION_UP) player.seekTo(target)
                 target = -1
@@ -663,8 +750,7 @@ class PlayerActivity : ComponentActivity() {
         val show = visible && !isInPictureInPictureMode
         view.controls.isVisible = show && !isLocked
         view.unlock?.isVisible = show && isLocked
-        // On a short screen the way back lies on the film, and goes with the other controls.
-        if (!isFull) view.back.isVisible = !resources.configuration.isShort || view.controls.isVisible
+        showOffer()
         view.touch.contentDescription = if (view.controls.isVisible) "Hide controls" else getString(R.string.show_controls)
         showBars(!isFull || view.controls.isVisible)
         if (show) { showTime(); hideSoon() }
@@ -865,36 +951,19 @@ class PlayerActivity : ComponentActivity() {
 }
 
 /**
- * The upright player, sized for this screen. On a short one, or with large text, the way back lies on the film
- * and everything is a little smaller, so that the buttons below stay in view. Full screen has nothing to size.
- * [space] is what the phone itself takes at the edges.
+ * The upright player, sized for this screen. Everything below the film keeps its place for every shape of video,
+ * and [PlayerColumn] gives the film the room that is left. A short screen gets everything a little smaller, so that
+ * the buttons stay in view. Full screen has nothing to size. [space] is what the phone itself takes at the edges.
  */
-fun PlayerBinding.fitUpright(space: Insets, ratio: Float) {
+fun PlayerBinding.fitUpright(space: Insets) {
     val film = stage ?: return
     val context = root.context
-    val screen = context.resources.displayMetrics
     val isShort = context.resources.configuration.isShort
-    fun dp(value: Int) = (value * screen.density).toInt()
+    fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()
 
-    // The header stays clear of the camera, and the light behind it ends where the film starts.
-    val head = dp(if (isShort) 64 else 68)
-    header?.run {
-        updatePadding(top = space.top)
-        updateLayoutParams { height = space.top + head }
-        translationZ = if (isShort) 1f else 0f
-    }
-    listOfNotNull(glow, glowFade).forEach { part -> part.updateLayoutParams { height = space.top + head }; part.isVisible = !isShort }
-    now?.isVisible = !isShort
-    back.setBackgroundResource(if (isShort) R.drawable.round_film else R.drawable.round_card)
-    back.imageTintList = ColorStateList.valueOf(context.getColor(if (isShort) R.color.white else R.color.text))
-    back.updateLayoutParams<ViewGroup.MarginLayoutParams> { marginStart = dp(if (isShort) 20 else 14) }
-
-    val across = screen.widthPixels - space.left - space.right - 24 * screen.density
-    val tall = (across / ratio).coerceIn(across * 0.45f, maxOf(screen.heightPixels * 0.42f, across * 0.5f)).toInt()
-    film.updateLayoutParams<ViewGroup.MarginLayoutParams> { height = tall; topMargin = if (isShort) -head else 0 }
-
+    // Clear of the camera and the clock.
+    film.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = space.top + dp(if (isShort) 4 else 8) }
     title.textSize = if (isShort) 21f else 26f
-    title.maxLines = if (isShort) 1 else 2
     about?.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = dp(if (isShort) 8 else 16) }
     fun size(button: ImageButton, side: Int, inside: Int) {
         button.updateLayoutParams { width = dp(side); height = dp(side) }

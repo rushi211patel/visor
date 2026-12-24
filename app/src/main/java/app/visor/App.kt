@@ -39,6 +39,39 @@ object Memory {
     fun has(rule: Rule) = store.getBoolean("rule_$rule", rule != Rule.PRIVATE)
     fun set(rule: Rule, on: Boolean) = store.edit { putBoolean("rule_$rule", on) }
 
+    /** Light, dark, or whatever the phone is set to. */
+    enum class Theme { SYSTEM, LIGHT, DARK }
+    var theme: Theme
+        get() = Theme.entries.getOrElse(store.getInt("theme", 0)) { Theme.SYSTEM }
+        set(value) = store.edit { putInt("theme", value.ordinal) }
+
+    /** What happens when a video that was stopped partway is opened again. */
+    enum class Start { RESUME, BEGINNING, ASK }
+    var start: Start
+        get() = Start.entries.getOrElse(store.getInt("start", 0)) { Start.RESUME }
+        set(value) = store.edit { putInt("start", value.ordinal) }
+
+    /** Whether the brightness and the volume that are set over a video are there again for the next one. */
+    var keepsLevels: Boolean
+        get() = store.getBoolean("keeps_levels", true)
+        set(value) = store.edit {
+            putBoolean("keeps_levels", value)
+            if (!value) listOf("brightness", "volume_speaker", "volume_headphones").forEach(::remove)
+        }
+
+    /** From 0 to 1. -1 while the phone decides. */
+    var brightness: Float
+        get() = store.getFloat("brightness", -1f)
+        set(value) = store.edit { putFloat("brightness", value) }
+
+    /** From 0 to 1, or -1 while none was set. Headphones keep their own, so a level for the speaker never reaches the ears. */
+    fun volume(onHeadphones: Boolean): Float = store.getFloat(if (onHeadphones) "volume_headphones" else "volume_speaker", -1f)
+    fun setVolume(onHeadphones: Boolean, level: Float) = store.edit { putFloat(if (onHeadphones) "volume_headphones" else "volume_speaker", level) }
+
+    /** Where the copy of a saved video is in the phone's gallery, or null. */
+    fun copy(of: String): String? = positions.getString("copy $of", null)
+    fun setCopy(of: String, place: String?) = positions.edit { if (place == null) remove("copy $of") else putString("copy $of", place) }
+
     var audioLanguage: String?
         get() = store.getString("audio", null)
         set(value) = store.edit { putString("audio", value) }
@@ -150,7 +183,7 @@ object Memory {
         visits = emptyList()
         films = emptyList()
         store.edit { remove("desktop_others") }
-        positions.edit { positions.all.keys.filter { !it.startsWith("length ") && !it.startsWith("trouble ") }.forEach(::remove) }
+        positions.edit { positions.all.keys.filter { !it.startsWith("length ") && !it.startsWith("trouble ") && !it.startsWith("copy ") }.forEach(::remove) }
     }
 
     /** These lists are looked at with every letter that is typed, so they are read from the phone only once. */
