@@ -41,6 +41,8 @@ class Row(
     val kind: Kind = Kind.ITEM,
     /** Marks the choice in use, for example the language that is playing. */
     val isChosen: Boolean = false,
+    /** Puts a switch at the end of the row. A tap anywhere on the row turns it. */
+    val isOn: Boolean? = null,
     val action: Int = 0,
     val actionLabel: String = "",
     val onAction: () -> Unit = {},
@@ -112,6 +114,10 @@ fun RowBinding.fill(row: Row) {
     action.importantForAccessibility = if (hasAction) View.IMPORTANT_FOR_ACCESSIBILITY_YES else View.IMPORTANT_FOR_ACCESSIBILITY_NO
     action.setOnClickListener { row.onAction() }
     action.isClickable = hasAction
+    toggle.isVisible = row.isOn != null
+    toggle.isChecked = row.isOn == true
+    // A screen reader reads the row as one thing, and this with it.
+    ViewCompat.setStateDescription(root, row.isOn?.let { if (it) "On" else "Off" })
     root.isSelected = row.isChosen
     root.setOnClickListener(row.onClick?.let { click -> View.OnClickListener { click() } })
     root.isClickable = row.onClick != null

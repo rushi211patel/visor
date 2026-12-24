@@ -51,9 +51,9 @@ object Pictures {
 
     fun forget(key: String) { file(key).delete(); loaded.remove(key); missing += key; seen -= key }
 
-    /** Leaves only the stills of films that are still saved. */
-    fun clear(saved: Collection<String>) {
-        val stay = saved.map { file(it).name }.toSet()
+    /** Leaves only the stills of the films in [kept]. */
+    fun clear(kept: Collection<String>) {
+        val stay = kept.map { file(it).name }.toSet()
         folder.listFiles().orEmpty().filter { it.name !in stay }.forEach { it.delete() }
         loaded.evictAll()
     }

@@ -151,6 +151,34 @@ class LogicTest {
         assertEquals("localhost", Network.site("localhost"))
     }
 
+    @Test fun `the desktop site is remembered for each website, or on for all`() {
+        val video = "https://m.youtube.com/watch?v=1"
+        val archive = "https://archive.org/details/x"
+        fun on() = listOf(video, "https://www.youtube.com/", archive).map(Memory::isDesktop)
+        assertEquals(listOf(false, false, false), on())
+        Memory.setDesktop(Address.site(video), true)
+        assertEquals(listOf(true, true, false), on())
+        Memory.setDesktop("youtube.com", false)
+        assertEquals(listOf(false, false, false), on())
+        // For all websites but one. The switch for all takes back what was chosen for single ones.
+        Memory.setDesktop("archive.org", true)
+        Memory.allDesktop = true
+        assertEquals(listOf(true, true, true), on())
+        Memory.setDesktop("archive.org", false)
+        assertEquals(listOf(true, true, false), on())
+        // The names of websites go with the history, and the choice for all stays.
+        Memory.clear()
+        assertEquals(listOf(true, true, true), on())
+        Memory.allDesktop = false
+        assertEquals(listOf(false, false, false), on())
+    }
+
+    @Test fun `a computer gets the page that is not for phones`() {
+        for ((phone, computer) in listOf("https://m.youtube.com/watch?v=m.youtube.com" to "https://youtube.com/watch?v=m.youtube.com", "https://en.m.wikipedia.org/wiki/Film" to "https://en.wikipedia.org/wiki/Film",
+            "https://mobile.example.co.uk:8443/a#b" to "https://example.co.uk:8443/a#b")) assertEquals(computer, Address.forComputer(phone))
+        for (same in listOf("https://www.youtube.com/watch?v=1", "https://www.mobile.de/", "https://m.me/visor", "https://media.example.com/m.html", "http://192.168.1.5:8080/film", "about:blank")) assertEquals(same, Address.forComputer(same))
+    }
+
     @Test fun `file names are safe on a phone`() {
         assertEquals("A B C.mp4", Export.fileName("A/B:  C", "mp4"))
         assertEquals("Video.mp4", Export.fileName(" ?? ", "mp4"))

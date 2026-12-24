@@ -52,6 +52,11 @@ const pages = {
   '/slow': () => `<script>fetch('/slow/film-1080.mp4')</script>`,
   '/restless': () => `<script>let number = 0; setInterval(() => fetch('/film/film-720.mp4?' + number++), 5)</script>`,
   '/dripping': () => `<script>let number = 0; setInterval(() => fetch('/drip/hls.m3u8?' + number++), 100)</script>`,
+  // Full screen the way players do it: a box around the video, with a menu over it. The video fills only a part of the box.
+  '/theatre': () => `<style>#box { background: #000; display: grid; place-items: center } #box:fullscreen video { width: 60vw; height: 50vh } #menu { position: absolute; left: 0; top: 0; width: 90px; height: 60px; overflow-y: auto } </style>
+    <div id=box onclick="box.requestFullscreen()"><video id=v width=300 height=200 src="/film/film-720.mp4" muted autoplay loop></video><div id=menu><p id=item>A<p>B<p>C<p>D<p>E</div></div>`,
+  '/theatre-frame': other => `<iframe id=f allow="fullscreen; autoplay" allowfullscreen width=300 height=200 src="${other}/theatre"></iframe>`,
+  '/game': () => `<canvas id=box width=300 height=200 onclick="box.requestFullscreen()"></canvas>`,
   '/leads-away': () => `<video controls preload=auto><source src="/film/film-360.mp4" label="360p"><source src="/away.mp4" label="1080p"></video>`,
   '/locked': () => `<video id=v></video><script>setTimeout(() => v.dispatchEvent(new Event('encrypted')), 300)</script>`,
   '/signed-in': other => `<script>fetch('/media/hls.m3u8').then(() => fetch('${other}/media/hls-720-0.ts', { credentials: 'include' }))</script>`,

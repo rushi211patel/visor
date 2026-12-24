@@ -8,7 +8,6 @@ import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
-import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -103,7 +102,7 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var view: PlayerBinding
     private lateinit var player: ExoPlayer
     private lateinit var item: Item
-    private val sound by lazy { getSystemService(AudioManager::class.java) }
+    private val levels by lazy { Levels(this) }
     private val hideControls = Runnable { showControls(false) }
     private val hideHint = Runnable { view.hint.isVisible = false }
     private val tick = object : Runnable {
@@ -535,7 +534,6 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun connectGestures() {
-        var scrollStart = 0f
         var isAdjusting = false
         /** Where a slide sideways leads to, or -1. */
         var target = -1L
@@ -589,16 +587,9 @@ class PlayerActivity : ComponentActivity() {
                 if (!isAdjusting) {
                     if (abs(event.y - first.y) < abs(event.x - first.x) * 2) return false
                     isAdjusting = true
-                    scrollStart = if (first.x < view.touch.width / 2) brightness() else sound.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / sound.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                    levels.begin(isLeft = first.x < view.touch.width / 2)
                 }
-                val level = (scrollStart + (first.y - event.y) / (view.touch.height * 0.7f)).coerceIn(0f, 1f)
-                if (first.x < view.touch.width / 2) {
-                    window.attributes = window.attributes.apply { screenBrightness = level.coerceAtLeast(0.01f) }
-                    hint("Brightness ${(level * 100).toInt()}%")
-                } else {
-                    sound.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(level * sound.getStreamMaxVolume(AudioManager.STREAM_MUSIC)), 0)
-                    hint("Volume ${(level * 100).toInt()}%")
-                }
+                hint(levels.move((first.y - event.y) / view.touch.height))
                 return true
             }
         })
@@ -627,9 +618,6 @@ class PlayerActivity : ComponentActivity() {
         isLocked -> showControls(true)
         else -> showControls(!view.controls.isVisible)
     }
-
-    private fun brightness(): Float = window.attributes.screenBrightness.takeIf { it >= 0 }
-        ?: runCatching { android.provider.Settings.System.getInt(contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS) / 255f }.getOrDefault(0.5f)
 
     private fun togglePlay() {
         stayHere()
@@ -726,7 +714,7 @@ class PlayerActivity : ComponentActivity() {
         label(view.quality, "Quality", qualityLabel(), heights().size > 1)
         label(view.speed, "Speed", speedName(chosenSpeed), true)
         showTimer()
-        view.fit?.contentDescription = if (view.video.resizeMode == AspectRatioFrameLayout.RESIZE_MODE_ZOOM) "Show the whole picture" else "Fill the screen"
+        view.fit?.contentDescription = if (view.video.resizeMode == AspectRatioFrameLayout.RESIZE_MODE_ZOOM) getString(R.string.whole_picture) else getString(R.string.fill_screen)
     }
 
     /** Upright, every choice keeps its place and is dimmed when there is only one. Over the film, it leaves. */
@@ -830,10 +818,9 @@ class PlayerActivity : ComponentActivity() {
         listOf(row(ORIGINAL, "${heights.first()}p")) + heights.drop(1).map { row(it) } + auto
     }
 
-    private fun speedName(speed: Float) = if (speed == 1f) "Normal" else "${speed.toString().removeSuffix(".0")}×"
 
     private fun chooseSpeed() = choose("Speed") { close ->
-        listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).map { speed ->
+        SPEEDS.map { speed ->
             Row(speedName(speed), isChosen = speed == chosenSpeed, onClick = { close(); chosenSpeed = speed; player.setPlaybackSpeed(speed); showChoices() })
         }
     }

@@ -58,6 +58,16 @@ object Memory {
         get() = PhoneVideos.Order.entries.getOrElse(store.getInt("order", 0)) { PhoneVideos.Order.NEWEST }
         set(value) = store.edit { putInt("order", value.ordinal) }
 
+    /** Whether every website opens as on a computer. */
+    var allDesktop: Boolean
+        get() = store.getBoolean("desktop", false)
+        set(value) = store.edit { putBoolean("desktop", value); remove("desktop_others") }
+
+    /** The websites for which the opposite of [allDesktop] was chosen, such as "archive.org". */
+    private val desktopOthers: Set<String> get() = store.getStringSet("desktop_others", null).orEmpty()
+    fun isDesktop(url: String): Boolean = desktopOthers.let { others -> allDesktop != (others.isNotEmpty() && Address.site(url) in others) }
+    fun setDesktop(site: String, on: Boolean) = store.edit { putStringSet("desktop_others", if (on == allDesktop) desktopOthers - site else desktopOthers + site) }
+
     var lastUpdateCheck: Long
         get() = store.getLong("update", 0)
         set(value) = store.edit { putLong("update", value) }
@@ -139,6 +149,7 @@ object Memory {
     fun clear() {
         visits = emptyList()
         films = emptyList()
+        store.edit { remove("desktop_others") }
         positions.edit { positions.all.keys.filter { !it.startsWith("length ") && !it.startsWith("trouble ") }.forEach(::remove) }
     }
 

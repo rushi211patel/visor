@@ -23,6 +23,10 @@
     <string name="full">Full screen</string>
     <string name="lock">Lock the screen</string>
     <string name="unlock">Unlock</string>
+    <string name="fill_screen">Fill the screen</string>
+    <string name="whole_picture">Show the whole picture</string>
+    <string name="speed">Speed</string>
+    <string name="speed_is">Speed: %1$s</string>
     <string name="show_controls">Show controls</string>
     <string name="protected_now">Protected</string>
     <string name="rule_ads">Block ads and trackers</string>
@@ -53,6 +57,7 @@
     <string name="watching">Continue watching</string>
     <string name="show_all">Show all</string>
     <string name="clear_visited">Clear the visited pages</string>
+    <string name="clear_watching">Clear everything to continue watching</string>
     <string name="new_tab">New tab</string>
     <string name="private_tab">Private tab</string>
     <string name="new_private">New private tab</string>

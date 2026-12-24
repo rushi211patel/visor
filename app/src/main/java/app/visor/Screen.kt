@@ -7,10 +7,11 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 
-/** Keeps content clear of the status bar, the navigation bar, a camera cutout and the keyboard. */
-fun View.keepClearOfBars(onKeyboard: (isOpen: Boolean) -> Unit = {}) = ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
+/** Keeps content clear of the status bar, the navigation bar, a camera cutout and the keyboard. While it [isFull], it has the whole screen, and only what lies [over] it keeps clear. */
+fun View.keepClearOfBars(over: View, isFull: () -> Boolean, onKeyboard: (isOpen: Boolean) -> Unit) = ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
     val space = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
-    view.setPadding(space.left, space.top, space.right, space.bottom)
+    if (isFull()) view.setPadding(0, 0, 0, 0) else view.setPadding(space.left, space.top, space.right, space.bottom)
+    if (isFull()) over.setPadding(space.left, space.top, space.right, space.bottom) else over.setPadding(0, 0, 0, 0)
     onKeyboard(insets.isVisible(WindowInsetsCompat.Type.ime()))
     WindowInsetsCompat.CONSUMED
 }

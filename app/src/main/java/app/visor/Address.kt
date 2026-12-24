@@ -1,10 +1,26 @@
 package app.visor
 
+import android.net.Uri
 import java.net.URLEncoder
 
 /** What was typed in the address field, as an address to open. */
 class Address private constructor(val url: String, /** True when "https://" was added here, so the website may turn out not to have it. */ val isGuess: Boolean) {
     companion object {
+        /** "archive.org" for a page of www.archive.org. */
+        fun site(url: String): String = Network.site(Uri.parse(url).host.orEmpty())
+
+        /**
+         * Some websites keep the pages for phones at an address of their own, and stay there when a computer asks.
+         * "https://en.wikipedia.org/x" for "https://en.m.wikipedia.org/x". The name of the website itself never changes, such as mobile.de.
+         */
+        fun forComputer(url: String): String {
+            val host = Uri.parse(url).host ?: return url
+            val site = Network.site(host)
+            val names = host.removeSuffix(site).split('.').filter { it.isNotEmpty() }
+            val stay = names.filter { it != "m" && it != "mobile" }
+            return if (stay.size == names.size || !host.endsWith(site)) url else url.replaceFirst(host, (stay + site).joinToString("."))
+        }
+
         private val full = Regex("""https?://\S+""", RegexOption.IGNORE_CASE)
         private val number = Regex("""\d{1,3}(\.\d{1,3}){3}|localhost""")
         private val search = Regex("""https://([\w-]+\.)*(duckduckgo|google|bing|yahoo|startpage|ecosia|qwant|brave)\.[a-z]{2,3}(\.[a-z]{2})?/.*[?&](q|p|query)=.*""", RegexOption.IGNORE_CASE)

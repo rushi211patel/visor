@@ -1,13 +1,13 @@
 {
   "manifest_version": 2,
   "name": "Visor finder",
-  "version": "1.3",
+  "version": "1.4",
   "description": "Tells Visor which videos a page has loaded.",
   "browser_specific_settings": { "gecko": { "id": "finder@visor.app" } },
   "background": { "scripts": ["rules.js", "background.js"] },
   "content_scripts": [
     { "matches": ["<all_urls>"], "js": ["tab.js"], "run_at": "document_start" },
-    { "matches": ["<all_urls>"], "js": ["play.js"], "run_at": "document_start", "all_frames": true, "match_about_blank": true },
+    { "matches": ["<all_urls>"], "js": ["play.js", "full.js"], "run_at": "document_start", "all_frames": true, "match_about_blank": true },
     { "matches": ["<all_urls>"], "js": ["rules.js", "look.js"], "run_at": "document_idle", "all_frames": true }
   ],
   "permissions": ["webRequest", "webRequestBlocking", "webNavigation", "<all_urls>", "nativeMessaging", "nativeMessagingFromContent", "geckoViewAddons"]

@@ -21,6 +21,9 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
         /** Without a film, the large button starts a search. */
         fun play(film: Memory.Film?) {}
         fun hold(film: Memory.Film) {}
+        fun forget(film: Memory.Film) {}
+        /** All of them, with the large one at the top. */
+        fun clearFilms() {}
         fun showHistory() {}
         fun clearVisits() {}
         fun forget(visit: Memory.Visit) {}
@@ -34,6 +37,7 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
     init {
         view.visitedAll.setOnClickListener { actions.showHistory() }
         view.visitedClear.setOnClickListener { actions.clearVisits() }
+        view.watchingClear.setOnClickListener { actions.clearFilms() }
         view.status.setOnClickListener { actions.showProtection() }
     }
 
@@ -46,6 +50,9 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
         view.title.text = film?.title ?: "What shall we watch?"
         view.left.text = film?.left.orEmpty()
         view.left.isVisible = view.left.text.isNotEmpty()
+        view.remove.isVisible = film != null
+        view.remove.contentDescription = film?.let { "Remove ${it.title}" }
+        view.remove.setOnClickListener { film?.let(actions::forget) }
         placeTitle()
         fillSites(sites)
         fillFilms(films.drop(1))
@@ -72,8 +79,9 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
         val density = view.root.resources.displayMetrics.density
         val screen = view.root.width.takeIf { it > 0 } ?: view.root.resources.displayMetrics.widthPixels
         val besideButton = screen / 2 - 58 * density
-        val isShort = maxOf(view.title.paint.measureText(view.title.text.toString()), view.left.paint.measureText(view.left.text.toString())) <= besideButton
-        view.film.layoutParams = (view.film.layoutParams as LinearLayout.LayoutParams).apply { topMargin = ((if (isShort) -27 else 4) * density).toInt() }
+        val left = view.left.paint.measureText(view.left.text.toString()) + if (view.remove.isVisible) 30 * density else 0f
+        val isShort = maxOf(view.title.paint.measureText(view.title.text.toString()), left) <= besideButton
+        view.film.layoutParams = (view.film.layoutParams as LinearLayout.LayoutParams).apply { topMargin = ((if (isShort) -38 else -7) * density).toInt() }
     }
 
     private fun fillFilms(films: List<Memory.Film>) {
@@ -96,6 +104,8 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
                 root.contentDescription = "Continue ${film.title}, ${film.left}"
                 root.setOnClickListener { actions.play(film) }
                 root.setOnLongClickListener { actions.hold(film); true }
+                remove.contentDescription = "Remove ${film.title}"
+                remove.setOnClickListener { actions.forget(film) }
             }
         }
     }
