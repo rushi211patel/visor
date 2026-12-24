@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <TextView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="wrap_content" android:layout_height="48dp" android:gravity="center" android:paddingHorizontal="17dp" android:background="@drawable/segment"
-    android:fontFamily="@font/archivo_bold" android:textSize="17sp" android:textColor="@color/segment_text" android:maxLines="1" />
+    android:layout_width="wrap_content" android:layout_height="match_parent" android:minWidth="48dp" android:gravity="center" android:paddingHorizontal="13dp" android:background="@drawable/segment"
+    android:fontFamily="@font/archivo_bold" android:textSize="13sp" android:textColor="@color/segment_text" android:maxLines="1" />

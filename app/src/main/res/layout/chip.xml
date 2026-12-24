@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TextView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="wrap_content" android:layout_height="46dp" android:layout_marginHorizontal="3dp" android:minWidth="48dp" android:gravity="center" android:paddingHorizontal="14dp" android:background="@drawable/chip"
+    android:fontFamily="@font/archivo_bold" android:textSize="13sp" android:textColor="@color/choice_text" android:maxLines="1" />

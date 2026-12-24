@@ -1,20 +1,42 @@
 # Visor
 
-A browser for Android with strong ad blocking that finds the videos on a page, plays them in its own player and saves them for later. For private use: it is installed straight onto the phone, not through Google Play. The laptop version is a separate project, Visor Desktop.
+A browser for Android with strong ad blocking that finds the videos on a page, plays them in its own player and saves them for later. The same player shows the videos that are already on the phone. For private use: it is installed straight onto the phone, not through Google Play. The laptop version is a separate project, Visor Desktop.
 
 ## Using it
 
 1. Open a website from the start screen, type its address, or copy a link and tap Paste.
-2. Start the video on the page if it does not start by itself. The orange panel appears.
-3. Tap Play or Save. Options has the quality, the languages and the other videos of the page.
+2. Start the video on the page if it does not start by itself. An orange line with Play and Save rises above the address.
+3. Tap Play or Save. A tap on the words beside them has the quality, the languages and the other videos of the page.
 
-Scrolling down folds the panel into a small orange button. Tap that to open it again.
+Scrolling down folds the orange line into a small button. Tap that to open it again.
 
-The visor on the start screen continues the film watched last. Hold it to remove the film. "Add site" puts a website on the start screen or removes one.
+The visor on the start screen continues the film watched last, and "Continue watching" has up to nine more. Hold one to remove it. "Add site" puts a website on the start screen.
 
-Saved videos play without internet and keep every audio language that was chosen. Their three dots have "Copy to phone", which puts one in the gallery, and "Delete".
+### Tabs
 
-In the player: turn the phone or tap the full screen button. Double-tap the left or right side to skip 10 seconds, and hold to play at double speed. In full screen, slide up or down on the left for brightness and on the right for volume. The lock keeps the screen from reacting to touches.
+- Hold a link to open it in the background, in a new tab or in a private tab. In the background, the page on the screen stays as it is.
+- Tabs shows a picture of every page. Close one with its cross or slide it away. "Close all" closes them together.
+- After closing, Undo brings back one tab or all of them, with their earlier pages. "Closed lately" keeps the last 20 until Visor closes. Private tabs come back only with Undo.
+- Slide sideways on the address for the next tab. Hold the address to copy it, the tabs button for the shortest way to a new or closed tab, and the back button to jump to an earlier page.
+
+### History
+
+"Visited lately" on the start screen has a cross for each website, "Clear" for all and "Show all" for the history with a search. Clear history takes the last hour, today or everything. What was cleared comes back with Undo, except after "Everything".
+
+### Videos
+
+"Saved" has the videos from websites. They play without internet and keep every audio language that was chosen. Their three dots have "Copy to phone", which puts one in the gallery, and "Delete".
+
+"On this phone" has the videos from the camera, chats and downloads, by folder, with a search and four ways to sort them. Android asks before it shows them to Visor. "Open a file" plays a single video without that, and other apps can open a video with Visor.
+
+### Player
+
+- Turn the phone or tap the full screen button.
+- Double-tap the left or right side to skip 10 seconds, or slide sideways to go further. Hold to play at double speed.
+- In full screen, slide up or down on the left for brightness and on the right for volume. Move two fingers apart to fill the screen.
+- The next episode of a series starts by itself after five seconds. A tap on the film stops that.
+- The timer stops the film after a while or at its end. Subtitles can also come from a file on the phone.
+- The lock keeps the screen from reacting to touches.
 
 The colours follow the phone's light or dark theme.
 
@@ -28,8 +50,9 @@ Files are saved over six connections at once where the website allows it, and ov
 
 ### Privacy
 
-Visor has no account and sends nothing about its user to anyone. Android gives it no access to photos, files, contacts, messages, location, camera, microphone or other apps, and a test fails if a permission is ever added. "What Visor can see" under Protection lists what is left: internet, notifications and its own updates.
+Visor has no account and sends nothing about its user to anyone. Android gives it no access to photos, documents, contacts, messages, location, camera, microphone or other apps, and a test fails if a permission is ever added. "What Visor can see" under Protection lists what is left: internet, notifications, its own updates, and the videos on the phone if the user allows that.
 
+- Visor asks for the videos only after a tap on "Show my videos". It lists and plays them on the phone itself. Websites cannot see them, and nothing about them is sent anywhere. Android's settings take the permission back at any time.
 - Searches go to DuckDuckGo. Pages with search results never appear in the history.
 - A private tab, under Tabs, has its own cookies, stays out of the history and forgets which film was watched. "Make every tab private" under Protection does that always. Videos saved from a private tab stay saved.
 - uBlock Origin blocks ads and trackers. On top of that the engine blocks known trackers, keeps the cookies of every website apart, makes the phone harder to recognise, removes tracking marks from links and asks websites not to share data. "Stop sites following you" switches this second part off, for a website that does not work with it.
@@ -57,7 +80,7 @@ During 2027 Google will ask for one more step on phones with Google services, fo
 
 ## Trying a version first
 
-A push to the branch `try` runs Visor on a virtual phone, see `.github/workflows/phone.yml`. It gets the ad blocker, finds, plays and saves a test film, checks what a page can learn and opens a few known websites. The report and its pictures are put in the branch `report`. No phone is offered such a version.
+A push to the branch `try` runs Visor on a virtual phone, see `.github/workflows/phone.yml`. It gets the ad blocker, finds, plays and saves a test film, opens a link in the background, brings back closed tabs, plays videos from the phone, checks what a page can learn and opens a few known websites. The report and its pictures are put in the branch `report`. No phone is offered such a version.
 
 ## Updates
 
@@ -89,7 +112,7 @@ The tools are on drive E in `E:\Android`. From Git Bash:
     sh /e/Android/build.sh testDebugUnitTest
     sh /e/Android/build.sh assembleRelease
 
-The app is written to `app/build/outputs/apk/release/app-release.apk`. The tests also draw the screens, dark and light, to `app/build/screens`.
+The app is written to `app/build/outputs/apk/release/app-release.apk`. The tests also draw the screens, dark, light and on a small phone with large text, to `app/build/screens`.
 
 Such a build does not look for updates. Run the tests in `tests/` before the others, because they make files that `TransferTest` reads.
 
@@ -101,11 +124,13 @@ Such a build does not look for updates. Run the tests in `tests/` before the oth
 | `Engine.kt` | Firefox's engine (GeckoView), its privacy rules, uBlock Origin and the finder |
 | `BrowserActivity.kt`, `Tabs.kt`, `Prompts.kt` | The browser and its bottom bar |
 | `Home.kt`, `VisorView.kt` | The start screen and its picture |
+| `TabsScreen.kt`, `History.kt` | All tabs with their pictures, the history and clearing it |
 | `Protection.kt` | The protection screen and its switches |
 | `Options.kt` | Quality and languages for a video on a page |
 | `Found.kt`, `Video.kt` | The list of videos per tab |
 | `Network.kt` | Asks for a video the way the page did |
 | `PlayerActivity.kt` | The player (Media3), upright and in full screen |
+| `Videos.kt`, `PhoneVideos.kt` | The screen with all videos, and the ones that are on the phone |
 | `Pictures.kt` | One still per film |
 | `Downloads.kt`, `Parts.kt`, `Saved.kt`, `Export.kt` | Saving, saving in parts, the saved videos, copying to the phone |
 | `Updates.kt`, `UpdateSheet.kt`, `release/pack.mjs` | Finding, building and installing a new version |

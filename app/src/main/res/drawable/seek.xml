@@ -1,5 +1,5 @@
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:id="@android:id/background" android:gravity="center_vertical|fill_horizontal"><shape><size android:height="8dp" /><solid android:color="@color/line" /><corners android:radius="4dp" /></shape></item>
-    <item android:id="@android:id/secondaryProgress" android:gravity="center_vertical|fill_horizontal"><clip><shape><size android:height="8dp" /><solid android:color="@color/switch_off" /><corners android:radius="4dp" /></shape></clip></item>
-    <item android:id="@android:id/progress" android:gravity="center_vertical|fill_horizontal"><clip><shape><size android:height="8dp" /><solid android:color="@color/action" /><corners android:radius="4dp" /></shape></clip></item>
+    <item android:id="@android:id/background" android:gravity="center_vertical|fill_horizontal"><shape><size android:height="4dp" /><solid android:color="@color/line" /><corners android:radius="2dp" /></shape></item>
+    <item android:id="@android:id/secondaryProgress" android:gravity="center_vertical|fill_horizontal"><clip><shape><size android:height="4dp" /><solid android:color="@color/switch_off" /><corners android:radius="2dp" /></shape></clip></item>
+    <item android:id="@android:id/progress" android:gravity="center_vertical|fill_horizontal"><clip><shape><size android:height="4dp" /><solid android:color="@color/action" /><corners android:radius="2dp" /></shape></clip></item>
 </layer-list>

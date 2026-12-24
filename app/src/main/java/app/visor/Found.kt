@@ -48,6 +48,9 @@ object Found {
     fun of(tab: Int): List<Video> = pages[tab]?.videos.orEmpty().filter { !it.isProtected }
         .sortedWith(compareBy<Video> { it.kind == "file" }.thenByDescending { if (it.kind == "file") it.size else 0 })
 
+    /** Whether the page in [tab] has a video that Visor can play. */
+    fun isReady(tab: Tab) = !tab.isHome && Services.note(tab.host) == null && of(tab.number).isNotEmpty()
+
     fun hasProtected(tab: Int) = pages[tab]?.videos.orEmpty().any { it.isProtected }
 
     fun forget(tab: Int) { pages.remove(tab); earlier.remove(tab) }

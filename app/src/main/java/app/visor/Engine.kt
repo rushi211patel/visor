@@ -48,6 +48,7 @@ object Engine {
         runtime = GeckoRuntime.create(context.applicationContext, settings)
         rules.forEach { (name, value) -> GeckoPreferenceController.setGeckoPref(name, value, GeckoPreferenceController.PREF_BRANCH_USER) }
         applyRules()
+        applyTextSize()
         val addons = runtime.webExtensionController
         addons.setPromptDelegate(object : WebExtensionController.PromptDelegate {
             // Only these two add-ons may be installed. A website cannot add another.
@@ -75,6 +76,8 @@ object Engine {
     /** Without this, private tabs would have ads and no videos. */
     private fun allowInPrivate(extension: WebExtension?): GeckoResult<WebExtension> =
         if (extension == null || extension.metaData.allowedInPrivateBrowsing) GeckoResult.fromValue(extension) else runtime.webExtensionController.setAllowedInPrivateBrowsing(extension, true)
+
+    fun applyTextSize() { runtime.settings.setFontSizeFactor(Memory.textSize / 100f) }
 
     /** Follows the switches of the protection screen. */
     fun applyRules() {

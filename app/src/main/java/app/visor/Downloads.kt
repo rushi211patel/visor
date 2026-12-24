@@ -133,7 +133,7 @@ object Downloads {
         Pictures.forget(id)
         Memory.setLength(id, 0)
         Memory.setPosition(id, 0)
-        if (Memory.last?.key == id) Memory.last = null
+        Memory.forgetFilm(id)
     }
 
     fun find(id: String): Download? = all().firstOrNull { it.request.id == id && it.state == Download.STATE_COMPLETED }

@@ -6,10 +6,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 
+/** The kind of a [Video] that is a file on the phone. */
+const val ON_PHONE = "phone"
+
 /** A video that a page has loaded, with what a website needs to hand it over again. */
 data class Video(
     val url: String,
-    /** "hls" and "dash" are streams with several qualities. "file" is one ordinary file. */
+    /** "hls" and "dash" are streams with several qualities. "file" is one ordinary file, and [ON_PHONE] one that is on the phone already. */
     val kind: String,
     val type: String = "",
     val size: Long = 0,
@@ -26,6 +29,7 @@ data class Video(
 ) {
     val host get() = Uri.parse(url).host.orEmpty()
     val isAudio get() = type.startsWith("audio/")
+    val isOnPhone get() = kind == ON_PHONE
 
     /** For example "Up to 1080p, Hindi, English" or "MP4, 120 MB". */
     fun describe(): String {

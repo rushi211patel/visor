@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Two lists of videos: the ones saved from websites, and the ones that were already on the phone. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/background" android:orientation="vertical">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:gravity="center_vertical" android:paddingStart="16dp" android:paddingEnd="4dp">
+        <TextView style="@style/Wide" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/videos" android:accessibilityHeading="true" />
+        <TextView android:id="@+id/free" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="12dp" android:textSize="13sp" android:textColor="@color/soft" />
+        <ImageButton android:id="@+id/find" style="@style/Tool" android:layout_width="44dp" android:src="@drawable/ic_search" android:contentDescription="@string/find_videos" />
+        <ImageButton android:id="@+id/sort" style="@style/Tool" android:layout_width="44dp" android:src="@drawable/ic_sort" android:contentDescription="@string/sort" />
+        <ImageButton android:id="@+id/file" style="@style/Tool" android:layout_width="44dp" android:src="@drawable/ic_folder" android:contentDescription="@string/open_file" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="40dp" android:layout_marginHorizontal="16dp" android:layout_marginBottom="6dp" android:padding="3dp" android:background="@drawable/parts" android:baselineAligned="false">
+        <TextView android:id="@+id/part_saved" style="@style/Label" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@drawable/part" android:textSize="13sp" android:textColor="@color/choice_text" android:text="@string/saved" />
+        <TextView android:id="@+id/part_phone" style="@style/Label" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@drawable/part" android:textSize="13sp" android:textColor="@color/choice_text" android:text="@string/on_phone" />
+    </LinearLayout>
+    <include android:id="@+id/search" layout="@layout/search" android:visibility="gone" />
+    <HorizontalScrollView android:id="@+id/folders_line" android:layout_width="match_parent" android:layout_height="46dp" android:scrollbars="none" android:clipToPadding="false" android:paddingHorizontal="13dp" android:visibility="gone">
+        <LinearLayout android:id="@+id/folders" android:layout_width="wrap_content" android:layout_height="match_parent" />
+    </HorizontalScrollView>
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/saved" android:layout_width="match_parent" android:layout_height="match_parent" android:paddingHorizontal="12dp" android:paddingTop="6dp" android:clipToPadding="false" />
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/phone" android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false" android:visibility="gone" />
+        <LinearLayout android:id="@+id/ask" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="16dp" android:paddingTop="16dp" android:visibility="gone">
+            <TextView android:id="@+id/ask_title" style="@style/Wide" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="17sp" />
+            <TextView android:id="@+id/ask_detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:textSize="14sp" android:lineSpacingExtra="3dp" android:textColor="@color/soft" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:baselineAligned="false">
+                <TextView android:id="@+id/ask_yes" style="@style/Label" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1.2" android:layout_marginEnd="8dp" android:background="@drawable/button_action" android:textColor="@color/ink" android:text="@string/show_mine" />
+                <TextView android:id="@+id/ask_file" style="@style/Label" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:background="@drawable/button_field" android:text="@string/open_file" />
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
+</LinearLayout>

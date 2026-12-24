@@ -1,36 +1,61 @@
 package app.visor
 
-import android.graphics.Bitmap
 import android.net.Uri
 import android.view.LayoutInflater
 import android.widget.LinearLayout
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
+import app.visor.History.Companion.toRow
 import app.visor.databinding.HomeBinding
+import app.visor.databinding.HomeFilmBinding
 import app.visor.databinding.SiteBinding
 import java.util.Locale
 
-/** The start screen: the film to continue, the user's websites and the pages visited lately. */
-class Home(private val view: HomeBinding, private val open: (String) -> Unit, private val addSite: () -> Unit) {
+/** The start screen: the films to continue, the user's websites and the pages visited lately. */
+class Home(private val view: HomeBinding, private val actions: Actions) {
+    interface Actions {
+        fun open(url: String) {}
+        /** A link was held: open it elsewhere, copy it, share it. */
+        fun hold(title: String, url: String) {}
+        fun addSite() {}
+        /** Without a film, the large button starts a search. */
+        fun play(film: Memory.Film?) {}
+        fun hold(film: Memory.Film) {}
+        fun showHistory() {}
+        fun clearVisits() {}
+        fun forget(visit: Memory.Visit) {}
+        fun showProtection() {}
+    }
+
     private val visits = view.visits.showRows()
     private var shownSites: Pair<List<Memory.Visit>, Int>? = null
+    private var shownFilms: List<Pair<Memory.Film, Boolean>>? = null
 
-    fun show(film: Memory.Film?, picture: Bitmap?, sites: List<Memory.Visit>, visited: List<Memory.Visit>) {
-        val left = if (film != null && film.length > 0) readableTime(film.length - film.position) + " left" else ""
-        view.visor.show(if (film == null) null else picture, if (film != null && film.length > 0) film.position.toFloat() / film.length else 0f, if (film == null) R.drawable.ic_search else R.drawable.ic_play)
-        view.visor.contentDescription = if (film == null) "Search for something to watch" else "Continue ${film.title}" + if (left.isEmpty()) "" else ", $left"
+    init {
+        view.visitedAll.setOnClickListener { actions.showHistory() }
+        view.visitedClear.setOnClickListener { actions.clearVisits() }
+        view.status.setOnClickListener { actions.showProtection() }
+    }
+
+    fun show(films: List<Memory.Film>, sites: List<Memory.Visit>, visited: List<Memory.Visit>) {
+        val film = films.firstOrNull()
+        view.visor.show(film?.let { Pictures.of(it.key) }, film?.part ?: 0f, if (film == null) R.drawable.ic_search else R.drawable.ic_play)
+        view.visor.contentDescription = if (film == null) "Search for something to watch" else listOf("Continue ${film.title}", film.left).filter { it.isNotEmpty() }.joinToString(", ")
+        view.visor.setOnClickListener { actions.play(film) }
+        view.visor.setOnLongClickListener(film?.let { android.view.View.OnLongClickListener { _ -> actions.hold(it); true } })
         view.title.text = film?.title ?: "What shall we watch?"
-        view.left.text = left
-        view.left.isVisible = left.isNotEmpty()
+        view.left.text = film?.left.orEmpty()
+        view.left.isVisible = view.left.text.isNotEmpty()
         placeTitle()
         fillSites(sites)
+        fillFilms(films.drop(1))
         view.visited.isVisible = visited.isNotEmpty()
-        visits.submitList(visited.map { Row(it.title, Uri.parse(it.url).host.orEmpty().removePrefix("www."), R.drawable.ic_clock, onClick = { open(it.url) }) })
+        visits.submitList(visited.map { page -> page.toRow({ actions.open(page.url) }, { actions.hold(page.title, page.url) }, { actions.forget(page) }) })
     }
 
     /** The start screen of a private tab shows nothing of what was watched or visited before. */
     fun showPrivate(sites: List<Memory.Visit>) {
-        show(null, null, sites, emptyList())
+        show(emptyList(), sites, emptyList())
         view.title.text = "Private tab"
         view.left.text = "Nothing here is kept"
         view.left.isVisible = true
@@ -46,16 +71,44 @@ class Home(private val view: HomeBinding, private val open: (String) -> Unit, pr
     private fun placeTitle() {
         val density = view.root.resources.displayMetrics.density
         val screen = view.root.width.takeIf { it > 0 } ?: view.root.resources.displayMetrics.widthPixels
-        val besideButton = screen / 2 - 78 * density
+        val besideButton = screen / 2 - 58 * density
         val isShort = maxOf(view.title.paint.measureText(view.title.text.toString()), view.left.paint.measureText(view.left.text.toString())) <= besideButton
-        view.film.layoutParams = (view.film.layoutParams as LinearLayout.LayoutParams).apply { topMargin = ((if (isShort) -38 else 8) * density).toInt() }
+        view.film.layoutParams = (view.film.layoutParams as LinearLayout.LayoutParams).apply { topMargin = ((if (isShort) -27 else 4) * density).toInt() }
+    }
+
+    private fun fillFilms(films: List<Memory.Film>) {
+        view.watching.isVisible = films.isNotEmpty()
+        view.filmsLine.isVisible = films.isNotEmpty()
+        // A still may arrive later than its film.
+        val next = films.map { it to (Pictures.of(it.key) != null) }
+        if (shownFilms == next) return
+        shownFilms = next
+        view.films.removeAllViews()
+        films.forEach { film ->
+            HomeFilmBinding.inflate(LayoutInflater.from(view.root.context), view.films, true).run {
+                val still = Pictures.of(film.key)
+                frame.clipToOutline = true
+                picture.setImageBitmap(still)
+                picture.isVisible = still != null
+                progress.progress = (film.part * 100).toInt()
+                title.text = film.title
+                left.text = film.left
+                root.contentDescription = "Continue ${film.title}, ${film.left}"
+                root.setOnClickListener { actions.play(film) }
+                root.setOnLongClickListener { actions.hold(film); true }
+            }
+        }
     }
 
     private fun fillSites(sites: List<Memory.Visit>) {
-        val inLine = if (view.root.resources.configuration.screenWidthDp >= 600) 6 else 4
+        val inLine = if (view.root.resources.configuration.screenWidthDp >= 600) 8 else 5
         if (shownSites == sites to inLine) return
         shownSites = sites to inLine
         view.sites.removeAllViews()
+        // The first and the last tile stand on the same edges as everything else.
+        val screen = view.root.resources.configuration.screenWidthDp
+        val edge = ((16 + TILE / 2 - screen / (2f * inLine)) * inLine / (inLine - 1)).coerceAtLeast(0f) * view.root.resources.displayMetrics.density
+        view.sites.setPadding(edge.toInt(), 0, edge.toInt(), 0)
         val inflater = LayoutInflater.from(view.root.context)
         // The last tile of all adds another website.
         (sites + null).withIndex().chunked(inLine).forEach { part ->
@@ -66,17 +119,24 @@ class Home(private val view: HomeBinding, private val open: (String) -> Unit, pr
                 tile.letters.text = site?.let { letters(it.title) }
                 tile.icon.isVisible = site == null
                 tile.name.text = site?.title ?: "Add site"
+                tile.name.squeezeToFit()
                 tile.tile.setBackgroundResource(when { site == null || index > 1 -> R.drawable.button_bar; index == 0 -> R.drawable.button_strong; else -> R.drawable.button_second })
                 tile.letters.setTextColor(view.root.context.getColor(when (index) { 0 -> R.color.on_strong; 1 -> R.color.ink; else -> R.color.text }))
                 tile.tile.contentDescription = tile.name.text
                 tile.name.importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                listOf(tile.tile, tile.root).forEach { it.setOnClickListener { if (site == null) addSite() else open(site.url) } }
+                listOf(tile.tile, tile.root).forEach {
+                    it.setOnClickListener { if (site == null) actions.addSite() else actions.open(site.url) }
+                    if (site != null) it.setOnLongClickListener { actions.hold(site.title, site.url); true }
+                }
                 tile.root.isFocusable = false
             }
         }
     }
 
     companion object {
+        /** The width of a website's tile in the layout. */
+        private const val TILE = 54f
+
         /** Up to three letters that stand for a website, such as "MX" or "Km". */
         fun letters(name: String): String = when (name) {
             "MX Player" -> "MX"
@@ -85,7 +145,7 @@ class Home(private val view: HomeBinding, private val open: (String) -> Unit, pr
             else -> name.filter { it.isLetterOrDigit() }.take(2).replaceFirstChar { it.titlecase(Locale.getDefault()) }
         }
 
-        /** "Kmmovies" for "www.kmmovies.homes". */
+        /** "Archive" for "www.archive.org". */
         fun siteName(url: String): String = Network.site(Uri.parse(url).host.orEmpty()).substringBefore('.').replaceFirstChar { it.titlecase(Locale.getDefault()) }
     }
 }

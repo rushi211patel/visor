@@ -1,14 +1,18 @@
 package app.visor
 
 import android.app.Activity
+import android.content.Context
 import android.app.PictureInPictureParams
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.net.Uri
 import android.media.AudioManager
 import android.os.Bundle
 import android.os.Handler
+import android.os.SystemClock
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
@@ -19,13 +23,16 @@ import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.OrientationEventListener
 import android.view.PixelCopy
+import android.view.ScaleGestureDetector
 import android.view.SurfaceView
+import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityManager
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.graphics.Insets
 import androidx.core.text.buildSpannedString
 import androidx.core.text.inSpans
@@ -38,13 +45,20 @@ import androidx.core.view.updatePadding
 import androidx.lifecycle.Lifecycle
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.Util
+import androidx.media3.datasource.ContentDataSource
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -61,6 +75,9 @@ import kotlin.math.abs
 /** Upright, the film is on top and its controls are below it. Sideways, the film fills the screen. One player runs on while the two layouts change places. */
 class PlayerActivity : ComponentActivity() {
     class Item(val video: Video, val download: DownloadRequest?, val wish: Wish = Wish(), /** From a private tab, so nothing about it is kept. */ val isPrivate: Boolean = false) {
+        /** The list that this one was opened from, with itself in it. */
+        var list: List<Item> = emptyList()
+        fun beside(step: Int) = list.indexOf(this).let { if (it < 0) null else list.getOrNull(it + step) }
         /** Positions are kept per page, because the address of a video often changes with every visit. */
         val key get() = download?.id ?: video.page.ifEmpty { video.url }
     }
@@ -72,10 +89,10 @@ class PlayerActivity : ComponentActivity() {
         private const val STEP = 10_000L
 
         /** Handed over in memory. An address in an intent would end up in the phone's own records. */
-        fun open(from: Activity, item: Item) {
+        fun open(from: Activity, item: Item, /** A file that another app lets Visor read. The player needs that promise too. */ promised: Uri? = null) {
             next = item
             last = item
-            from.startActivity(Intent(from, PlayerActivity::class.java))
+            from.startActivity(Intent(from, PlayerActivity::class.java).apply { if (promised != null) setData(promised).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) })
         }
     }
 
@@ -86,11 +103,12 @@ class PlayerActivity : ComponentActivity() {
     private val hideControls = Runnable { showControls(false) }
     private val hideHint = Runnable { view.hint.isVisible = false }
     private val tick = object : Runnable {
-        override fun run() { showTime(); takeEarlyPicture(); view.root.postDelayed(this, 500) }
+        override fun run() { showTime(); takeEarlyPicture(); checkTimer(); view.root.postDelayed(this, 500) }
     }
     private var isScrubbing = false
     private var isLocked = false
     private var problem: Triple<String, String, Boolean>? = null
+    private val subtitlePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(::addSubtitles) }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -123,7 +141,7 @@ class PlayerActivity : ComponentActivity() {
             orientation = if (isFull) Configuration.ORIENTATION_LANDSCAPE else Configuration.ORIENTATION_PORTRAIT
             if (isFull) uiMode = uiMode and Configuration.UI_MODE_NIGHT_MASK.inv() or Configuration.UI_MODE_NIGHT_YES
         }
-        old?.root?.run { removeCallbacks(tick); removeCallbacks(hideControls); removeCallbacks(hideHint) }
+        old?.root?.run { removeCallbacks(tick); removeCallbacks(hideControls); removeCallbacks(hideHint); removeCallbacks(countDown) }
         view = PlayerBinding.inflate(LayoutInflater.from(ContextThemeWrapper(createConfigurationContext(shape), R.style.Theme_Visor)))
         setContentView(view.root)
         ViewCompat.setOnApplyWindowInsetsListener(view.root) { _, insets ->
@@ -148,14 +166,22 @@ class PlayerActivity : ComponentActivity() {
 
     private fun fillIn() {
         view.title.text = item.video.title
-        view.download.isVisible = item.download == null && !item.video.live
+        view.download.isVisible = item.download == null && !item.video.live && !item.video.isOnPhone
+        view.previous.isVisible = item.list.size > 1
+        view.next.isVisible = item.list.size > 1
+        mark(view.previous, item.beside(-1))
+        mark(view.next, item.beside(1))
         showWaiting()
         showPlaying()
         showChoices()
         showProblem()
         showControls(true)
         tick.run()
+        if (secondsToNext >= 0) countDown.run()
     }
+
+    /** At the end of the list, its button stays in place but does nothing. */
+    private fun mark(button: View, item: Item?) { button.isEnabled = item != null; button.alpha = if (item != null) 1f else 0.35f }
 
     /** The film gets its own shape, but never so tall that the controls below it have no room. */
     private fun sizeStage() {
@@ -217,13 +243,15 @@ class PlayerActivity : ComponentActivity() {
     // Playing
 
     private fun start() {
-        val sources = DefaultMediaSourceFactory(this).setDataSourceFactory(if (item.download != null) Downloads.source(item.video) else Network.source(item.video))
+        val source = if (item.video.isOnPhone) DefaultDataSource.Factory(this) else if (item.download != null) Downloads.source(item.video) else Network.source(item.video)
+        val sources = DefaultMediaSourceFactory(this).setDataSourceFactory { WithSubtitles(source.createDataSource(), ContentDataSource(this)) { subtitles } }
         player = ExoPlayer.Builder(this, DefaultRenderersFactory(this).setEnableDecoderFallback(true)).setMediaSourceFactory(sources)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             // A long buffer carries the original quality over weak moments. The last seconds stay too, so going back is instant.
             .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMsForStreaming(60_000, 120_000, DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS, DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS).setBackBuffer(15_000, true).build())
             .setHandleAudioBecomingNoisy(true).setSeekBackIncrementMs(STEP).setSeekForwardIncrementMs(STEP).build()
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setPreferredAudioLanguages(*preferredLanguages()).build()
+        player.setPlaybackSpeed(chosenSpeed)
         quality = item.wish.height ?: ORIGINAL
         stops = 0
         applyQuality()
@@ -231,21 +259,104 @@ class PlayerActivity : ComponentActivity() {
             override fun onPlaybackStateChanged(state: Int) {
                 showWaiting()
                 countStop(state)
-                if (state == Player.STATE_ENDED) { remember(); showControls(true) }
+                if (state == Player.STATE_ENDED) { remember(); showControls(true); offerNext() }
                 showPlaying()
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) { view.root.keepScreenOn = isPlaying; showPlaying(); if (isPlaying) hideSoon() else keepControls() }
-            override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) { if (reason == Player.DISCONTINUITY_REASON_SEEK) isWaitExpected = true }
-            override fun onTracksChanged(tracks: Tracks) = showChoices()
+            override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) { if (reason == Player.DISCONTINUITY_REASON_SEEK) { isWaitExpected = true; if (player.playbackState != Player.STATE_ENDED) stayHere() } }
+            override fun onTracksChanged(tracks: Tracks) {
+                showChoices()
+                val sound = groups(C.TRACK_TYPE_AUDIO)
+                if (sound.isNotEmpty() && sound.none { it.isSupported }) hint("This phone cannot play the sound of this video", 6000)
+            }
             override fun onVideoSizeChanged(size: VideoSize) { sizeStage(); showChoices() }
             override fun onPlayerError(error: PlaybackException) = explain(error)
         })
         view.video.player = player
-        val media = item.download?.toMediaItem() ?: Downloads.mediaItem(item.video)
-        player.setMediaItem(media, Memory.position(item.key).takeIf { it > 0 && !item.video.live } ?: C.TIME_UNSET)
+        player.setMediaItem(mediaItem(), Memory.position(item.key).takeIf { it > 0 && !item.video.live } ?: C.TIME_UNSET)
         player.prepare()
         player.play()
         fillIn()
+    }
+
+    private fun mediaItem(): MediaItem {
+        val media = item.download?.toMediaItem() ?: Downloads.mediaItem(item.video)
+        val file = subtitles ?: return media
+        val added = MediaItem.SubtitleConfiguration.Builder(file.first).setMimeType(file.second).setLabel(getString(R.string.subtitle_file)).setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()
+        return media.buildUpon().setSubtitleConfigurations(listOf(added)).build()
+    }
+
+    /** Leaves this video for another one. The speed and the sleep timer stay. */
+    private fun change(to: Item) {
+        stayHere()
+        remember()
+        view.root.removeCallbacks(tick)
+        player.release()
+        item = to
+        last = to
+        problem = null
+        subtitles = null
+        hasEarlyPicture = false
+        start()
+    }
+
+    // The next video
+
+    /** -1 while nothing is counted. */
+    private var secondsToNext = -1
+    private val countDown = object : Runnable {
+        override fun run() {
+            val next = item.beside(1) ?: return stayHere()
+            if (secondsToNext == 0) return change(next)
+            view.upNext.text = getString(R.string.next_in, secondsToNext, next.video.title)
+            view.upNext.isVisible = true
+            secondsToNext--
+            view.root.postDelayed(this, 1000)
+        }
+    }
+
+    /** The next episode starts by itself after a moment. Another film only waits for a tap. */
+    private fun offerNext() {
+        if (isTimerAtEnd) { isTimerAtEnd = false; showChoices(); return hint("Paused by the sleep timer", 4000) }
+        val next = item.beside(1) ?: return
+        if (PhoneVideos.isSeries(item.video.title, next.video.title) && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) { secondsToNext = 5; return countDown.run() }
+        view.upNext.text = getString(R.string.next_is, next.video.title)
+        view.upNext.isVisible = true
+    }
+
+    private fun stayHere() {
+        secondsToNext = -1
+        view.root.removeCallbacks(countDown)
+        view.upNext.isVisible = false
+    }
+
+    // The sleep timer
+
+    /** When to stop, on the clock that also runs while the phone rests. 0 is never. */
+    private var stopAt = 0L
+    private var isTimerAtEnd = false
+
+    private fun checkTimer() {
+        if (stopAt == 0L) return
+        if (SystemClock.elapsedRealtime() < stopAt) return showTimer()
+        stopAt = 0
+        player.pause()
+        remember()
+        showChoices()
+        showControls(true)
+        hint("Paused by the sleep timer", 4000)
+    }
+
+    private fun timerName() = when { isTimerAtEnd -> "At the end"; stopAt > 0 -> "${(stopAt - SystemClock.elapsedRealtime() + 59_999) / 60_000} min"; isFull -> "Timer"; else -> "Off" }
+
+    private fun chooseTimer() = choose("Sleep timer", "Pauses the video, and Visor remembers where you were.") { close ->
+        fun row(title: String, isChosen: Boolean, minutes: Int, atEnd: Boolean = false) = Row(title, isChosen = isChosen, onClick = {
+            close()
+            isTimerAtEnd = atEnd
+            stopAt = if (minutes > 0) SystemClock.elapsedRealtime() + minutes * 60_000L else 0
+            showChoices()
+        })
+        listOf(row("Off", !isTimerAtEnd && stopAt == 0L, 0), row("At the end of this video", isTimerAtEnd, 0, atEnd = true)) + listOf(15, 30, 45, 60).map { row("$it minutes", false, it) }
     }
 
     private fun preferredLanguages(): Array<String> {
@@ -275,6 +386,7 @@ class PlayerActivity : ComponentActivity() {
     private fun explain(error: PlaybackException) {
         val status = generateSequence(error.cause) { it.cause }.filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
         val (title, detail) = when {
+            item.video.isOnPhone -> "This video did not open" to "It may have been moved or deleted, or this phone cannot play its format."
             error.errorCode in 6000..6999 -> "This video is protected" to "It plays only on its own page, where the service can check your access."
             status == 403 || status == 401 || status == 410 -> "The website refused this video" to "Its link may have expired. Go back, play the video on the page for a moment, then try again."
             status == 404 -> "This video is no longer there" to "Go back and reload the page to get a fresh link."
@@ -284,6 +396,7 @@ class PlayerActivity : ComponentActivity() {
         }
         remember()
         problem = Triple(title, detail, error.errorCode !in 6000..6999)
+        if (item.video.isOnPhone && error.errorCode == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND) Memory.forgetFilm(item.key)
         // The next try from the start screen gets a fresh link from the page.
         if (item.download == null) last = null
         showProblem()
@@ -306,11 +419,9 @@ class PlayerActivity : ComponentActivity() {
         val isDone = position >= length * 95 / 100
         Memory.setPosition(item.key, if (position > 30_000 && !isDone) position else 0)
         if (item.download != null) Memory.setLength(item.key, length)
-        val old = Memory.last
-        if (isDone) { if (old?.key == item.key) Memory.last = null; return }
-        if (position < STEP || item.video.isAudio || item.download == null && item.video.page.isEmpty()) return
-        if (old != null && !old.isSaved && old.key != item.key) Pictures.forget(old.key)
-        Memory.last = Memory.Film(item.video.title, item.key, item.download != null, position, length)
+        if (isDone) return Memory.forgetFilm(item.key)
+        if (position < STEP || item.video.isAudio || item.download == null && !item.video.isOnPhone && item.video.page.isEmpty()) return
+        Memory.watched(Memory.Film(item.video.title, item.key, item.download != null, position, length)).forEach { if (!it.isSaved) Pictures.forget(it.key) }
     }
 
     // The picture on the start screen
@@ -342,6 +453,7 @@ class PlayerActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         if (!::player.isInitialized) return
+        stayHere()
         remember()
         player.pause()
     }
@@ -356,13 +468,7 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
-        remember()
-        view.root.removeCallbacks(tick)
-        player.release()
-        item = next ?: return finish()
-        problem = null
-        hasEarlyPicture = false
-        start()
+        change(next ?: return finish())
     }
 
     override fun onPictureInPictureModeChanged(isSmall: Boolean, newConfig: Configuration) {
@@ -377,10 +483,15 @@ class PlayerActivity : ComponentActivity() {
     // Controls
 
     private fun connectButtons() = view.run {
+        if (!isFull) listOf(audio, captions, quality, speed, timer).forEach { it.squeezeToFit() }
         back.setOnClickListener { goBack() }
         play.setOnClickListener { togglePlay() }
         replay.setOnClickListener { player.seekBack(); hideSoon() }
         ahead.setOnClickListener { player.seekForward(); hideSoon() }
+        previous.setOnClickListener { item.beside(-1)?.let(::change) }
+        this.next.setOnClickListener { item.beside(1)?.let(::change) }
+        upNext.setOnClickListener { item.beside(1)?.let(::change) }
+        timer.setOnClickListener { chooseTimer() }
         pip.setOnClickListener { shrink() }
         full?.setOnClickListener { enterFull() }
         lock?.setOnClickListener { lock(true); showControls(false); hint("Locked") }
@@ -408,6 +519,17 @@ class PlayerActivity : ComponentActivity() {
     private fun connectGestures() {
         var scrollStart = 0f
         var isAdjusting = false
+        /** Where a slide sideways leads to, or -1. */
+        var target = -1L
+        val pinch = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScaleEnd(detector: ScaleGestureDetector) {
+                if (!isFull || isLocked) return
+                val isFilled = view.video.resizeMode == AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                if (spread > 1.15f && !isFilled || spread < 0.87f && isFilled) switchFit()
+            }
+            override fun onScaleBegin(detector: ScaleGestureDetector): Boolean { spread = 1f; return true }
+            override fun onScale(detector: ScaleGestureDetector): Boolean { spread *= detector.scaleFactor; return true }
+        })
         var isFast = false
         val gestures = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(event: MotionEvent) = true
@@ -431,11 +553,21 @@ class PlayerActivity : ComponentActivity() {
             }
 
             override fun onScroll(first: MotionEvent?, event: MotionEvent, x: Float, y: Float): Boolean {
-                // In the small picture of the upright layout, these slides would mostly happen by accident.
-                if (!isFull || isLocked) return false
+                if (first == null || isLocked || event.pointerCount > 1) return false
+                val edge = 28 * resources.displayMetrics.density
+                if (target >= 0 || !isAdjusting && abs(event.x - first.x) > abs(event.y - first.y) * 2 && first.x > edge && first.x < view.touch.width - edge) {
+                    if (player.duration == C.TIME_UNSET || player.isCurrentMediaItemLive) return false
+                    // From one side to the other is a minute and a half, which finds a scene again without precise fingers.
+                    val by = ((event.x - first.x) / view.touch.width * 90_000).toLong()
+                    target = (player.currentPosition + by).coerceIn(0, player.duration)
+                    hint((if (by < 0) "−" else "+") + clock(abs(by)) + "  ·  " + clock(target))
+                    return true
+                }
+                // In the small picture of the upright layout, slides up and down would mostly happen by accident.
+                if (!isFull) return false
                 // The edges belong to the phone's own gestures.
                 val margin = view.touch.height / 10f
-                if (first == null || first.y < margin || first.y > view.touch.height - margin) return false
+                if (first.y < margin || first.y > view.touch.height - margin) return false
                 if (!isAdjusting) {
                     if (abs(event.y - first.y) < abs(event.x - first.x) * 2) return false
                     isAdjusting = true
@@ -453,8 +585,11 @@ class PlayerActivity : ComponentActivity() {
             }
         })
         view.touch.setOnTouchListener { touched, event ->
+            pinch.onTouchEvent(event)
             if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
                 isAdjusting = false
+                if (target >= 0 && event.actionMasked == MotionEvent.ACTION_UP) player.seekTo(target)
+                target = -1
                 if (isFast) { isFast = false; player.setPlaybackSpeed(chosenSpeed); hideHint.run() }
             }
             gestures.onTouchEvent(event)
@@ -465,12 +600,21 @@ class PlayerActivity : ComponentActivity() {
         view.touch.setOnClickListener { tapScreen() }
     }
 
-    private fun tapScreen() = if (isLocked) showControls(true) else showControls(!view.controls.isVisible)
+    /** How far two fingers moved apart since they touched the film. */
+    private var spread = 1f
+
+    private fun tapScreen() = when {
+        // Whoever touches the film while it counts down wants to stay.
+        secondsToNext >= 0 -> { stayHere(); showControls(true) }
+        isLocked -> showControls(true)
+        else -> showControls(!view.controls.isVisible)
+    }
 
     private fun brightness(): Float = window.attributes.screenBrightness.takeIf { it >= 0 }
         ?: runCatching { android.provider.Settings.System.getInt(contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS) / 255f }.getOrDefault(0.5f)
 
     private fun togglePlay() {
+        stayHere()
         if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
         if (player.playWhenReady && player.playbackState != Player.STATE_ENDED) player.pause() else player.play()
     }
@@ -514,7 +658,7 @@ class PlayerActivity : ComponentActivity() {
 
     private val clockText = StringBuilder()
     private val clockFormat = Formatter(clockText, Locale.getDefault())
-    private fun clock(time: Long) = Util.getStringForTime(clockText, clockFormat, time)
+    private fun clock(time: Long) = Util.getStringForTime(clockText, clockFormat, time).removePrefix("0")
 
     private fun hint(text: String, time: Long = 1200) {
         view.root.removeCallbacks(hideHint)
@@ -560,9 +704,10 @@ class PlayerActivity : ComponentActivity() {
             }
         }
         label(view.audio, "Language", audio.firstOrNull { it.isSelected }?.let { trackName(it, "Original") } ?: "Original", audio.size > 1, isShown = segments.isEmpty())
-        label(view.captions, "Subtitles", captions.firstOrNull { it.isSelected }?.let { trackName(it, "On") } ?: if (captions.isEmpty()) "None" else if (isFull) "Subtitles" else "Off", captions.isNotEmpty())
+        label(view.captions, "Subtitles", captions.firstOrNull { it.isSelected }?.let { trackName(it, "On") } ?: if (isFull) "Subtitles" else "Off", !item.video.live)
         label(view.quality, "Quality", qualityLabel(), heights().size > 1)
         label(view.speed, "Speed", speedName(chosenSpeed), true)
+        showTimer()
         view.fit?.contentDescription = if (view.video.resizeMode == AspectRatioFrameLayout.RESIZE_MODE_ZOOM) "Show the whole picture" else "Fill the screen"
     }
 
@@ -572,11 +717,10 @@ class PlayerActivity : ComponentActivity() {
         button.isEnabled = isChoice
         button.alpha = if (isChoice) 1f else 0.6f
         button.contentDescription = "$name: $value"
-        button.text = if (isFull) value else buildSpannedString {
-            inSpans(RelativeSizeSpan(0.8f), ForegroundColorSpan(button.context.getColor(R.color.soft))) { append(name) }
-            append("\n").append(value)
-        }
+        button.text = if (isFull) value else nameAndValue(button.context, name, value)
     }
+
+    private fun showTimer() = label(view.timer, "Timer", timerName(), true)
 
     /** Keeps the controls and the full screen steady while a list is open. */
     private fun choose(title: String, note: String = "", rows: (close: () -> Unit) -> List<Row>) {
@@ -607,13 +751,30 @@ class PlayerActivity : ComponentActivity() {
         listOf(Row("Off", isChosen = list.none { it.isSelected }, onClick = {
             close()
             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
-        })) + list.mapIndexed { index, group ->
+        }), Row(getString(R.string.open_subtitles), "SRT, VTT, ASS or TTML", R.drawable.ic_folder, onClick = { close(); runCatching { subtitlePicker.launch(arrayOf("*/*")) }.onFailure { hint("This phone has no app to pick a file with", 3000) } })) + list.mapIndexed { index, group ->
             Row(trackName(group, "Subtitles ${index + 1}"), isChosen = group.isSelected, onClick = {
                 close()
                 player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
                     .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, 0)).build()
             })
         }
+    }
+
+    /** A subtitle file from the phone, and its type. It is read only while this video plays. */
+    private var subtitles: Pair<Uri, String>? = null
+
+    private fun addSubtitles(uri: Uri) {
+        if (!::player.isInitialized) return
+        val name = runCatching { contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull().orEmpty()
+        val type = subtitleType(name) ?: return hint("This is not a subtitle file that Visor knows", 3000)
+        subtitles = uri to type
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
+        val position = player.currentPosition
+        isWaitExpected = true
+        player.setMediaItem(mediaItem(), position)
+        player.prepare()
+        player.play()
+        hint("Subtitles added", 2000)
     }
 
     private fun best(group: Tracks.Group) = (0 until group.length).maxBy { index -> (if (group.isTrackSupported(index)) 1L shl 40 else 0) + group.getTrackFormat(index).bitrate }
@@ -655,4 +816,30 @@ class PlayerActivity : ComponentActivity() {
         showChoices()
         hideSoon()
     }
+}
+
+/** "English" with a small "Language" above it. */
+fun nameAndValue(context: Context, name: String, value: String): CharSequence = buildSpannedString {
+    inSpans(ForegroundColorSpan(context.getColor(R.color.soft)), RelativeSizeSpan(0.92f)) { append(name) }
+    append("\n").append(value)
+}
+
+/** What kind of subtitles a file has, by its name. */
+fun subtitleType(name: String): String? = when (name.substringAfterLast('.').lowercase(Locale.ROOT)) {
+    "srt" -> MimeTypes.APPLICATION_SUBRIP
+    "vtt" -> MimeTypes.TEXT_VTT
+    "ass", "ssa" -> MimeTypes.TEXT_SSA
+    "ttml", "dfxp", "xml" -> MimeTypes.APPLICATION_TTML
+    else -> null
+}
+
+/** Reads the one subtitle file that the user picked from the phone, and everything else from where the film is. So a website's playlist cannot point at files on the phone. */
+private class WithSubtitles(private val film: DataSource, private val phone: DataSource, private val picked: () -> Pair<Uri, String>?) : DataSource {
+    private var used = film
+    override fun open(spec: DataSpec): Long { used = if (spec.uri == picked()?.first) phone else film; return used.open(spec) }
+    override fun read(buffer: ByteArray, offset: Int, length: Int) = used.read(buffer, offset, length)
+    override fun getUri() = used.uri
+    override fun getResponseHeaders() = used.responseHeaders
+    override fun close() = used.close()
+    override fun addTransferListener(listener: TransferListener) { film.addTransferListener(listener); phone.addTransferListener(listener) }
 }

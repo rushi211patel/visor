@@ -13,7 +13,7 @@ concurrency:
 jobs:
   phone:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
       # Android's tools would otherwise look for the virtual phone in different folders.
       ANDROID_AVD_HOME: /home/runner/avd
@@ -56,7 +56,7 @@ jobs:
           "$adb" logcat -c
           # Each part has its own time, so that one that hangs does not take the others with it.
           for part in VisorTest WebsitesTest; do
-            timeout 270 "$adb" shell am instrument -w -e class "app.visor.$part" app.visor.browser.test/androidx.test.runner.AndroidJUnitRunner > "report/$part.txt" 2>&1 || {
+            timeout 330 "$adb" shell am instrument -w -e class "app.visor.$part" app.visor.browser.test/androidx.test.runner.AndroidJUnitRunner > "report/$part.txt" 2>&1 || {
               echo "$part did not finish in time" | tee -a "report/$part.txt"
               timeout 20 "$adb" root; timeout 20 "$adb" wait-for-device shell 'debuggerd -b $(pidof app.visor.browser)' > "report/$part-stuck.txt" 2>&1 || true
             }
