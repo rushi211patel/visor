@@ -19,6 +19,7 @@ import androidx.media3.inspector.MetadataRetriever
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -222,8 +223,10 @@ class SavingTest {
 
     @Test fun `the same video is saved once, and only its own size of room is needed`() {
         val video = Video("${site.one}/media/film-1080.mp4", "file", "video/mp4", 141_729, "Film", "${site.one}/film")
+        assertFalse(Downloads.isHeld(video, ORIGINAL))
         saved(video)
         assertEquals("This video is already saved.", save(video))
+        assertTrue("So no mobile data is asked about for it", Downloads.isHeld(video, ORIGINAL))
         val stream = stream("hls.m3u8", "hls")
         saved(stream)
         assertEquals("This video is already saved.", save(stream))

@@ -15,6 +15,9 @@ import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.recyclerview.widget.RecyclerView
 import app.visor.databinding.PickedRowBinding
 import app.visor.databinding.VideosBinding
+import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.GeckoSession.PromptDelegate.ButtonPrompt
+import org.mozilla.geckoview.GeckoSession.PromptDelegate.TextPrompt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -149,6 +152,34 @@ class NewThingsTest {
     }
 
     private val film = Video("file:///nothing.mp4", "file", "video/mp4", title = "Sintel", page = "https://a.example/film")
+
+    @Test fun `a website that leads on to another borrows its picture until it shows one of its own`() {
+        val picture = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+        SiteIcons.seen("https://www.leads-to.example/", "https://leads-to.example/icon.png", asked = "https://sent.example")
+        assertEquals("https://leads-to.example/icon.png", SiteIcons.toFetch("sent.example"))
+        SiteIcons.keep("sent.example", picture, isBorrowed = true)
+        assertNull("Borrowed once, not asked again", SiteIcons.toFetch("sent.example"))
+        SiteIcons.seen("https://sent.example/", "https://sent.example/own.png")
+        assertEquals("Its own takes the place of the borrowed one", "https://sent.example/own.png", SiteIcons.toFetch("sent.example"))
+        SiteIcons.keep("sent.example", picture)
+        assertNull(SiteIcons.toFetch("sent.example"))
+        // Another website's picture never takes the place of one of its own.
+        SiteIcons.seen("https://else.example/", "https://else.example/icon.png", asked = "https://sent.example")
+        assertNull(SiteIcons.toFetch("sent.example"))
+    }
+
+    @Test fun `the list kept for Continue watching follows renaming and the bin`() {
+        fun clip(id: Int) = PlayerActivity.Item(Video("content://media/$id", ON_PHONE, title = "clip $id"), null).apply { file = "clip $id" }
+        val list = listOf(clip(1), clip(2), clip(3))
+        list.forEach { it.list = list }
+        PlayerActivity.open(activity(), list[0])
+        PlayerActivity.renamed("content://media/1", "Trip")
+        assertEquals("Trip" to "Trip", PlayerActivity.last!!.video.title to PlayerActivity.last!!.file)
+        PlayerActivity.gone(setOf("content://media/2"))
+        assertEquals("content://media/3", PlayerActivity.last!!.beside(1)?.key)
+        PlayerActivity.gone(setOf("content://media/1"))
+        assertNull(PlayerActivity.last)
+    }
 
     private fun ready(title: String, bytes: Long, length: Long): Download {
         val video = Video("https://a.example/$title", "hls", title = title, page = "https://a.example/")
@@ -306,5 +337,46 @@ class NewThingsTest {
             screen.pause().stop().destroy()
         }
         Pictures.forget(film.page)
+    }
+
+    /** A prompt as Gecko hands one over. Its constructor is not open to apps, and it refuses a second answer as the real one does. */
+    private inline fun <reified T> prompt(vararg words: String?): T = T::class.java.declaredConstructors.single().let { maker ->
+        maker.isAccessible = true
+        maker.newInstance(*words, null) as T
+    }
+
+    @Test fun `a website's question is answered once, whichever way its sheet is left`() {
+        val screen = Robolectric.buildActivity(ComponentActivity::class.java).also { it.get().setTheme(R.style.Theme_Visor) }.create()
+        val prompts = Prompts(screen.get())
+        screen.start().resume().visible()
+        fun leave(by: Int, ask: () -> Unit) {
+            ShadowDialog.reset()
+            ask()
+            ShadowDialog.getLatestDialog().findViewById<View>(by).run { performClick(); performClick() }
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
+        for (way in listOf(R.id.yes, R.id.no, R.id.close)) {
+            val confirm = prompt<ButtonPrompt>("1", "", "Go on?")
+            leave(way) { prompts.onButtonPrompt(GeckoSession(), confirm) }
+            assertTrue(confirm.isComplete)
+            val words = prompt<TextPrompt>("2", "", "Your name?", "")
+            leave(way) { prompts.onTextPrompt(GeckoSession(), words) }
+            assertTrue(words.isComplete)
+        }
+    }
+
+    @Test fun `the last picture of an ended video is laid above the black of a new surface`() {
+        val video = androidx.media3.ui.PlayerView(activity())
+        val frame = video.findViewById<android.view.ViewGroup>(androidx.media3.ui.R.id.exo_content_frame)
+        val black = video.findViewById<View>(androidx.media3.ui.R.id.exo_shutter)
+        val before = frame.childCount
+        val picture = android.graphics.Bitmap.createBitmap(16, 9, android.graphics.Bitmap.Config.ARGB_8888)
+        video.holdPicture(picture)
+        video.holdPicture(picture)
+        assertEquals("Laid once, however often", before + 1, frame.childCount)
+        val held = frame.getChildAt(frame.indexOfChild(black) + 1) as android.widget.ImageView
+        assertEquals(picture, (held.drawable as android.graphics.drawable.BitmapDrawable).bitmap)
+        video.holdPicture(null)
+        assertEquals("Gone once it plays again", before, frame.childCount)
     }
 }

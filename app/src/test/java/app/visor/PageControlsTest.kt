@@ -183,6 +183,26 @@ class PageControlsTest {
         assertEquals(listOf(false, "Speed: 1.5×"), listOf(view.fit.isVisible, view.speed.contentDescription))
     }
 
+    @Test fun `the screen turns for a wide picture, unless the page or the lock decided the way`() {
+        fun says(isWide: Boolean) = controls.receive(JSONObject().put("speed", 1).put("isWide", isWide))
+        says(false)
+        assertEquals("An upright picture stays upright", ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, activity.requestedOrientation)
+        says(true)
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, activity.requestedOrientation)
+        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        says(true)
+        assertEquals("The page's own choice stays", ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, activity.requestedOrientation)
+        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        view.lock.performClick()
+        says(true)
+        assertEquals("A locked screen does not turn", ActivityInfo.SCREEN_ORIENTATION_LOCKED, activity.requestedOrientation)
+    }
+
+    @Test @Config(qualifiers = "sw600dp-w960dp-h600dp-land-xhdpi") fun `a large screen is not turned`() {
+        controls.receive(JSONObject().put("speed", 1).put("isWide", true))
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, activity.requestedOrientation)
+    }
+
     @Test fun `a locked screen gives nothing to the page until it is unlocked`() {
         activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         view.lock.performClick()

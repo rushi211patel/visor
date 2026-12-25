@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Not everything is picked: the same ring as on the rows. -->
+<!-- Not everything is picked: the same empty disc as on the rows. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="22dp" android:height="22dp" android:viewportWidth="22" android:viewportHeight="22">
-    <path android:pathData="M11,2a9,9 0 1,1 0,18a9,9 0 1,1 0,-18z" android:strokeColor="@color/soft" android:strokeWidth="2" />
+    <path android:pathData="M11,2a9,9 0 1,1 0,18a9,9 0 1,1 0,-18z" android:fillColor="@color/switch_off" />
 </vector>

@@ -60,7 +60,7 @@ Both lists have a search and four ways to sort them. "On this phone" has the vid
 
 ### Videos that stay on their website
 
-Some videos only play on their own page. Put one in full screen with the website's own button, and Visor adds its controls on top: slide up or down on the left for brightness and on the right for volume, move two fingers apart to fill the screen, and use the buttons at the right edge for the lock, filling the screen and the speed. A tap shows the buttons. The website's own controls keep working.
+Some videos only play on their own page. Put one in full screen with the website's own button. The screen turns sideways for a wide video, and Visor adds its controls on top: slide up or down on the left for brightness and on the right for volume, move two fingers apart to fill the screen, and use the buttons at the right edge for the lock, filling the screen and the speed. A tap shows the buttons. The website's own controls keep working.
 
 ### Settings
 
@@ -74,7 +74,7 @@ Videos play and save in the original quality: the best picture and sound that th
 
 Some websites play a small copy and link the original beside it, or name better qualities that they do not play. Visor finds those and offers them too. Sizes with "about" are worked out from the bits a second that a stream names.
 
-Files are saved over six connections at once, or over as many as the website allows.
+Files are saved over six connections at once, or over as many as the website allows. Watching does the same, which helps with websites that slow down each connection. The video and its sound arrive exactly as the website has them.
 
 ### Privacy
 
@@ -176,11 +176,13 @@ The finder is also tested in the real engine, against a small website with test 
 | `PageControls.kt`, `assets/finder/full.js` | Brightness, volume, zoom, lock and speed over a website's video in full screen |
 | `Home.kt` | The start screen |
 | `Look.kt` | The colour of each website, two-weight headlines and other small drawing |
+| `SaveMotion.kt`, `PageLoading.kt`, `Loading.kt` | The water that shows how far saving, updating and loading are, and the waiting dots |
 | `TabsScreen.kt`, `History.kt` | All tabs with their pictures, the history and clearing it |
 | `Protection.kt` | The protection screen and its switches |
 | `Options.kt` | Quality and languages for a video on a page |
 | `Found.kt`, `Video.kt` | The list of videos per tab |
 | `Network.kt` | Asks for a video the way the page did |
+| `FastSource.kt` | Watching over several connections at once |
 | `PlayerActivity.kt` | The player (Media3), upright and in full screen |
 | `Videos.kt`, `PhoneVideos.kt` | The screen with all videos, and the ones that are on the phone |
 | `Pictures.kt` | One still per film |

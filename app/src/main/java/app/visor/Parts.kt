@@ -25,7 +25,7 @@ import java.util.concurrent.atomic.AtomicLongArray
  */
 class PartsDownloader(private val item: MediaItem, private val source: CacheDataSource.Factory, private val web: DataSource.Factory, private val threads: ExecutorService, private val measure: () -> Long) : Downloader {
     private companion object {
-        const val SMALLEST_PART = 4L shl 20
+        const val SMALLEST_PART = 2L shl 20
         const val MOST_PARTS = 64
         /** How much of a saved stretch is compared with the website before a download goes on. */
         const val COMPARED = 64L shl 10

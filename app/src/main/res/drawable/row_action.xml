@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The end of a row: a tick on an orange disc for the choice in use, or a button. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_activated="true" android:drawable="@drawable/round_picked" />
+    <item><ripple android:color="@color/ripple" /></item>
+</selector>

@@ -25,8 +25,8 @@ class UpdateSheet(private val activity: Activity, private val version: Updates.V
         val size = readableSize(version.toGet)
         notes.text = buildSpannedString { version.notes.forEachIndexed { index, note -> if (index > 0) append("\n"); inSpans(BulletSpan((10 * root.resources.displayMetrics.density).toInt())) { append(note) } } }
         notes.isVisible = version.notes.isNotEmpty()
-        progress.isVisible = step != Updates.Step.REST
-        progress.progress = if (step == Updates.Step.INSTALLING) 100 else percent
+        val isBusy = step == Updates.Step.GETTING || step == Updates.Step.INSTALLING
+        showWater(isBusy, if (step == Updates.Step.INSTALLING) 100 else percent)
         detail.text = when {
             step == Updates.Step.GETTING -> "Getting the update, $percent% of $size"
             step == Updates.Step.INSTALLING -> "Installing. Visor closes for a moment, then you can open it again."
@@ -38,5 +38,18 @@ class UpdateSheet(private val activity: Activity, private val version: Updates.V
         install.isVisible = step == Updates.Step.REST
         install.setText(if (problem.isEmpty()) R.string.update else R.string.retry)
         later.setText(if (step == Updates.Step.GETTING) R.string.stop else R.string.later)
+    }
+
+    /** While the update comes in, the box with the words about it fills, with the water of the Save button. */
+    private fun UpdateBinding.showWater(isBusy: Boolean, percent: Int) {
+        if (isBusy != (detail.background != null)) {
+            detail.background = if (isBusy) activity.getDrawable(R.drawable.water_card) else null
+            val room = if (isBusy) (16 * detail.resources.displayMetrics.density).toInt() else 0
+            detail.setPadding(room, room, room, room)
+            detail.setTextColor(activity.getColor(if (isBusy) R.color.text else R.color.soft))
+        }
+        if (!isBusy) return
+        detail.water(R.color.saving_fill, detail.resources.getDimension(R.dimen.radius_m), swell = 4f)?.isMoving = true
+        detail.background.level = percent * 100
     }
 }

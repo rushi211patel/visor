@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What is being got: its box fills from the start. The level is the part done, up to 10000. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape><solid android:color="@color/well" /><corners android:radius="@dimen/radius_m" /></shape></item>
+    <item android:id="@+id/water"><clip android:clipOrientation="horizontal" android:gravity="start"><shape><solid android:color="@color/saving_fill" /><corners android:radius="@dimen/radius_m" /></shape></clip></item>
+</layer-list>

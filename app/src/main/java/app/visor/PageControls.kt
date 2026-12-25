@@ -191,7 +191,17 @@ class PageControls(private val activity: ComponentActivity, private val frame: P
         isFilled = message.optBoolean("isFilled")
         canFill = message.optBoolean("canFill")
         if (isAsked) { isAsked = false; hint(if (isFilled) "Fills the screen" else if (wasFilled) "Whole picture" else "No bars to fill") }
+        if (message.optBoolean("isWide")) turnSideways()
         label()
+    }
+
+    /**
+     * A wide picture is small on an upright phone, so the screen turns for it, as in Visor's own player.
+     * Not where the page decided the way itself, not on a locked screen, and not on a large screen, which is wide enough as it is.
+     */
+    private fun turnSideways() {
+        if (isLocked || activity.requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED || activity.resources.configuration.smallestScreenWidthDp >= 600) return
+        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }
 
     private fun label() {

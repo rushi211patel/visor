@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One thing to type, as an answer to a website. Its label and what may be filled in for it differ, so both are set in code. -->
+<EditText xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" tools:ignore="Autofill,LabelFor" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingHorizontal="20dp" android:background="@drawable/field"
+    android:textSize="16sp" android:textColor="@color/text" android:textColorHint="@color/soft" android:singleLine="true" android:inputType="text" android:imeOptions="flagNoExtractUi|flagNoPersonalizedLearning" />

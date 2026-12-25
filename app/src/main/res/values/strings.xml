@@ -12,6 +12,7 @@
     <string name="retry">Try again</string>
     <string name="remove">Remove</string>
     <string name="return_page">Go back</string>
+    <string name="loading">Loading</string>
     <string name="options">Options</string>
     <string name="play">Play</string>
     <string name="pause">Pause</string>

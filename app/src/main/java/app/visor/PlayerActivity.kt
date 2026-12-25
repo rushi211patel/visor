@@ -31,7 +31,10 @@ import android.view.ScaleGestureDetector
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.CaptioningManager
 import android.widget.ImageButton
@@ -87,7 +90,7 @@ import kotlin.math.abs
 
 /** Upright, the film is on top and its controls are below it. Sideways, the film fills the screen. One player runs on while the two layouts change places. */
 class PlayerActivity : ComponentActivity() {
-    class Item(val video: Video, val download: DownloadRequest?, val wish: Wish = Wish(), /** From a private tab. Nothing about it is kept, except the place in one that was saved. */ val isPrivate: Boolean = video.isPrivate) {
+    class Item(var video: Video, val download: DownloadRequest?, val wish: Wish = Wish(), /** From a private tab. Nothing about it is kept, except the place in one that was saved. */ val isPrivate: Boolean = video.isPrivate) {
         /** The list that this one was opened from, with itself in it. */
         var list: List<Item> = emptyList()
         /** Opened to go on where it was, whatever is chosen for other videos. */
@@ -106,6 +109,20 @@ class PlayerActivity : ComponentActivity() {
         /** The film on the start screen, until the app closes. */
         var last: Item? = null
         private const val STEP = 10_000L
+
+        /** A video of this phone was renamed meanwhile. The list that is still in memory goes by the new name. */
+        fun renamed(key: String, title: String) {
+            val kept = last ?: return
+            (kept.list + kept).filter { it.key == key }.forEach { it.video = it.video.copy(title = title); it.file = title }
+        }
+
+        /** Videos of this phone were moved to the bin meanwhile. That list must not play them again. */
+        fun gone(keys: Set<String>) {
+            val kept = last ?: return
+            if (kept.key in keys) { last = null; return }
+            val left = kept.list.filter { it.key !in keys }
+            left.forEach { it.list = left }
+        }
 
         /** What was opened from a private tab is not kept, not even in memory. */
         private fun keep(item: Item) { last = item.takeUnless { it.isPrivate } }
@@ -199,6 +216,7 @@ class PlayerActivity : ComponentActivity() {
         if (!::player.isInitialized) return
         PlayerView.switchTargetView(player, old?.video, view.video)
         old?.let { view.video.resizeMode = if (isFull) it.video.resizeMode else AspectRatioFrameLayout.RESIZE_MODE_FIT }
+        view.video.holdPicture(lastPicture)
         view.root.keepScreenOn = player.isPlaying
         fillIn()
     }
@@ -303,7 +321,7 @@ class PlayerActivity : ComponentActivity() {
     // Playing
 
     private fun start() {
-        val source = if (item.video.isOnPhone) DefaultDataSource.Factory(this) else if (item.download != null) Downloads.source(item.video) else Network.source(item.video)
+        val source = if (item.video.isOnPhone) DefaultDataSource.Factory(this) else if (item.download != null) Downloads.source(item.video) else Network.playing(item.video)
         val sources = DefaultMediaSourceFactory(this).setDataSourceFactory { WithSubtitles(source.createDataSource(), ContentDataSource(this)) { subtitles } }
         player = ExoPlayer.Builder(this, DefaultRenderersFactory(this).setEnableDecoderFallback(true)).setMediaSourceFactory(sources)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
@@ -324,7 +342,8 @@ class PlayerActivity : ComponentActivity() {
             override fun onPlaybackStateChanged(state: Int) {
                 showWaiting()
                 countStop(state)
-                if (state == Player.STATE_ENDED) { remember(); showControls(true); offerNext() }
+                if (state == Player.STATE_ENDED) { remember(); showControls(true); offerNext(); keepLastPicture() }
+                else { lastPicture = null; view.video.holdPicture(null) }
                 showPlaying()
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -519,7 +538,8 @@ class PlayerActivity : ComponentActivity() {
             Download.STATE_COMPLETED -> getString(R.string.save_done)
             else -> getString(if (isPreparing) R.string.save_preparing else R.string.save_offline)
         }
-        showSaveState(view.download, view.downloadLabel, R.color.solid_fill, state, isPreparing, percent, words, words)
+        // The round button of full screen lies on the film, the wide one below it is solid.
+        showSaveState(view.download, view.downloadLabel, if (view.downloadLabel == null) R.color.film_water else R.color.solid_fill, state, isPreparing, percent, words, words)
     }
 
     private fun tapSave() {
@@ -536,6 +556,8 @@ class PlayerActivity : ComponentActivity() {
     private fun save() {
         askForNotifications()
         val asked = item
+        // What is held already uses no data, so there is nothing to ask: saving only says so.
+        if (Downloads.isHeld(asked.video, asked.wish.heightForSaving)) return save(false)
         askAboutData(this, asked.video.sizeIn(asked.wish.heightForSaving)) { waitsForWifi -> if (item === asked) save(waitsForWifi) }
     }
 
@@ -727,12 +749,27 @@ class PlayerActivity : ComponentActivity() {
 
     private fun takePicture() {
         if (item.isPrivate) return
+        val key = item.key
+        copyPicture(720) { picture -> Pictures.keepLater(key, picture) { if (key == item.key) showCover() } }
+    }
+
+    /** The last picture of a video that is over. A new surface, after turning the phone or coming back, would stay black. */
+    private var lastPicture: Bitmap? = null
+
+    /** Held in memory only, so also for a video found in private. */
+    private fun keepLastPicture() = copyPicture(1920) { picture ->
+        if (player.playbackState != Player.STATE_ENDED) return@copyPicture
+        lastPicture = picture
+        view.video.holdPicture(picture)
+    }
+
+    /** What the video shows now, at most [widest] pixels wide. Nothing happens if it shows nothing. */
+    private fun copyPicture(widest: Int, then: (Bitmap) -> Unit) {
         val surface = view.video.videoSurfaceView as? SurfaceView ?: return
         if (surface.width == 0 || surface.height == 0 || player.videoSize.width == 0 || !surface.holder.surface.isValid) return
-        val width = minOf(720, surface.width)
+        val width = minOf(widest, surface.width)
         val picture = Bitmap.createBitmap(width, maxOf(1, width * surface.height / surface.width), Bitmap.Config.ARGB_8888)
-        val key = item.key
-        runCatching { PixelCopy.request(surface, picture, { result -> if (result == PixelCopy.SUCCESS) Pictures.keepLater(key, picture) { if (key == item.key) showCover() } }, main) }
+        runCatching { PixelCopy.request(surface, picture, { result -> if (result == PixelCopy.SUCCESS) then(picture) }, main) }
     }
 
     override fun onStart() {
@@ -962,9 +999,7 @@ class PlayerActivity : ComponentActivity() {
     private fun showFrame(picture: Bitmap) {
         if (previewAt < 0 || player.duration <= 0) return
         view.preview.previewPicture.setImageBitmap(picture)
-        if (!view.preview.root.isVisible) view.preview.root.appear(6f)
-        view.preview.root.isVisible = true
-        view.placePreview(previewAt.toFloat() / player.duration)
+        view.showPreview(previewAt.toFloat() / player.duration)
     }
 
     private fun endPreview() {
@@ -1268,6 +1303,25 @@ fun PlayerBinding.fitUpright(space: Insets) {
     panel?.updatePadding(top = dp(if (isShort) 6 else 8), bottom = space.bottom + dp(if (isShort) 8 else 14))
 }
 
+/**
+ * Puts the small picture in its place and, when it was not there, lets it grow out of the bar. The place is set first and no
+ * animation moves it afterwards: one that did would win against the place, and show it at the top of the screen.
+ */
+fun PlayerBinding.showPreview(part: Float) {
+    val card = preview.root
+    val isNew = !card.isVisible
+    card.isVisible = true
+    placePreview(part)
+    if (!isNew) return
+    card.animate().cancel()
+    card.pivotX = card.measuredWidth / 2f
+    card.pivotY = card.measuredHeight.toFloat()
+    card.alpha = 0f
+    card.scaleX = 0.9f
+    card.scaleY = 0.9f
+    card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(140).setInterpolator(DecelerateInterpolator())
+}
+
 /** Above the bar, over the place that [part] of it stands for. Without the bar in view, in the lower middle of the film. */
 fun PlayerBinding.placePreview(part: Float) {
     val card = preview.root
@@ -1318,3 +1372,20 @@ private class WithSubtitles(private val film: DataSource, private val phone: Dat
     override fun close() = used.close()
     override fun addTransferListener(listener: TransferListener) { film.addTransferListener(listener); phone.addTransferListener(listener) }
 }
+
+/** Lays [picture] over the video, above the black that a new surface starts with. Null takes it away. */
+internal fun PlayerView.holdPicture(picture: Bitmap?) {
+    val frame = findViewById<ViewGroup>(androidx.media3.ui.R.id.exo_content_frame)
+    val held = frame.findViewWithTag<ImageView>(HELD_PICTURE)
+    if (picture == null) { held?.let(frame::removeView); return }
+    val over = held ?: ImageView(context).also {
+        it.tag = HELD_PICTURE
+        it.scaleType = ImageView.ScaleType.FIT_XY
+        it.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        val black = frame.indexOfChild(findViewById(androidx.media3.ui.R.id.exo_shutter))
+        frame.addView(it, black + 1, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+    over.setImageBitmap(picture)
+}
+
+private const val HELD_PICTURE = "held picture"

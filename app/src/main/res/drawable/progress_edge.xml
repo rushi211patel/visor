@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- How far a film was watched, on the lower edge of its picture, whose round corner shapes the two ends. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android"><item android:id="@android:id/background"><shape><solid android:color="#73FFFFFF" /></shape></item><item android:id="@android:id/progress"><clip><shape><solid android:color="@color/accent" /></shape></clip></item></layer-list>

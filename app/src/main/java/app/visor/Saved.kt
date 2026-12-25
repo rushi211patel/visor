@@ -1,6 +1,7 @@
 package app.visor
 
 import android.graphics.Bitmap
+import android.graphics.drawable.LayerDrawable
 import android.net.Uri
 import android.os.SystemClock
 import android.text.format.DateFormat
@@ -374,22 +375,32 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
 
     private fun SavedCardBinding.fill(item: Item) {
         val isNow = item.kind == Kind.NOW
-        val ink = root.context.getColor(if (isNow) R.color.on_accent else R.color.text)
-        root.setBackgroundResource(if (isNow) R.drawable.card_accent else R.drawable.card)
+        // The card fills as the video comes in, with the water of the Save button. A new background only for another video, so that the water glides on.
+        val isNew = root.tag != item.id
+        if (isNew) {
+            root.tag = item.id
+            root.background = root.context.getDrawable(R.drawable.card_saving)
+        }
+        root.water(R.color.saving_fill, root.resources.getDimension(R.dimen.radius_l), swell = 5f)?.let { water ->
+            water.color = root.context.getColor(if (isNow) R.color.saving_fill else R.color.paused_fill)
+            water.isMoving = isNow
+            // Over the picture too, or the first part of the way would be hidden behind it.
+            water.over = frame
+            if (isNew) frame.foreground = Through(water, frame)
+        }
+        root.background.level = item.percent * 100
+        if (isNew) (root.background as LayerDrawable).findDrawableByLayerId(R.id.water).let { (it as Water).jump() }
         showPicture(frame, picture, Pictures.of(item.id))
         title.text = item.title
-        title.setTextColor(ink)
         detail.text = item.words
-        val quiet = if (isNow) ink else root.context.getColor(R.color.soft)
+        val quiet = root.context.getColor(if (isNow) R.color.text else R.color.soft)
         detail.setTextColor(quiet)
         mark(detail, item.isPrivate, quiet)
         action.setImageResource(item.sign)
-        action.setBackgroundResource(if (isNow) R.drawable.round_dark else R.drawable.round_solid)
-        action.setColorFilter(root.context.getColor(if (isNow) R.color.white else R.color.on_solid))
+        action.setBackgroundResource(if (isNow) R.drawable.round_accent else R.drawable.round_solid)
+        action.setColorFilter(root.context.getColor(if (isNow) R.color.on_accent else R.color.on_solid))
         action.contentDescription = item.label
         action.setOnClickListener { item.onAction(); start() }
-        progress.progressDrawable = root.context.getDrawable(if (isNow) R.drawable.progress_now else R.drawable.progress_paused)
-        progress.progress = item.percent
         root.setOnClickListener { more(item.download!!) }
     }
 

@@ -174,6 +174,21 @@ abstract class ScreensTest(private val theme: String) {
             draw(view.root, if (isSmall) "page-small" else "page")
             // The name of the website is all there, also on a small phone with large text.
             assertEquals(0, view.host.layout.getEllipsisCount(0))
+            // A page on its way fills the address. Once it is there the water is full and goes, and another tab starts empty.
+            // Only what is on a screen moves.
+            activity.setContentView(view.root)
+            val loading = PageLoading(view.loading)
+            val tab = Any()
+            loading.show(tab, 62, true)
+            shadowOf(activity.mainLooper).idleFor(java.time.Duration.ofSeconds(1))
+            assertEquals(6200, view.loading.background.level)
+            draw(view.root, if (isSmall) "page-loading-small" else "page-loading")
+            loading.show(tab, 100, false)
+            assertEquals(10_000, view.loading.background.level)
+            shadowOf(activity.mainLooper).idleFor(java.time.Duration.ofSeconds(2))
+            assertEquals(0f, view.loading.alpha)
+            loading.show(Any(), 100, false)
+            assertEquals(0f, view.loading.alpha)
             if (!isSmall) {
                 // Everything the Save button can say fits on it, also on a small phone with large text.
                 val d = androidx.media3.exoplayer.offline.Download.STATE_DOWNLOADING
@@ -298,6 +313,17 @@ abstract class ScreensTest(private val theme: String) {
                 org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(1))
             }
             saved.fill(list)
+            // The card of a saving video fills with the water of the Save button, which only moves while the video comes in.
+            if (name == "saved" || name == "saved-stopped") {
+                draw(view.root, name)
+                val card = view.videos.saved.findViewHolderForAdapterPosition(0)!!.itemView
+                val water = (card.background as android.graphics.drawable.LayerDrawable).findDrawableByLayerId(R.id.water) as Water
+                assertEquals(if (name == "saved") 6200 else 4000, card.background.level)
+                assertEquals(name == "saved", water.isMoving)
+                // The water passes over the picture too.
+                assertTrue(card.findViewById<View>(R.id.frame).foreground is Through)
+                continue
+            }
             if (name != "saved-empty") { draw(view.root, name); continue }
             drawAbove(view, view.videos.savedEmpty.root, name)
             // The next step is in view without scrolling, also on a small phone with large text.
@@ -326,6 +352,10 @@ abstract class ScreensTest(private val theme: String) {
             draw(view.root, "saved-picked")
             assertTrue(view.videos.pickedBar.isVisible && !view.videos.top.isVisible)
             assertEquals("2 selected", view.videos.pickedCount.text.toString())
+            // A picked row is tinted and its picture steps back. No outline is drawn around anything.
+            val rows = (0 until view.videos.saved.childCount).map { view.videos.saved.getChildAt(it) }.filter { it.findViewById<View>(R.id.more) != null }
+            assertEquals(listOf(true, true, false), rows.map { it.isSelected })
+            assertTrue(rows.all { it.foreground == null && (it.findViewById<View>(R.id.frame).scaleX < 1f) == it.isSelected })
             assertEquals("Saved · 3", view.videos.partSaved.text.toString())
             assertEquals(0, view.videos.partSaved.layout.getEllipsisCount(0))
         }
@@ -372,6 +402,15 @@ abstract class ScreensTest(private val theme: String) {
         val files = listOf(2160 to 2_400_000_000L, 1080 to 900_000_000L, 720 to 424_000_000L, 480 to 210_000_000L, 360 to 98_000_000L).map { (height, size) -> Version("https://media.example/$height.mp4", height, size, "video/mp4") }
         Options(activity, listOf(Video("https://media.example/360.mp4", "file", "video/mp4", 98_000_000, title = "Newton", versions = files)), { _, _ -> }, { _, _ -> }).show()
         drawSheet("options-files")
+        // What a website asks, on Visor's own sheet.
+        Sheet(activity, "Play protected video?").question(activity, "Allow archive.org to play protected video on its page?", "Allow", "Don't allow") {}
+        drawSheet("ask-permission")
+        val name = app.visor.databinding.QuestionFieldBinding.inflate(activity.layoutInflater).root.apply { hint = "User name" }
+        val password = app.visor.databinding.QuestionFieldBinding.inflate(activity.layoutInflater).root.apply { hint = "Password" }
+        Sheet(activity, "Sign in").question(activity, "archive.org", "Sign in", "Cancel", listOf(name, password)) {}
+        drawSheet("ask-sign-in")
+        Sheet(activity, "archive.org says").question(activity, "This film is in the public domain. ".repeat(40).trim(), "OK", null) {}
+        drawSheet("ask-long")
         Sheet(activity, "Language").show(listOf(Row("Hindi", isChosen = true, onClick = {}), Row("Tamil", onClick = {}), Row("English", "5.1 surround", onClick = {})))
         drawSheet("language")
         Sheet(activity, "Night of the Living Dead", "No video found yet. Start it on the page, and Play and Save appear.")
@@ -545,6 +584,7 @@ abstract class ScreensTest(private val theme: String) {
         view.fitUpright(androidx.core.graphics.Insets.NONE)
         view.previous.isVisible = true; view.next.isVisible = true; view.next.alpha = 0.35f
         if (name == "watching") offer(view, activity.getString(R.string.start_over_from), R.drawable.ic_reload)
+        view.waiting.isVisible = name == "watching-starting"
         if (frame != null) { view.video.isVisible = false; view.touch.background = film(frame) }
         draw(view.root, name)
         // Everything can be reached without scrolling, also on a small phone with large text.
@@ -595,11 +635,15 @@ abstract class ScreensTest(private val theme: String) {
             draw(view.root, name, width, height)
             view.preview.previewPicture.setImageBitmap(picture("night"))
             view.preview.previewTime.text = "32:40"
-            view.preview.root.isVisible = true
-            draw(view.root, name, width, height)
-            view.placePreview(1_960_000f / 5_760_000)
-            draw(view.root, name, width, height)
             val card = view.preview.root
+            // It is in its place from the first moment, and no movement takes it anywhere else.
+            view.showPreview(1_960_000f / 5_760_000)
+            val placed = card.x to card.y
+            draw(view.root, name, width, height)
+            shadowOf(activity.mainLooper).idleFor(java.time.Duration.ofSeconds(1))
+            assertEquals(placed, card.x to card.y)
+            assertEquals(1f, card.alpha)
+            draw(view.root, name, width, height)
             val bar = IntArray(2).also(view.time::getLocationInWindow)
             val at = IntArray(2).also(card::getLocationInWindow)
             assertTrue("The picture stays above the bar", at[1] + card.height <= bar[1])
@@ -633,7 +677,11 @@ abstract class ScreensTest(private val theme: String) {
         wide.title.text = "Sintel"
         wide.sound.isVisible = true
         wide.sound.text = words
-        showSaveState(wide.download, null, R.color.solid_fill, androidx.media3.exoplayer.offline.Download.STATE_DOWNLOADING, false, 42, saving, saving)
+        showSaveState(wide.download, null, R.color.film_water, androidx.media3.exoplayer.offline.Download.STATE_DOWNLOADING, false, 42, saving, saving)
+        // The round button of full screen fills with water too, without a ring around it.
+        shadowOf(activity.mainLooper).idleFor(java.time.Duration.ofSeconds(1))
+        assertEquals(4200, wide.download.background.level)
+        assertTrue((wide.download.background as android.graphics.drawable.LayerDrawable).findDrawableByLayerId(R.id.water) is Water)
         wide.touch.background = android.graphics.drawable.BitmapDrawable(activity.resources, picture("sintel"))
         draw(wide.root, "quiet-wide", 1720, 822)
         val page = PageControlsBinding.inflate(activity.layoutInflater)

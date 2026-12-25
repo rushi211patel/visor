@@ -170,6 +170,17 @@ object Downloads {
     /** The download of that name as it stands: the running one where there is one, else the one on the list. */
     fun of(id: String): Download? = manager.currentDownloads.firstOrNull { it.request.id == id } ?: runCatching { manager.downloadIndex.getDownload(id) }.getOrNull()
 
+    /** Why saving [video] once more would bring nothing, where [old] is what is held of it. Null where it would bring something. */
+    private fun heldAlready(video: Video, old: Download?, height: Int): String? = when (old?.state) {
+        // A stream can still get a better picture than the one that is saved.
+        Download.STATE_COMPLETED -> "This video is already saved.".takeIf { video.kind == "file" || Video.from(old.request.data).height.let { had -> had > 0 && had >= (video.heights.firstOrNull { height <= 0 || it <= height } ?: 0) } }
+        Download.STATE_DOWNLOADING, Download.STATE_QUEUED -> "This video is being saved already."
+        else -> null
+    }
+
+    /** Whether [add] would bring nothing new, so that there is no mobile data to ask about. */
+    fun isHeld(from: Video, height: Int): Boolean = from.inQuality(height).let { heldAlready(it, known(it), height) != null }
+
     /** Starts a download with a picture of at most [height], where [ORIGINAL] is the best there is. No [languages] means all of them. [done] receives a sentence for the user. */
     fun add(from: Video, height: Int = Memory.downloadHeight, languages: Set<String> = emptySet(), waitsForWifi: Boolean = false, done: (String) -> Unit) {
         val video = from.inQuality(height)
@@ -177,13 +188,7 @@ object Downloads {
         if (video.isProtected) return done("This video is protected, so it plays only on its own page.")
         if (video.live) return done("This is a live stream. It can be saved once it has ended.")
         val old = known(video)
-        val had = old?.let { Video.from(it.request.data) }
-        when (old?.state) {
-            // A stream can still get a better picture than the one that is saved.
-            Download.STATE_COMPLETED -> if (video.kind == "file" || had!!.height > 0 && had.height >= (video.heights.firstOrNull { height <= 0 || it <= height } ?: 0)) return done("This video is already saved.")
-            Download.STATE_DOWNLOADING, Download.STATE_QUEUED -> return done("This video is being saved already.")
-            else -> Unit
-        }
+        heldAlready(video, old, height)?.let { return done(it) }
         val size = video.sizeIn(height) - (old?.bytesDownloaded ?: 0)
         if (size > 0 && !fits(size)) return done("There is not enough free space for ${readableSize(size)}.")
         if (video.kind == "file") {

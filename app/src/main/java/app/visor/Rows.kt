@@ -143,7 +143,8 @@ fun RowBinding.fill(row: Row) {
     // Colour alone would not show everyone which choice is in use, so it also gets a check mark.
     action.isVisible = hasAction || row.isChosen
     action.setImageResource(if (hasAction) row.action else R.drawable.ic_check)
-    action.imageTintList = ColorStateList.valueOf(root.context.getColor(if (hasAction) R.color.soft else R.color.text))
+    action.isActivated = row.isChosen && !hasAction
+    action.imageTintList = ColorStateList.valueOf(root.context.getColor(if (hasAction) R.color.soft else R.color.on_accent))
     action.contentDescription = row.actionLabel
     action.importantForAccessibility = if (hasAction) View.IMPORTANT_FOR_ACCESSIBILITY_YES else View.IMPORTANT_FOR_ACCESSIBILITY_NO
     action.setOnClickListener { row.onAction() }
@@ -313,6 +314,9 @@ class Sheet(private val activity: Activity, title: String, note: String = "") {
     }
 
     fun onClose(action: () -> Unit): Sheet { closed = action; return this }
+
+    /** Brings the row at [index] into view, such as the choice in use far down a long list. */
+    fun reveal(index: Int) { if (index > 0) view.list.post { view.list.scrollToPosition(index) } }
 
     fun close() = dialog.dismiss()
 }

@@ -22,6 +22,8 @@ object SiteIcons {
     private val folder by lazy { File(App.context.filesDir, "icons").apply { mkdirs() } }
     /** Where the picture of each visited website is, as its pages said. In memory only. */
     private val told = HashMap<String, String>()
+    /** For a website that leads on to another one: where that one's picture is. In memory only. */
+    private val borrowed = HashMap<String, String>()
     /** Read from the phone once. Null for a website without a picture. */
     private val loaded = HashMap<String, Bitmap?>()
     private val asking = mutableSetOf<String>()
@@ -42,28 +44,44 @@ object SiteIcons {
         return loaded[name]
     }
 
-    /** A page said where its website's picture is. Only an encrypted address outside the home network is ever asked. */
-    fun seen(page: String, address: String) {
+    /**
+     * A page said where its website's picture is. Only an encrypted address outside the home network is ever asked.
+     * [asked] is the address that Visor was sent to, and that led to this page.
+     */
+    fun seen(page: String, address: String, asked: String? = null) {
         if (!address.startsWith("https://") || Address.isAtHome(address)) return
         told[nameOf(page)] = address
+        if (asked != null && nameOf(asked) != nameOf(page)) borrowed[nameOf(asked)] = address
         gather()
+    }
+
+    /** What to ask for the picture of the website [name] now, if anything. A borrowed one only fills a gap, and the website's own takes its place. */
+    fun toFetch(name: String): String? {
+        val file = file(name)
+        val own = told[name] ?: return borrowed[name]?.takeIf { !file.exists() }
+        return own.takeIf { System.currentTimeMillis() - file.lastModified() >= MONTH }
     }
 
     /** Fetches what is missing for the websites on the start screen, also right after one was added. */
     fun gather(sites: List<Memory.Visit> = Memory.sites) {
         for (name in sites.map { nameOf(it.url) }.distinct()) {
-            val address = told[name] ?: continue
-            if (name in asking || System.currentTimeMillis() - file(name).lastModified() < MONTH) continue
+            if (name in asking) continue
+            val address = toFetch(name) ?: continue
+            val isBorrowed = name !in told
             asking += name
             worker.execute {
                 val picture = runCatching { fetch(address) }.getOrNull()
-                main.post { asking -= name; picture?.let { keep(name, it) } }
+                main.post { asking -= name; picture?.let { keep(name, it, isBorrowed) } }
             }
         }
     }
 
-    fun keep(name: String, picture: Bitmap) {
-        runCatching { file(name).outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+    fun keep(name: String, picture: Bitmap, isBorrowed: Boolean = false) {
+        runCatching {
+            file(name).outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            // As old as can be, so that the website's own picture is fetched as soon as it is known.
+            if (isBorrowed) file(name).setLastModified(0)
+        }
         loaded[name] = picture
         onChange()
     }

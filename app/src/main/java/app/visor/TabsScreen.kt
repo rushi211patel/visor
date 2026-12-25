@@ -150,7 +150,11 @@ class TabsScreen(private val list: RecyclerView, private val empty: EmptyTabsBin
         letter.isVisible = tab.picture == null && !tab.isPrivate
         sign.isVisible = tab.isPrivate
         ready.isVisible = isReady
-        root.isActivated = tab === current
+        val isCurrent = tab === current
+        root.isActivated = isCurrent
+        plate.setBackgroundResource(if (isCurrent) R.drawable.tab_now else 0)
+        title.setTextColor(context.getColor(if (isCurrent) R.color.on_accent else R.color.white))
+        host.setTextColor(context.getColor(if (isCurrent) R.color.on_accent else R.color.film_soft))
         root.contentDescription = listOfNotNull(tab.name, tab.host, "private".takeIf { tab.isPrivate }, "video ready".takeIf { isReady }, "in use".takeIf { tab === current }).joinToString(", ")
         root.setOnClickListener { actions.open(tab) }
         close.contentDescription = "Close ${tab.name}"

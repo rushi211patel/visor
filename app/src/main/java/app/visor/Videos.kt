@@ -38,6 +38,8 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
         private var folder: String? = null
         /** A video and its new name, while Android asks about it. It stays when the screen is built anew, for example after the phone turns. */
         private var renaming: Pair<Uri, String>? = null
+        /** What Android is being asked to move to the bin. Kept like [renaming]. */
+        private var binned = emptySet<String>()
     }
 
     private val items = Items()
@@ -61,7 +63,15 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
     private val permission = activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answerCame() }
     private val picker = activity.registerForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(::playFile) }
     private val bin = activity.registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        if (result.resultCode == android.app.Activity.RESULT_OK) { clipsPicked.clear(); tell("Moved to the phone's bin. Android empties it after 30 days."); load() }
+        val keys = binned
+        binned = emptySet()
+        if (result.resultCode != android.app.Activity.RESULT_OK) return@registerForActivityResult
+        // A video in the bin is not one to go on watching.
+        keys.forEach { Memory.forgetFilm(it); Pictures.forget(it) }
+        PlayerActivity.gone(keys)
+        clipsPicked.clear()
+        tell("Moved to the phone's bin. Android empties it after 30 days.")
+        load()
     }
 
     private val edit = activity.registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
@@ -71,6 +81,7 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
             if (activity.isDestroyed) return@rename
             if (!isDone) return@rename tell("Android could not rename it. Another file may have that name.")
             Memory.renameFilm(uri.toString(), PhoneVideos.title(name))
+            PlayerActivity.renamed(uri.toString(), PhoneVideos.title(name))
             tell("Renamed")
             load()
         }
@@ -352,6 +363,7 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
     /** Android asks once for all of them. */
     private fun moveToBin(chosen: List<Clip>) {
         if (Build.VERSION.SDK_INT < 30 || chosen.isEmpty()) return
+        binned = chosen.map { it.key }.toSet()
         runCatching { bin.launch(IntentSenderRequest.Builder(MediaStore.createTrashRequest(activity.contentResolver, chosen.map { it.uri }, true).intentSender).build()) }
             .onFailure { tell("Android did not allow that.") }
     }

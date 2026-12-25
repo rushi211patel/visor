@@ -31,15 +31,21 @@
     <!-- Orange means one thing only: something you can do, or something that is happening now. The same in light and dark. -->
     <color name="accent">#FF6A3D</color>
     <color name="on_accent">#1C0A03</color>
-    <color name="accent_track">#401C0A03</color>
+    <!-- Behind a picked row, and the water that fills the card of what is being saved, or lies still and pale in a waiting one. -->
+    <color name="picked">#FFE6DC</color>
+    <color name="saving_fill">#47FF6A3D</color>
+    <color name="paused_fill">#1FFF6A3D</color>
     <!-- How far saving is, inside the white button of the orange card. -->
     <color name="white_fill">#52FF6A3D</color>
+    <!-- How far a page has loaded, behind its address. -->
+    <color name="loading_fill">#40FF6A3D</color>
 
     <!-- The same in light and dark: what lies over pictures and films, which is always dark. -->
     <color name="white">#FFFFFF</color>
     <color name="black">#000000</color>
     <color name="film_soft">#D4D4DC</color>
-    <color name="film_edge">#3DFFFFFF</color>
+    <color name="film_disc">#B33A3A44</color>
+    <color name="film_water">#B3FF6A3D</color>
     <color name="scrim">#99000000</color>
     <color name="scrim_strong">#E6101013</color>
     <color name="shade">#D9000000</color>

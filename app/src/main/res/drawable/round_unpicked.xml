@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A video that can be picked: an empty disc, which the tick then fills. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:inset="11dp"><shape android:shape="oval"><solid android:color="@color/switch_off" /></shape></inset>

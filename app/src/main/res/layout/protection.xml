@@ -10,15 +10,11 @@
             </LinearLayout>
             <ImageView android:id="@+id/shield_sign" android:layout_width="64dp" android:layout_height="64dp" android:padding="17dp" android:src="@drawable/ic_shield" android:importantForAccessibility="no" />
         </LinearLayout>
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="@dimen/gutter" android:layout_marginTop="14dp" android:orientation="vertical" android:background="@drawable/card_flat" android:clipToOutline="true">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="@dimen/gutter" android:layout_marginTop="14dp" android:orientation="vertical" android:background="@drawable/card_flat" android:clipToOutline="true" android:paddingVertical="6dp">
             <Switch android:id="@+id/ads" style="@style/Rule" android:text="@string/rule_ads" />
-            <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginHorizontal="18dp" android:background="@color/line" />
             <Switch android:id="@+id/popups" style="@style/Rule" android:text="@string/rule_popups" />
-            <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginHorizontal="18dp" android:background="@color/line" />
             <Switch android:id="@+id/danger" style="@style/Rule" android:text="@string/rule_danger" />
-            <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginHorizontal="18dp" android:background="@color/line" />
             <Switch android:id="@+id/follow" style="@style/Rule" android:text="@string/rule_follow" />
-            <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginHorizontal="18dp" android:background="@color/line" />
             <Switch android:id="@+id/always_private" style="@style/Rule" android:text="@string/rule_private" />
         </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="@dimen/gutter" android:layout_marginTop="14dp" android:layout_marginBottom="6dp" android:baselineAligned="false">

@@ -17,6 +17,7 @@ import android.view.View
 import android.view.animation.OvershootInterpolator
 import android.widget.ImageButton
 import android.widget.TextView
+import androidx.core.graphics.withTranslation
 import androidx.media3.exoplayer.offline.Download
 import kotlin.math.PI
 import kotlin.math.sin
@@ -70,11 +71,11 @@ fun showSaveState(button: View, label: TextView?, fill: Int, state: Int?, isStar
 }
 
 /** The part of a button's background that fills, made into water the first time it is asked for. Not every button has one. */
-private fun View.water(fill: Int): Water? {
+internal fun View.water(fill: Int, /** How round the corners are, or null for a pill. */ corner: Float? = null, swell: Float = 3f): Water? {
     val layers = background as? LayerDrawable ?: return null
     val now = layers.findDrawableByLayerId(R.id.water) ?: return null
     if (now is Water) return now
-    return Water(context.getColor(fill), 3 * resources.displayMetrics.density).also {
+    return Water(context.getColor(fill), swell * resources.displayMetrics.density, corner).also {
         layers.mutate()
         layers.setDrawableByLayerId(R.id.water, it)
         it.level = layers.level
@@ -82,10 +83,14 @@ private fun View.water(fill: Int): Water? {
 }
 
 /**
- * The done part of a Save button. Its level is that part, up to 10000. It glides from one number to the next,
+ * The done part of a Save button, or of the card of what is being saved. Its level is that part, up to 10000. It glides from one number to the next,
  * and while saving goes on its edge rolls like water. It only draws again while something moves and it is on the screen.
  */
-class Water(private val color: Int, private val swell: Float) : Drawable() {
+class Water(color: Int, private val swell: Float, private val corner: Float?) : Drawable() {
+    var color = color
+        set(value) { if (field != value) { field = value; invalidateSelf() } }
+    /** A child of what this fills, which draws the same water over itself, see [Through]. */
+    var over: View? = null
     /** What is paused or waiting lies still. */
     var isMoving = false
         set(value) { if (field != value) { field = value; invalidateSelf() } }
@@ -100,6 +105,9 @@ class Water(private val color: Int, private val swell: Float) : Drawable() {
 
     private fun shown(now: Long) = from + (to - from) * ((now - since) / GLIDE).coerceIn(0f, 1f)
 
+    /** Where it is heading is where it is: for what has only now come onto the screen. */
+    fun jump() { from = to; invalidateSelf() }
+
     override fun onLevelChange(level: Int): Boolean {
         val now = SystemClock.uptimeMillis()
         // Going back is another download, or none, so nothing glides.
@@ -112,7 +120,8 @@ class Water(private val color: Int, private val swell: Float) : Drawable() {
 
     override fun onBoundsChange(bounds: Rect) {
         pill.rewind()
-        pill.addRoundRect(RectF(bounds), bounds.height() / 2f, bounds.height() / 2f, Path.Direction.CW)
+        val round = corner ?: (bounds.height() / 2f)
+        pill.addRoundRect(RectF(bounds), round, round, Path.Direction.CW)
     }
 
     override fun draw(canvas: Canvas) {
@@ -146,6 +155,11 @@ class Water(private val color: Int, private val swell: Float) : Drawable() {
         canvas.drawPath(wave, paint)
     }
 
+    override fun invalidateSelf() {
+        super.invalidateSelf()
+        over?.invalidate()
+    }
+
     override fun setAlpha(alpha: Int) {}
     override fun setColorFilter(filter: ColorFilter?) {}
     @Deprecated("Android asks for it") override fun getOpacity() = PixelFormat.TRANSLUCENT
@@ -156,4 +170,15 @@ class Water(private val color: Int, private val swell: Float) : Drawable() {
         const val ROLL = 1600L
         const val STEPS = 24
     }
+}
+
+/** The same water where it passes [over], a child of what it fills, such as a picture, so that nothing hides how far it got. */
+class Through(private val water: Water, private val over: View) : Drawable() {
+    override fun draw(canvas: Canvas) {
+        canvas.withTranslation(-over.left.toFloat(), -over.top.toFloat()) { water.draw(this) }
+    }
+
+    override fun setAlpha(alpha: Int) {}
+    override fun setColorFilter(filter: ColorFilter?) {}
+    @Deprecated("Android asks for it") override fun getOpacity() = PixelFormat.TRANSLUCENT
 }

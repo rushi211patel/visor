@@ -19,4 +19,8 @@
     <color name="switch_off">#74747F</color>
     <color name="ripple">#2EFFFFFF</color>
     <color name="glow">#47FF6A3D</color>
+    <color name="picked">#3B2620</color>
+    <color name="saving_fill">#59FF6A3D</color>
+    <color name="paused_fill">#26FF6A3D</color>
+    <color name="loading_fill">#4DFF6A3D</color>
 </resources>

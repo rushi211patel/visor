@@ -11,6 +11,8 @@ class Tab(var url: String = "", var title: String = "", val isPrivate: Boolean =
     val session = GeckoSession(GeckoSessionSettings.Builder().suspendMediaWhenInactive(true).useTrackingProtection(true).usePrivateMode(isPrivate).build())
     /** An address to open when the tab is shown for the first time, so restored tabs cost nothing until then. */
     var waiting: String? = null
+    /** Where Visor sent this tab, until the page that came of it has said where its picture is. */
+    var asked: String? = null
     /** The number the browser gave this tab. It connects the tab to the videos found in it. */
     var number = -1
     /** The page this one was opened from. Going back from the first page leads there. */

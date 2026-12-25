@@ -93,6 +93,7 @@ class BrowserActivity : ComponentActivity() {
     private lateinit var protection: Protection
     private lateinit var suggestions: Rows
     private lateinit var prompts: Prompts
+    private val pageLoading by lazy { PageLoading(view.loading) }
     private lateinit var controls: PageControls
     private val hideMessage = Runnable {
         view.message.isVisible = false
@@ -373,6 +374,7 @@ class BrowserActivity : ComponentActivity() {
         tab.url = url
         tab.title = ""
         tab.waiting = url
+        tab.asked = url
         tab.isReturning = false
         tab.progress = 5
         go(Screen.WEB)
@@ -565,6 +567,8 @@ class BrowserActivity : ComponentActivity() {
             override fun onLoadRequest(session: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny> = when (Uri.parse(request.uri).scheme) {
                 "http", "https", "about", "data", "blob", "moz-extension", "javascript" -> {
                     val isNewWindow = request.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW
+                    // Where the user's own tap leads is no longer where Visor sent the tab.
+                    if (request.hasUserGesture && !request.isDirectNavigation) tab.asked = null
                     // A tap on a link to a device at home, before Android was asked.
                     if (request.hasUserGesture && !request.isDirectNavigation && !isNewWindow && tab === this@BrowserActivity.tab && isShutOut(request.uri)) {
                         view.root.post { load(tab, request.uri) }
@@ -627,7 +631,7 @@ class BrowserActivity : ComponentActivity() {
                     tab.number = message.optInt("id", -1)
                     message.optString("returned").ifEmpty { null }?.let { Found.returnTo(tab.number, it) }
                     // Nothing that is seen in a private tab is kept.
-                    if (!tab.isPrivate) message.optString("icon").ifEmpty { null }?.let { SiteIcons.seen(message.optString("page"), it) }
+                    if (!tab.isPrivate) message.optString("icon").ifEmpty { null }?.let { SiteIcons.seen(message.optString("page"), it, tab.asked); tab.asked = null }
                     refresh()
                     return null
                 }
@@ -780,8 +784,7 @@ class BrowserActivity : ComponentActivity() {
         if (screen == Screen.PROTECTION) protection.show(Engine.shield, tab.host, blocked, isAllowed)
 
         val isLoading = tab.progress < 100 && !tab.isHome
-        view.progress.isInvisible = !isLoading || !isWeb || isFullScreen
-        view.progress.progress = tab.progress
+        pageLoading.show(tab, tab.progress, isLoading && isWeb && !isFullScreen)
         view.host.text = tab.host
         // A private tab always shows its mask: in place of the lock, or behind the address where there is no lock to show.
         view.host.setCompoundDrawablesRelativeWithIntrinsicBounds(if (!tab.isSecure) R.drawable.ic_globe_small else if (tab.isPrivate) R.drawable.ic_private_small else R.drawable.ic_secure_small, 0,
@@ -1102,7 +1105,7 @@ class BrowserActivity : ComponentActivity() {
     private fun save(video: Video) = save(video, Wish())
     private fun save(video: Video, wish: Wish) {
         askForNotifications()
-        askAboutData(this, video.sizeIn(wish.heightForSaving)) { waitsForWifi ->
+        fun start(waitsForWifi: Boolean) {
             tell("Getting ready to save")
             val answered = saveButton.saving(video, wish)
             Downloads.add(video, wish.heightForSaving, wish.languages, waitsForWifi) { message ->
@@ -1111,6 +1114,8 @@ class BrowserActivity : ComponentActivity() {
                 tell(message, if (message in IN_LIST) "Show" else "", onAction = ::showSavedList)
             }
         }
+        // What is held already uses no data, so there is nothing to ask: saving only says so.
+        if (Downloads.isHeld(video, wish.heightForSaving)) start(false) else askAboutData(this, video.sizeIn(wish.heightForSaving), ::start)
     }
 
     private fun showSavedList() { Videos.isPhone = false; go(Screen.VIDEOS) }

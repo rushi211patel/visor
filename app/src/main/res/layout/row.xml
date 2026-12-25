@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The letters stand for a picture and fill a box of a fixed size, so they are measured like one. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"
-    android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical" android:paddingStart="16dp" android:paddingEnd="8dp" android:background="?android:attr/selectableItemBackground">
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical" android:paddingStart="20dp" android:paddingEnd="10dp" android:background="@drawable/row_back">
     <FrameLayout android:id="@+id/tile" android:layout_width="42dp" android:layout_height="42dp" android:layout_marginEnd="14dp">
         <ImageView android:id="@+id/icon" android:layout_width="21dp" android:layout_height="21dp" android:layout_gravity="center" android:tint="@color/choice_text" android:importantForAccessibility="no" />
         <TextView android:id="@+id/letter" tools:ignore="SpUsage" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:fontFamily="@font/urbanist" android:textFontWeight="800" android:textSize="14dp" android:textColor="@color/choice_text" android:includeFontPadding="false" android:importantForAccessibility="no" />
@@ -11,5 +11,5 @@
         <TextView android:id="@+id/detail" style="@style/Text.Detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:maxLines="4" android:ellipsize="end" />
     </LinearLayout>
     <Switch android:id="@+id/toggle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="8dp" android:clickable="false" android:focusable="false" android:importantForAccessibility="no" android:background="@null" android:thumb="@drawable/switch_thumb" android:track="@drawable/switch_track" android:switchMinWidth="52dp" android:showText="false" android:thumbTextPadding="0dp" android:visibility="gone" />
-    <ImageButton android:id="@+id/action" android:contentDescription="@string/options" style="@style/Tool" android:layout_width="48dp" />
+    <ImageButton android:id="@+id/action" android:contentDescription="@string/options" style="@style/Tool" android:layout_width="48dp" android:background="@drawable/row_action" />
 </LinearLayout>
