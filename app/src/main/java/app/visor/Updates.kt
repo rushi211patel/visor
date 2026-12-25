@@ -251,7 +251,7 @@ object Updates {
     fun announce() {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(UPDATE_CHANNEL, context.getString(R.string.updates), NotificationManager.IMPORTANCE_DEFAULT))
-        val open = PendingIntent.getActivity(context, 1, Intent(context, BrowserActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(context, 1, Intent().forBrowser(context), PendingIntent.FLAG_IMMUTABLE)
         manager.notify(UPDATE_CHANNEL.hashCode(), NotificationCompat.Builder(context, UPDATE_CHANNEL).setSmallIcon(R.drawable.notification).setContentTitle("Visor ${BuildConfig.VERSION_NAME} is installed").setContentText("Tap to open it.").setContentIntent(open).setAutoCancel(true).build())
     }
 }

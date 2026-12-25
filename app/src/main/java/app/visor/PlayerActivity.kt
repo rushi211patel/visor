@@ -224,10 +224,16 @@ class PlayerActivity : ComponentActivity() {
             item.download != null -> "Saved"
             else -> Uri.parse(video.page).host?.removePrefix("www.")
         }
-        // The height as the video is stored, which is what "Quality" names too. A phone's upright video is stored lying down.
-        val lines = if (::player.isInitialized) player.videoFormat?.height?.takeIf { it > 0 }?.let { "${it}p" } else null
+        // The same number as "Quality" names.
+        val lines = if (::player.isInitialized) player.videoFormat?.height?.takeIf { it > 0 }?.let { "${sharpness(it)}p" } else null
         from.text = listOfNotNull(place, lines).joinToString(" · ")
         from.isVisible = from.text.isNotEmpty()
+    }
+
+    /** [height] as the number to call it by. A video of this phone is named by its shorter side, as in the list, also when it stands upright. */
+    private fun sharpness(height: Int): Int {
+        if (!item.video.isOnPhone || !::player.isInitialized) return height
+        return player.videoSize.run { minOf(width, this.height) }.takeIf { it > 0 } ?: height
     }
 
     /** A few dots of the film as it started, for a video that has no still yet. They are not kept anywhere. */
@@ -464,7 +470,7 @@ class PlayerActivity : ComponentActivity() {
         hint("Paused by the sleep timer", 4000)
     }
 
-    private fun timerName() = when { isTimerAtEnd -> "At the end"; stopAt > 0 -> "${(stopAt - SystemClock.elapsedRealtime() + 59_999) / 60_000} min"; isFull -> "Timer"; else -> "Off" }
+    private fun timerName() = when { isTimerAtEnd -> "At the end"; stopAt > 0 -> "${(stopAt - SystemClock.elapsedRealtime() + 59_999) / 60_000} min"; else -> "Off" }
 
     private fun chooseTimer() = choose("Sleep timer", "Pauses the video, and Visor remembers where you were.") { close ->
         fun row(title: String, isChosen: Boolean, minutes: Int, atEnd: Boolean = false) = Row(title, isChosen = isChosen, onClick = {
@@ -542,10 +548,11 @@ class PlayerActivity : ComponentActivity() {
         if (length == C.TIME_UNSET) return
         if (isStartedOver && position <= 30_000) return
         val isDone = position >= length * 95 / 100
-        Memory.setPosition(item.key, if (position > 30_000 && !isDone) position else 0)
+        val isListed = position >= STEP && !item.video.isAudio && (item.download != null || item.video.isOnPhone || item.video.page.isNotEmpty())
+        Memory.setPosition(item.key, placeToKeep(position, length, isListed))
         if (item.download != null) Memory.setLength(item.key, length)
         if (isDone) return Memory.forgetFilm(item.key)
-        if (position < STEP || item.video.isAudio || item.download == null && !item.video.isOnPhone && item.video.page.isEmpty()) return
+        if (!isListed) return
         Memory.watched(Memory.Film(item.video.title, item.key, item.download != null, position, length)).forEach { if (!it.isSaved) Pictures.forget(it.key) }
     }
 
@@ -833,7 +840,9 @@ class PlayerActivity : ComponentActivity() {
             }
         }
         label(view.audio, "Language", audio.firstOrNull { it.isSelected }?.let { trackName(it, "Original") } ?: "Original", audio.size > 1, isShown = segments.isEmpty())
-        label(view.captions, "Subtitles", captions.firstOrNull { it.isSelected }?.let { trackName(it, "On") } ?: if (isFull) "Subtitles" else "Off", !item.video.live)
+        val written = captions.firstOrNull { it.isSelected }?.let { trackName(it, "On") }
+        // Over the film there is only room for one word, so "off" is the name of the button there. A screen reader still hears "off".
+        label(view.captions, "Subtitles", written ?: "Off", !item.video.live, short = written ?: "Subtitles")
         label(view.quality, "Quality", qualityLabel(), heights().size > 1)
         label(view.speed, "Speed", speedName(chosenSpeed), true)
         showTimer()
@@ -841,15 +850,15 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /** Upright, every choice keeps its place and is dimmed when there is only one. Over the film, it leaves. */
-    private fun label(button: TextView, name: String, value: String, isChoice: Boolean, isShown: Boolean = true) {
+    private fun label(button: TextView, name: String, value: String, isChoice: Boolean, isShown: Boolean = true, /** What stands on the button over the film. */ short: String = value) {
         button.isVisible = isShown && (isChoice || !isFull)
         button.isEnabled = isChoice
         button.alpha = if (isChoice) 1f else 0.6f
         button.contentDescription = "$name: $value"
-        button.text = if (isFull) value else nameAndValue(button.context, name, value)
+        button.text = if (isFull) short else nameAndValue(button.context, name, value)
     }
 
-    private fun showTimer() = label(view.timer, "Timer", timerName(), true)
+    private fun showTimer() = timerName().let { label(view.timer, "Timer", it, true, short = if (isTimerAtEnd || stopAt > 0) it else "Timer") }
 
     /** Keeps the controls and the full screen steady while a list is open. */
     private fun choose(title: String, note: String = "", rows: (close: () -> Unit) -> List<Row>) {
@@ -931,14 +940,14 @@ class PlayerActivity : ComponentActivity() {
 
     private fun qualityLabel(): String {
         val height = if (quality > 0) quality else heights().firstOrNull() ?: player.videoSize.height
-        return if (quality == AUTO) "Auto" else if (height > 0) "${height}p" else "Original"
+        return if (quality == AUTO) "Auto" else if (height > 0) "${sharpness(height)}p" else "Original"
     }
 
     private fun chooseQuality() = choose("Quality", "Original always keeps the full quality." + if (item.video.kind == "file") "" else " Auto lowers it when your connection is slow.") { close ->
         val heights = heights()
         fun row(height: Int, detail: String = "") = Row(Options.qualityName(height), detail, isChosen = height == quality, onClick = { close(); pickQuality(height) })
         val auto = if (item.video.kind == "file") emptyList() else listOf(row(AUTO, if (quality == AUTO && player.videoSize.height > 0) "Now ${player.videoSize.height}p" else ""))
-        listOf(row(ORIGINAL, "${heights.first()}p")) + heights.drop(1).map { row(it) } + auto
+        listOf(row(ORIGINAL, "${sharpness(heights.first())}p")) + heights.drop(1).map { row(it) } + auto
     }
 
 
@@ -986,6 +995,12 @@ fun PlayerBinding.fitUpright(space: Insets) {
     // The panel reaches down to the edge of the screen, its content stays above the phone's own bar.
     panel?.updatePadding(top = dp(if (isShort) 6 else 8), bottom = space.bottom + dp(if (isShort) 8 else 14))
 }
+
+/**
+ * Where a video goes on the next time, or 0 for the beginning. A film that stands on the start screen ([isListed]) keeps its place from the
+ * moment it gets there, or "Continue" would start it over. Anything else starts afresh after a quick look. So does one that was as good as finished.
+ */
+fun placeToKeep(position: Long, length: Long, isListed: Boolean): Long = if (position < length * 95 / 100 && (isListed || position > 30_000)) position else 0
 
 /** "English" with a small "Language" above it. */
 fun nameAndValue(context: Context, name: String, value: String): CharSequence = buildSpannedString {

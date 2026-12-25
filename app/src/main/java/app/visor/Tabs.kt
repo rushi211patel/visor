@@ -59,6 +59,8 @@ class Tab(var url: String = "", var title: String = "", val isPrivate: Boolean =
 
     /** The address as typed without "https://", to be tried without encryption if the website has none. */
     var guessed: String? = null
+    /** The address that did not open, while the page that says so is shown. */
+    var failed: String? = null
     var blocker: WebExtension.Action? = null
     /** What the page itself is playing. */
     var media: MediaSession? = null

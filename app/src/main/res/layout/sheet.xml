@@ -15,5 +15,13 @@
         <LinearLayout android:id="@+id/tools" android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingHorizontal="8dp" android:layout_marginTop="4dp" android:baselineAligned="false" android:visibility="gone" />
         <FrameLayout android:id="@+id/content" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" />
         <androidx.recyclerview.widget.RecyclerView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingBottom="14dp" android:clipToPadding="false" />
+        <!-- What was just removed comes back from here. The message bar of the screen is behind the sheet, so it has its own, in the same look. -->
+        <LinearLayout android:id="@+id/removed" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp" android:layout_marginHorizontal="12dp" android:layout_marginBottom="12dp" android:gravity="center_vertical"
+            android:paddingStart="20dp" android:paddingEnd="8dp" android:background="@drawable/card_solid" android:visibility="gone">
+            <TextView android:id="@+id/removed_text" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:paddingVertical="12dp" android:layout_marginEnd="8dp"
+                android:textSize="15sp" android:textFontWeight="700" android:textColor="@color/on_solid" android:maxLines="2" android:ellipsize="end" android:accessibilityLiveRegion="polite" />
+            <TextView android:id="@+id/removed_undo" style="@style/Label" android:layout_height="48dp" android:minWidth="64dp" android:paddingHorizontal="14dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless" android:textSize="15sp" android:textFontWeight="800" android:textColor="@color/on_solid_accent" android:text="@string/undo" />
+        </LinearLayout>
     </LinearLayout>
 </FrameLayout>

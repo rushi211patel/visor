@@ -156,6 +156,15 @@ abstract class ScreensTest(private val theme: String) {
             draw(view.root, if (isSmall) "page-small" else "page")
             // The name of the website is all there, also on a small phone with large text.
             assertEquals(0, view.host.layout.getEllipsisCount(0))
+            if (!isSmall) {
+                // A name too long for the field loses its beginning, never the end, which says whose website it is.
+                view.host.text = "secure-login.your-bank.example.verification.neverssl.com"
+                view.host.squeezeToFit()
+                draw(view.root, "page-long-name")
+                assertTrue(view.host.layout.getEllipsisCount(0) > 0)
+                assertEquals(0, view.host.layout.getEllipsisStart(0))
+                view.host.text = "archive.org"
+            }
             if (!isSmall) continue
             view.foundSmallText.text = "Protected video"
             view.foundSmallText.setBackgroundResource(R.drawable.pill_card)
@@ -208,6 +217,8 @@ abstract class ScreensTest(private val theme: String) {
         val screen = Protection(view.protection, {}, {}, {}, {}, {}, {})
         screen.show(Engine.Shield.ON, "archive.org", "31")
         draw(view.root, "protection")
+        screen.show(Engine.Shield.ON, "archive.org", "", isAllowed = true)
+        draw(view.root, "protection-allowed")
         screen.show(Engine.Shield.FAILED, "", "")
         draw(view.root, "protection-off")
     }

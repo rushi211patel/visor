@@ -70,7 +70,7 @@ class Videos(private val view: VideosBinding, private val activity: ComponentAct
         view.sort.setOnClickListener { chooseOrder() }
         view.find.setOnClickListener { showSearch(!view.search.root.isVisible) }
         view.search.text.setHint(R.string.find_videos)
-        view.search.text.doAfterTextChanged { view.search.empty.isVisible = !it.isNullOrEmpty(); fill() }
+        view.search.text.doAfterTextChanged { view.search.empty.isVisible = !it.isNullOrEmpty(); fill(fromTop = true) }
         view.search.empty.setOnClickListener { view.search.text.text.clear() }
     }
 
@@ -157,16 +157,17 @@ class Videos(private val view: VideosBinding, private val activity: ComponentAct
                 text = name ?: "All"
                 isActivated = name == folder
                 isSelected = isActivated
-                setOnClickListener { folder = name; fillFolders(); fill(); view.phone.scrollToPosition(0) }
+                setOnClickListener { folder = name; fillFolders(); fill(fromTop = true) }
             }
         }
     }
 
-    private fun fill() {
+    /** [fromTop] after a new order, folder or search: what is first now has to be seen. The list moves once it has been put in order. */
+    private fun fill(fromTop: Boolean = false) {
         grid.spanCount = (activity.resources.configuration.screenWidthDp / 360).coerceAtLeast(1)
         val typed = view.search.text.text.toString()
         shown = PhoneVideos.pick(clips, folder, typed, Memory.order)
-        items.submitList(shown)
+        items.submitList(shown) { if (fromTop) view.phone.scrollToPosition(0) }
         // Positions and stills may be new, also when the list is the same.
         items.notifyItemRangeChanged(0, items.itemCount, Unit)
     }
@@ -181,7 +182,7 @@ class Videos(private val view: VideosBinding, private val activity: ComponentAct
 
     private fun chooseOrder() {
         val sheet = Sheet(activity, "Sort", if (PhoneVideos.access(activity) == PhoneVideos.Access.SOME) "Visor sees only the videos you picked." else "")
-        sheet.show(PhoneVideos.Order.entries.map { order -> Row(order.title, isChosen = order == Memory.order, onClick = { sheet.close(); Memory.order = order; fill(); view.phone.scrollToPosition(0) }) } +
+        sheet.show(PhoneVideos.Order.entries.map { order -> Row(order.title, isChosen = order == Memory.order, onClick = { sheet.close(); Memory.order = order; fill(fromTop = true) }) } +
             if (PhoneVideos.access(activity) == PhoneVideos.Access.SOME) listOf(Row("Pick more videos", icon = R.drawable.ic_add, onClick = { sheet.close(); ask() })) else emptyList())
     }
 

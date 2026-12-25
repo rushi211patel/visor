@@ -81,7 +81,7 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
         fillSites(sites)
         fillFilms(films.drop(1))
         view.visited.isVisible = visited.isNotEmpty()
-        visits.submitList(visited.map { page -> page.toRow({ actions.open(page.url) }, { actions.hold(page.title, page.url) }, { actions.forget(page) }) })
+        visits.submitList(visited.map { page -> page.toRow({ actions.open(page.url) }, { actions.hold(page.title, page.url) }) { actions.forget(page) } })
     }
 
     /** The start screen of a private tab shows nothing of what was watched or visited before. */
@@ -204,7 +204,11 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
             else -> name.filter { it.isLetterOrDigit() }.take(2).replaceFirstChar { it.titlecase(Locale.getDefault()) }
         }
 
-        /** "Archive" for "www.archive.org". */
-        fun siteName(url: String): String = Network.site(Uri.parse(url).host.orEmpty()).substringBefore('.').replaceFirstChar { it.titlecase(Locale.getDefault()) }
+        /** "Archive" for "www.archive.org". An address in numbers, such as a router's, has no name, so it stays whole. */
+        fun siteName(url: String): String {
+            val site = Network.site(Uri.parse(url).host.orEmpty())
+            return if (':' in site || site.split('.').let { parts -> parts.size == 4 && parts.all { it.toIntOrNull() in 0..255 } }) site
+            else site.substringBefore('.').replaceFirstChar { it.titlecase(Locale.getDefault()) }
+        }
     }
 }

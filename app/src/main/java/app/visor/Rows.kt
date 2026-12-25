@@ -7,11 +7,13 @@ import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
 import android.text.Layout
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityManager
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.core.view.ViewCompat
@@ -114,7 +116,11 @@ class Rows(private val asCards: Boolean = false) : ListAdapter<Row, RecyclerView
 
 /** A row that stands for itself on the background, [edge] pixels from the sides of the screen. */
 fun View.asCard(edge: Int) {
+    val start = paddingStart
+    val end = paddingEnd
     setBackgroundResource(R.drawable.card_row)
+    // The gap that the background leaves above and below must not take away the room at the sides.
+    setPaddingRelative(start, paddingTop, end, paddingBottom)
     updateLayoutParams<ViewGroup.MarginLayoutParams> { marginStart = edge; marginEnd = edge }
 }
 
@@ -173,8 +179,10 @@ fun TextView.squeezeToFit() {
     // Not in the middle of a layout, and only once for several changes.
     val main = Handler(Looper.getMainLooper())
     fun fitSoon() { main.removeCallbacks(fit); main.post(fit) }
+    // This also runs after new words, whenever the view is as wide as they are.
     addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fitSoon() }
-    doAfterTextChanged { fitSoon() }
+    // Watching the words makes Android treat them as typed text, and typed text is never cut at its start, as an address has to be.
+    if (ellipsize != TextUtils.TruncateAt.START) doAfterTextChanged { fitSoon() }
 }
 
 /** An address as people read it. What is not encrypted keeps its "http". */
@@ -219,6 +227,18 @@ class Sheet(private val activity: Activity, title: String, note: String = "") {
             root.setPadding(edge, edge, edge, edge + insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime()).bottom)
             insets
         }
+    }
+
+    private val withdraw = Runnable { view.removed.isVisible = false }
+
+    /** Says what was just removed from the list, with a way back, for as long as such a message stays on a screen. */
+    fun offerUndo(text: String, undo: () -> Unit) {
+        view.removed.removeCallbacks(withdraw)
+        view.removedText.text = text
+        view.removedUndo.setOnClickListener { view.removed.removeCallbacks(withdraw); withdraw.run(); undo() }
+        view.removed.isVisible = true
+        val time = activity.getSystemService(AccessibilityManager::class.java).getRecommendedTimeoutMillis(7000, AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS)
+        view.removed.postDelayed(withdraw, time.toLong())
     }
 
     fun setNote(note: String) {

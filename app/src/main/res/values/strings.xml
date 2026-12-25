@@ -35,6 +35,8 @@
     <string name="rule_follow">Stop sites following you</string>
     <string name="rule_private">Make every tab private</string>
     <string name="allow_ads">Allow ads here</string>
+    <string name="block_ads_again">Block ads again</string>
+    <string name="ads_allowed">Ads allowed</string>
     <string name="clear_history">Clear history</string>
     <string name="quality">Quality</string>
     <string name="languages">Languages</string>
@@ -109,4 +111,6 @@
     <string name="where_to_note">Searches go to DuckDuckGo. Result pages never stay in your history.</string>
     <string name="where_to_private">A private tab. Nothing you type here is kept.</string>
     <string name="open_copied">Open the link you copied</string>
+    <string name="video_name">Name</string>
+    <string name="undo">Undo</string>
 </resources>

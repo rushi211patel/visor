@@ -69,10 +69,10 @@
                 <ImageButton android:id="@+id/back" style="@style/Tool" android:src="@drawable/ic_back" android:contentDescription="@string/back" />
                 <FrameLayout android:id="@+id/place" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:paddingVertical="3dp" android:background="@drawable/press">
                     <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/field" android:paddingHorizontal="8dp" android:duplicateParentState="true">
-                        <TextView android:id="@+id/host" style="@style/Label" android:drawablePadding="6dp" android:textSize="15sp" android:ellipsize="start" android:importantForAccessibility="no" />
+                        <TextView android:id="@+id/host" style="@style/Label" android:drawablePadding="6dp" android:textSize="15sp" android:gravity="start|center_vertical" android:singleLine="true" android:ellipsize="start" android:importantForAccessibility="no" />
                     </FrameLayout>
                 </FrameLayout>
-                <TextView android:id="@+id/shield" style="@style/Label" android:layout_height="48dp" android:minWidth="44dp" android:paddingHorizontal="4dp" android:drawablePadding="3dp" android:textSize="13sp"
+                <TextView android:id="@+id/shield" style="@style/Label" android:layout_height="48dp" android:minWidth="48dp" android:paddingHorizontal="4dp" android:drawablePadding="3dp" android:textSize="13sp"
                     android:background="?android:attr/selectableItemBackgroundBorderless" android:drawableStart="@drawable/ic_shield" />
                 <ImageButton android:id="@+id/tabs" android:contentDescription="@string/tabs" style="@style/Tool" />
                 <ImageButton android:id="@+id/menu" style="@style/Tool" android:src="@drawable/ic_menu" android:contentDescription="@string/more" />

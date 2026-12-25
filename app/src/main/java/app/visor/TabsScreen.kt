@@ -28,7 +28,7 @@ import app.visor.databinding.WelcomeBinding
 
 /** All open tabs with a picture each, and below them the ones that were closed. A tab closes with its cross or by sliding it away.
  *  With neither, [empty] takes the screen. */
-class TabsScreen(list: RecyclerView, private val empty: EmptyTabsBinding, private val actions: Actions) {
+class TabsScreen(private val list: RecyclerView, private val empty: EmptyTabsBinding, private val actions: Actions) {
     interface Actions {
         fun open(tab: Tab) {}
         fun close(tabs: List<Tab>) {}
@@ -45,6 +45,7 @@ class TabsScreen(list: RecyclerView, private val empty: EmptyTabsBinding, privat
     private val items = Items()
     private val grid = GridLayoutManager(list.context, 2)
     private var current: Tab? = null
+    private var isArriving = false
 
     init {
         grid.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() { override fun getSpanSize(position: Int) = if (items.getItemViewType(position) == Kind.TAB.ordinal) 1 else grid.spanCount }
@@ -61,6 +62,17 @@ class TabsScreen(list: RecyclerView, private val empty: EmptyTabsBinding, privat
             }
             override fun clearView(list: RecyclerView, holder: RecyclerView.ViewHolder) { super.clearView(list, holder); holder.itemView.alpha = 1f }
         }).attachToRecyclerView(list)
+    }
+
+    /** The screen is being opened: the next fill brings the tab in use into view, among however many there are. */
+    fun arrive() { isArriving = true }
+
+    private fun reveal() {
+        // From a start screen, which has no card, the newest tabs are the ones in question.
+        val at = items.currentList.indexOfFirst { it.kind == Kind.TAB && it.tab === current }.takeIf { it >= 0 } ?: items.currentList.indexOfLast { it.kind == Kind.TAB }
+        grid.scrollToPositionWithOffset(0, 0)
+        // With few tabs it is in view from the top, under the title. Otherwise it goes near the middle.
+        if (at >= 0) list.post { if (grid.findLastCompletelyVisibleItemPosition() < at) grid.scrollToPositionWithOffset(at, list.height / 5) }
     }
 
     fun show(open: List<Tab>, closed: List<Tab>, current: Tab?, screenWidth: Int, sites: List<Memory.Visit> = emptyList()) {
@@ -80,7 +92,7 @@ class TabsScreen(list: RecyclerView, private val empty: EmptyTabsBinding, privat
             open.forEach { add(Item(Kind.TAB, tab = it)) }
             if (closed.isNotEmpty()) add(Item(Kind.HEADING, "Closed lately", word = "Clear", onWord = actions::forgetClosed))
             closed.forEach { add(Item(Kind.CLOSED, tab = it)) }
-        })
+        }) { if (isArriving) { isArriving = false; reveal() } }
     }
 
     private inner class Items : ListAdapter<Item, RecyclerView.ViewHolder>(object : DiffUtil.ItemCallback<Item>() {

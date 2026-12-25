@@ -23,7 +23,7 @@
         </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="@dimen/gutter" android:layout_marginTop="14dp" android:layout_marginBottom="6dp" android:baselineAligned="false">
             <FrameLayout android:id="@+id/allow" android:layout_width="0dp" android:layout_height="56dp" android:layout_weight="1" android:layout_marginEnd="10dp" android:background="@drawable/pill_card" android:stateListAnimator="@animator/press">
-                <TextView style="@style/Label" android:textSize="15sp" android:text="@string/allow_ads" />
+                <TextView android:id="@+id/allow_text" style="@style/Label" android:textSize="15sp" android:text="@string/allow_ads" />
             </FrameLayout>
             <FrameLayout android:id="@+id/forget" android:layout_width="0dp" android:layout_height="56dp" android:layout_weight="1" android:background="@drawable/pill_card" android:stateListAnimator="@animator/press">
                 <TextView style="@style/Label" android:textSize="15sp" android:drawableStart="@drawable/ic_delete" android:text="@string/clear_history" />

@@ -34,6 +34,19 @@ class Address private constructor(val url: String, /** True when "https://" was 
         fun withoutEncryption(url: String, guessed: String?, category: Int, code: Int): String? =
             if (url == guessed && category == WebRequestError.ERROR_CATEGORY_NETWORK && code != WebRequestError.ERROR_OFFLINE) "http://" + url.removePrefix("https://") else null
 
+        /** Whether [url] leads to a device at home, such as a router or a media server. Android 17 lets an app reach those only with the user's yes. */
+        fun isAtHome(url: String): Boolean {
+            val address = Uri.parse(url)
+            if (address.scheme != "http" && address.scheme != "https") return false
+            val host = address.host?.lowercase()?.removeSurrounding("[", "]")?.trimEnd('.') ?: return false
+            val parts = host.split('.').map { it.toIntOrNull() ?: -1 }
+            // The ranges that are kept for networks at home.
+            if (parts.size == 4 && parts.all { it in 0..255 }) return parts[0] == 10 || parts[0] == 192 && parts[1] == 168 || parts[0] == 172 && parts[1] in 16..31 ||
+                parts[0] == 169 && parts[1] == 254 || parts[0] == 100 && parts[1] in 64..127
+            if (':' in host) return host.startsWith("fe80:") || host.startsWith("fc") || host.startsWith("fd")
+            return host != "localhost" && ('.' !in host || listOf(".local", ".lan", ".home", ".home.arpa", ".internal").any(host::endsWith))
+        }
+
         /** Whether this page shows what someone searched for. Visor never keeps those. */
         fun isSearch(url: String) = search.matches(url)
 

@@ -34,6 +34,7 @@
     <color name="white">#FFFFFF</color>
     <color name="black">#000000</color>
     <color name="film_soft">#D4D4DC</color>
+    <color name="film_edge">#3DFFFFFF</color>
     <color name="scrim">#99000000</color>
     <color name="scrim_strong">#E6101013</color>
     <color name="shade">#D9000000</color>

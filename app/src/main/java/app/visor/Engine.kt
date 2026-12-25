@@ -31,6 +31,8 @@ object Engine {
         "device.sensors.enabled" to false,
         "dom.netinfo.enabled" to false,
         "media.peerconnection.ice.default_address_only" to true,
+        // A PDF that a website hands over as a file is offered for saving, like any other file. One it shows is still shown.
+        "browser.download.open_pdf_attachments_inline" to false,
     )
 
     lateinit var runtime: GeckoRuntime private set

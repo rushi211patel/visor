@@ -239,7 +239,11 @@ object Downloads {
         Memory.forgetFilm(id)
         Memory.setTrouble(id, Trouble.NONE)
         Memory.setCopy(id, null)
+        Memory.setName(id, null)
     }
+
+    /** What is saved, under the name that the user gave it, if any. */
+    fun video(request: DownloadRequest): Video = Video.from(request.data).let { video -> Memory.name(request.id)?.let { video.copy(title = it) } ?: video }
 
     fun find(id: String): Download? = all().firstOrNull { it.request.id == id && it.state == Download.STATE_COMPLETED }
 
@@ -257,11 +261,11 @@ object Downloads {
         if (hasRoom) all().filter { it.state == Download.STATE_STOPPED && it.stopReason == NO_SPACE }.forEach { resume(it.request.id) }
     }
 
-    fun openList(): PendingIntent = PendingIntent.getActivity(context, 0, Intent(context, BrowserActivity::class.java).setAction(SHOW_SAVED), PendingIntent.FLAG_IMMUTABLE)
+    fun openList(): PendingIntent = PendingIntent.getActivity(context, 0, Intent(SHOW_SAVED).forBrowser(context), PendingIntent.FLAG_IMMUTABLE)
 
     private fun announce(download: Download) {
         // Notifications can be read by whoever holds the phone. What was found in private keeps its name out of them.
-        val title = Video.from(download.request.data).publicTitle
+        val title = video(download.request).publicTitle
         val helper = DownloadNotificationHelper(context, DOWNLOAD_CHANNEL)
         val notification = when (download.state) {
             Download.STATE_COMPLETED -> helper.buildDownloadCompletedNotification(context, R.drawable.notification, openList(), title)
@@ -278,7 +282,7 @@ class DownloadsService : DownloadService(1, DEFAULT_FOREGROUND_NOTIFICATION_UPDA
     override fun getDownloadManager() = Downloads.manager.apply { resumeDownloads() }
     override fun getScheduler() = null
     override fun getForegroundNotification(downloads: MutableList<Download>, notMetRequirements: Int): Notification {
-        val name = downloads.singleOrNull { it.state == Download.STATE_DOWNLOADING }?.let { Video.from(it.request.data).publicTitle }
+        val name = downloads.singleOrNull { it.state == Download.STATE_DOWNLOADING }?.let { Downloads.video(it.request).publicTitle }
         return notifications.buildProgressNotification(this, R.drawable.notification, Downloads.openList(), name, downloads, notMetRequirements)
     }
 

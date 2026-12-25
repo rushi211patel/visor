@@ -132,6 +132,29 @@ data class Video(
     }
 }
 
+private val BETWEEN = Regex("""\s+(?:\||-|–|—|·|::|:)\s+""")
+/** Words of which a part of a title is made when it only sells the website. */
+private val SELLING = setOf("watch", "online", "free", "download", "downloads", "streaming", "stream", "hd", "full", "movie", "movies", "video", "videos", "borrow", "and", "for", "in", "now", "here", "quality", "best", "high")
+private val ONLINE = Regex("""\s+(?:full\s+(?:movie|video)\s+)?(?:watch\s+)?online(?:\s+(?:for\s+)?free)?(?:\s+in\s+(?:full\s+)?hd)?\s*$""", RegexOption.IGNORE_CASE)
+
+/** A page's title without what its website says about itself: "Sintel - YouTube" is "Sintel". In doubt, it stays as it is. */
+fun cleanTitle(title: String, url: String): String {
+    val site = Home.siteName(url).lowercase().filter { it.isLetterOrDigit() }
+    fun isAboutTheWebsite(part: String): Boolean {
+        val words = part.lowercase().split(Regex("""[^\p{L}\p{N}]+""")).filter { it.isNotEmpty() }
+        return words.all { it in SELLING } || site.length > 2 && words.size <= 4 && site in words.joinToString("")
+    }
+    var left = title.trim()
+    // Only from the end, where websites put their own name. The film's name comes first.
+    while (true) {
+        val cut = BETWEEN.findAll(left).lastOrNull() ?: break
+        if (!isAboutTheWebsite(left.substring(cut.range.last + 1))) break
+        left = left.substring(0, cut.range.first)
+    }
+    if (ONLINE.containsMatchIn(left)) left = left.replace(ONLINE, "").replace(Regex("""^watch\s+""", RegexOption.IGNORE_CASE), "")
+    return left.trim().ifEmpty { title }
+}
+
 fun JSONObject.list(name: String): List<String> = optJSONArray(name)?.let { array -> List(array.length()) { array.get(it).toString() } }.orEmpty()
 
 /** A language as the phone's user calls it, such as "Hindi" for "hi" or "hin". Names that are not codes stay as they are. */

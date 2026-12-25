@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
 import androidx.core.view.isVisible
 import androidx.media3.exoplayer.offline.Download
@@ -14,6 +15,7 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import app.visor.databinding.ConfirmBinding
 import app.visor.databinding.HeadingBinding
+import app.visor.databinding.RenameBinding
 import app.visor.databinding.SavedCardBinding
 import app.visor.databinding.SavedFilmBinding
 
@@ -30,7 +32,11 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
 
     private val items = Items()
     private val grid = GridLayoutManager(activity, 1)
-    private val tick = object : Runnable { override fun run() { fill(Downloads.all()); list.postDelayed(this, 1000) } }
+    private val tick = object : Runnable { override fun run() { fill(Downloads.all()); list.postDelayed(this, if (isBusy) 1000 else 3000) } }
+    /** Something is unfinished or being copied, so the list may change at any moment. */
+    private var isBusy = false
+    /** The unfinished ones of the last time, to notice a new one. */
+    private var waiting: Set<String>? = null
     /** Deleted, but for a moment they can still come back. */
     private val leaving = mutableSetOf<String>()
     /** How far each running download was in the last moments, to say how fast it is and how long it still takes. */
@@ -58,18 +64,23 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         val (ready, unfinished) = downloads.partition { it.state == Download.STATE_COMPLETED }
         paces.keys.retainAll(unfinished.map { it.request.id }.toSet())
         if (isEmpty != downloads.isEmpty()) { isEmpty = downloads.isEmpty(); onEmpty() }
+        isBusy = unfinished.isNotEmpty() || copies.isNotEmpty()
+        // A card that is new at the top would otherwise wait above the screen, out of sight.
+        val now = unfinished.map { it.request.id }.toSet()
+        val isNew = waiting?.let { before -> (now - before).isNotEmpty() } == true
+        waiting = now
         items.submitList(buildList {
             unfinished.forEach { add(unfinished(it)) }
             if (ready.isNotEmpty()) add(Item(Kind.HEADING, "Ready offline"))
             ready.forEach { add(film(it)) }
-        })
+        }) { if (isNew) list.scrollToPosition(0) }
         ready.forEach { Pictures.prepare(it) { if (list.isAttachedToWindow) items.notifyItemRangeChanged(0, items.itemCount, Unit) } }
     }
 
     private fun unfinished(download: Download): Item {
         val id = download.request.id
         val percent = download.percentDownloaded.coerceAtLeast(0f)
-        val video = Video.from(download.request.data)
+        val video = Downloads.video(download.request)
         val title = video.title
         fun item(kind: Kind, detail: String, sign: Int, label: String, action: () -> Unit) = Item(kind, title, detail, download, percent.toInt(), sign, "$label $title", action)
         return when (download.state) {
@@ -98,7 +109,7 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
 
     private fun film(download: Download): Item {
         val id = download.request.id
-        val video = Video.from(download.request.data)
+        val video = Downloads.video(download.request)
         val length = Memory.length(id)
         val position = Memory.position(id)
         val detail = when {
@@ -112,14 +123,14 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
 
     /** The other films that are ready come after it by name, so the episodes of a series follow each other. */
     fun play(download: Download, /** From "Continue watching", which goes on where the film was. */ continues: Boolean = false) {
-        val list = Downloads.all().filter { it.state == Download.STATE_COMPLETED && it.request.id !in leaving }.map { PlayerActivity.Item(Video.from(it.request.data), it.request) }.sortedBy { PhoneVideos.inOrder(it.video.title) }
-        val item = list.firstOrNull { it.key == download.request.id } ?: PlayerActivity.Item(Video.from(download.request.data), download.request)
+        val list = Downloads.all().filter { it.state == Download.STATE_COMPLETED && it.request.id !in leaving }.map { PlayerActivity.Item(Downloads.video(it.request), it.request) }.sortedBy { PhoneVideos.inOrder(it.video.title) }
+        val item = list.firstOrNull { it.key == download.request.id } ?: PlayerActivity.Item(Downloads.video(download.request), download.request)
         item.continues = continues
         PlayerActivity.open(activity, item.apply { list.forEach { it.list = list } })
     }
 
     private fun more(download: Download) {
-        val video = Video.from(download.request.data)
+        val video = Downloads.video(download.request)
         val isDone = download.state == Download.STATE_COMPLETED
         val names = video.languages.map(::languageName).distinct()
         val lower = if (download.state == Download.STATE_FAILED || download.stopReason == NO_SPACE) Downloads.lowerThan(video) else 0
@@ -127,11 +138,44 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         val sheet = Sheet(activity, video.title, listOfNotNull(quality, readableSize(download.bytesDownloaded), names.joinToString(", ").ifEmpty { null }).joinToString(" · ")).setPicture(Pictures.of(download.request.id))
         sheet.show(listOfNotNull(
             if (isDone) Row("Play", icon = R.drawable.ic_play, onClick = { sheet.close(); play(download) }) else null,
-            if (isDone) Row("Copy to phone", "Puts it in your gallery, for other apps and sharing", R.drawable.ic_phone, onClick = { sheet.close(); chooseLanguage(download, video) }) else null,
+            if (isDone) copyRow(download, video, sheet) else null,
+            if (isDone) Row("Rename", icon = R.drawable.ic_text, onClick = { sheet.close(); rename(download, video) }) else null,
             if (lower > 0) Row("Save in ${lower}p instead", if (quality != null) "Smaller and less sharp than $quality" else "Smaller and less sharp", R.drawable.ic_download, onClick = { sheet.close(); paces -= download.request.id; Downloads.saveLower(download) { if (!activity.isDestroyed) tell(it) } }) else null,
             if (!isDone && video.page.startsWith("http")) Row("Open its page", icon = R.drawable.ic_globe, onClick = { sheet.close(); openPage(video.page, video.isPrivate) }) else null,
             Row(if (isDone) "Delete" else "Cancel", if (isDone) "Frees ${readableSize(download.bytesDownloaded)}" else "Stops saving and removes the part that is here", R.drawable.ic_delete, onClick = { sheet.close(); askToRemove(download, video) }),
         ))
+    }
+
+    /** Copying twice would only leave the same film twice in the gallery, unless it is another language that is wanted. */
+    private fun copyRow(download: Download, video: Video, sheet: Sheet): Row {
+        fun copying(title: String, detail: String) = Row(title, detail, R.drawable.ic_phone, onClick = { sheet.close(); chooseLanguage(download, video) })
+        return when {
+            !Export.hasCopy(download.request.id) -> copying("Copy to phone", "Puts it in your gallery, for other apps and sharing")
+            video.kind != "file" && video.languages.distinct().size > 1 -> copying("Copy another language", "One copy is in your gallery already")
+            else -> Row("Already on your phone", "In your gallery, in the ${if (video.isAudio) "Music" else "Movies"} folder under Visor", R.drawable.ic_check)
+        }
+    }
+
+    /** A name of the user's own, for films whose websites call them all alike. The website's name comes back when the field is left empty. */
+    private fun rename(download: Download, video: Video) {
+        val id = download.request.id
+        val sheet = Sheet(activity, "Rename", "Leave it empty to use the website's name again.")
+        val view = RenameBinding.inflate(activity.layoutInflater)
+        view.name.setText(video.title)
+        view.name.selectAll()
+        fun save() {
+            val own = Video.from(download.request.data).title
+            val typed = view.name.text.toString().trim().replace(Regex("""\s+"""), " ")
+            Memory.setName(id, typed.takeIf { it != own })
+            Memory.renameFilm(id, typed.ifEmpty { own })
+            sheet.close()
+            fill(Downloads.all())
+        }
+        view.save.setOnClickListener { save() }
+        view.name.setOnEditorActionListener { _, _, _ -> save(); true }
+        sheet.add(view.root).show(emptyList())
+        view.name.requestFocus()
+        view.name.post { activity.getSystemService(InputMethodManager::class.java).showSoftInput(view.name, 0) }
     }
 
     /** A film with a copy in the gallery goes at once, with Undo. One that is only here would be gone for good, so Visor asks first. */
@@ -171,7 +215,9 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
 
     private inner class Items : ListAdapter<Item, RecyclerView.ViewHolder>(object : DiffUtil.ItemCallback<Item>() {
         override fun areItemsTheSame(old: Item, new: Item) = old.kind == new.kind && old.id == new.id
-        override fun areContentsTheSame(old: Item, new: Item) = false
+        // The list is looked at again and again. Only what differs is drawn again, which also leaves a screen reader in peace.
+        override fun areContentsTheSame(old: Item, new: Item) = old.title == new.title && old.detail == new.detail && old.percent == new.percent && old.sign == new.sign && old.label == new.label &&
+            old.download?.state == new.download?.state && old.download?.stopReason == new.download?.stopReason
         override fun getChangePayload(old: Item, new: Item) = Unit
     }) {
         override fun getItemViewType(position: Int) = getItem(position).kind.ordinal
@@ -241,7 +287,8 @@ class Pace {
 
     fun add(time: Long, bytes: Long, percent: Float) {
         // After a pause or a new start, what was before says nothing any more.
-        if (steps.isNotEmpty() && (time - steps.last().first > 5000 || bytes < steps.last().second)) steps.clear()
+        // The first bytes after a new try count what was saved before, all at once, which says nothing about the speed either.
+        if (steps.isNotEmpty() && (time - steps.last().first > 5000 || bytes < steps.last().second || steps.last().second == 0L && bytes > 0)) steps.clear()
         steps += Triple(time, bytes, percent)
         while (time - steps.first().first > 30_000) steps.removeFirst()
     }

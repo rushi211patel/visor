@@ -72,6 +72,10 @@ object Memory {
     fun copy(of: String): String? = positions.getString("copy $of", null)
     fun setCopy(of: String, place: String?) = positions.edit { if (place == null) remove("copy $of") else putString("copy $of", place) }
 
+    /** The name that the user gave a saved video, or null while it has its own. */
+    fun name(of: String): String? = positions.getString("name $of", null)
+    fun setName(of: String, name: String?) = positions.edit { if (name.isNullOrBlank()) remove("name $of") else putString("name $of", name) }
+
     var audioLanguage: String?
         get() = store.getString("audio", null)
         set(value) = store.edit { putString("audio", value) }
@@ -151,6 +155,9 @@ object Memory {
         return list.drop(FILMS_KEPT)
     }
 
+    /** The same film under another name, in the same place. */
+    fun renameFilm(key: String, title: String) { if (films.any { it.key == key }) films = films.map { if (it.key == key) it.copy(title = title) else it } }
+
     fun forgetFilm(key: String) { if (films.any { it.key == key }) films = films.filter { it.key != key } }
 
     /** What the address field may offer. A private tab shows none of the history, as its start screen shows none. */
@@ -186,7 +193,7 @@ object Memory {
         visits = emptyList()
         films = emptyList()
         store.edit { remove("desktop_others") }
-        positions.edit { positions.all.keys.filter { !it.startsWith("length ") && !it.startsWith("trouble ") && !it.startsWith("copy ") }.forEach(::remove) }
+        positions.edit { positions.all.keys.filter { !it.startsWith("length ") && !it.startsWith("trouble ") && !it.startsWith("copy ") && !it.startsWith("name ") }.forEach(::remove) }
     }
 
     /** These lists are looked at with every letter that is typed, so they are read from the phone only once. */
