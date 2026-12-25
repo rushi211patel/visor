@@ -30,6 +30,8 @@
     <color name="accent">#FF6A3D</color>
     <color name="on_accent">#1C0A03</color>
     <color name="accent_track">#401C0A03</color>
+    <!-- How far saving is, inside the white button of the orange card. -->
+    <color name="white_fill">#52FF6A3D</color>
 
     <!-- The same in light and dark: what lies over pictures and films, which is always dark. -->
     <color name="white">#FFFFFF</color>

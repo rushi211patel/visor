@@ -6,13 +6,13 @@ A browser for Android with strong ad blocking that finds the videos on a page, p
 
 1. Open a website from the start screen, or tap "Search or paste a link" and type. The orange button beside it opens a link you copied.
 2. Start the video on the page if it does not start by itself. An orange card with Play and Save rises above the address.
-3. Tap Play or Save. A tap on the words above them has the quality with its size, the languages and the other videos of the page.
+3. Tap Play or Save. A tap on the words above them has the quality with its size, the languages and the other videos of the page. While a video is saving, the Save button moves and fills with the percent, so there is no need to tap it again.
 
 "Protected video" or "Plays here only" in the place of the orange card means that Visor cannot save it. A tap says why.
 
 Scrolling down folds the orange card into a small button. Tap that to open it again.
 
-The large card on the start screen continues the film watched last, and "Continue watching" has up to nine more. The cross removes one, and "Clear" removes all of them, with the one at the top. Undo brings them back. "Add site" puts a website on the start screen. Before anything is typed or visited, the open address field offers these websites and the link that was copied.
+The large card on the start screen continues the film watched last, and "Continue watching" has up to nine more. The cross removes one, and "Clear" removes all of them, with the one at the top. Undo brings them back. "Add site" puts a website on the start screen. Hold one there to rename it, change its address or move it. Before anything is typed or visited, the open address field offers these websites and the link that was copied.
 
 ### Tabs
 
@@ -28,7 +28,11 @@ The large card on the start screen continues the film watched last, and "Continu
 
 ### Videos
 
+Both buttons show how many videos they have. Hold a video to pick several, or tick "All". The button at the bottom says how many it will delete, and those on the phone can also be shared. The three dots have "Details": length, size, quality, format and where it is from.
+
 "Saved" has the videos from websites. They play without internet and keep every audio language that was chosen. Their three dots have "Copy to phone", which puts one in the gallery, and "Delete". Until the first one is saved, the screen shows how a video gets there, with a button to find one. A video with a copy in the gallery goes at once, with Undo. Before one that is only in Visor goes, it asks, and offers to copy it first.
+
+On mobile data, Visor asks before it saves a video over 50 MB: now, or once there is Wi-Fi. What began on Wi-Fi waits too when the phone moves to mobile data. A switch in Settings turns the question off.
 
 While a video is being saved, its card shows the speed and the time that is left. It can be paused, and it goes on by itself after a lost connection or a restart. When something stops it, the card says what:
 
@@ -40,12 +44,13 @@ While a video is being saved, its card shows the speed and the time that is left
 
 ### Player
 
-- Upright, the buttons keep their place for every shape of video. The film takes the room above them, with its own colours around it.
+- Upright, the buttons keep their place for every shape of video. The film takes the room above them, on black, so its picture is seen as it is.
 - Turn the phone or tap the full screen button.
 - Double-tap the left or right side to skip 10 seconds, or slide sideways to go further. Hold to play at double speed.
 - In full screen, slide up or down on the left for brightness and on the right for volume. Move two fingers apart to fill the screen.
 - The next episode of a series starts by itself after five seconds. A tap on the film stops that.
 - The timer stops the film after a while or at its end. Subtitles can also come from a file on the phone.
+- With the screen off, a video goes on as sound, with controls on the lock screen and among the notifications. Headphone buttons work too. Audio also goes on in other apps. The lock screen shows the video's name and picture; a private video shows only as "Private video". A switch in Settings turns this off.
 - The lock keeps the screen from reacting to touches.
 - A video that was stopped partway goes on from there, and "Start over" is offered for a moment. Settings can make it start at the beginning or ask instead. "Continue watching" always goes on.
 - Brightness and volume are there again for the next video, also over a video on a website. The speaker and headphones each keep their own volume, so a loud level never reaches the ears. Settings can switch this off.
@@ -74,7 +79,7 @@ Visor has no account and sends nothing about its user to anyone. Android gives i
 
 - Visor asks for the videos only after a tap on "Show my videos". It lists and plays them on the phone itself. Websites cannot see them, and nothing about them is sent anywhere. Android's settings take the permission back at any time.
 - Searches go to DuckDuckGo. Pages with search results never appear in the history.
-- A private tab, under Tabs, has its own cookies, stays out of the history and forgets which film was watched. "Make every tab private" under Protection does that always. Videos saved from a private tab stay on the phone after the tab is closed, and Visor says so when it saves one. Their notifications do not show the title.
+- A private tab, under Tabs, has its own cookies, stays out of the history and forgets which film was watched. "Make every tab private" under Protection does that always. Videos saved from a private tab stay on the phone after the tab is closed, and Visor says so when it saves one. Their notifications do not show the title. Under Videos they are marked "Private": they keep the place where you stopped, but never show on the start screen and do not move to the small window by themselves.
 - To play or save a video, Visor asks for it with the sign-in that the page used. A sign-in goes only to the website that it came from, also when that website leads on to another one, and is forgotten once the video is saved.
 - uBlock Origin blocks ads and trackers. On top of that the engine blocks known trackers, keeps the cookies of every website apart, makes the phone harder to recognise, removes tracking marks from links and asks websites not to share data. "Stop sites following you" switches this second part off, for a website that does not work with it.
 - Pages open encrypted wherever the website can. An address typed without "https://" that nothing answers is tried without encryption, and Visor says so; after a failed encrypted connection it is not. Their addresses are looked up encrypted at Cloudflare, or in the usual way when that does not answer. Playing, saving and updates use the same way, so a video can be reached wherever its page can.
@@ -110,7 +115,7 @@ When all of that went well, the same code becomes a new version of **Visor Test*
 2. Visor Test on the phone offers the update. Use it for a while, also to see whether saved videos and tabs survive the update.
 3. When it is good, the same code goes to `main`, and Visor offers it.
 
-While the virtual phone is busy, another computer runs the tests and builds the app, so nothing waits without need. `release/app-files` names what is in the app. A push that changes nothing of it, such as one to the tests, is tried but makes no new version, neither of Visor Test nor of Visor.
+While the virtual phone is busy, another computer runs the tests, checks the code with Android's lint and builds the app, so nothing waits without need. `release/app-files` names what is in the app. A push that changes nothing of it, such as one to the tests, is tried but makes no new version, neither of Visor Test nor of Visor.
 
 To get Visor Test the first time, open the release called "Visor Test" on GitHub with the phone and tap the newest `Visor-Test-….apk`. After that it finds its updates by itself. It can be removed without losing anything in Visor.
 
@@ -120,7 +125,7 @@ All test versions share that one release, which `release/test.sh` fills and whic
 
 Every push to `main` becomes a new version, see `.github/workflows/release.yml`:
 
-1. GitHub runs the tests, unless the very same files have passed them as Visor Test. Then it builds the app with the next number and signs it.
+1. GitHub runs the tests and checks the code, unless the very same files have passed both as Visor Test. An error in either one stops the new version. Then it builds the app with the next number and signs it.
 2. `release/pack.mjs` compares it with the last three versions and writes a small file for each, with only what changed.
 3. Everything is put in a new release. The subjects of the commits become the notes that Visor shows.
 4. Visor looks for a new version when it opens and asks on the start screen. "Later" means tomorrow. The update is also under More.
@@ -143,7 +148,7 @@ Visor checks each update against the published SHA-256, takes it only over an en
 The tools are on drive E in `E:\Android`. From Git Bash:
 
     node --test tests/*.mjs
-    sh /e/Android/build.sh testDebugUnitTest
+    sh /e/Android/build.sh testDebugUnitTest lintDebug
     sh /e/Android/build.sh assembleRelease
 
 The app is written to `app/build/outputs/apk/release/app-release.apk`. The tests also draw the screens, dark, light and on a small phone with large text, to `app/build/screens`.

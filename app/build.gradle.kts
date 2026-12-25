@@ -73,6 +73,8 @@ dependencies {
     // The same version as the OkHttp that Media3 brings along.
     implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:4.12.0")
     implementation("androidx.media3:media3-ui:$media3")
+    // Headphone buttons and the controls on the lock screen, so that a video can go on with the screen off.
+    implementation("androidx.media3:media3-session:$media3")
     implementation("androidx.media3:media3-transformer:$media3")
     // The length and a still of a saved film.
     implementation("androidx.media3:media3-inspector:$media3")

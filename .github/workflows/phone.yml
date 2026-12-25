@@ -1,5 +1,5 @@
 # Runs Visor on a virtual phone before it becomes a new version. Push to the branch "try" to start it.
-# Meanwhile, another computer runs the tests and builds the app. When all of that went well, it becomes a new version of Visor Test.
+# Meanwhile, another computer runs the tests, checks the code and builds the app. When all of that went well, it becomes a new version of Visor Test.
 # A push without a change in the app itself, such as one to the tests or to these steps, is tried as well but makes no new version.
 # The report and its pictures are put in the branch "report", which always holds only the last one.
 name: Try on a phone
@@ -121,15 +121,17 @@ jobs:
           restore-keys: build-
       - run: mkdir -p ~/.gradle && printf 'org.gradle.workers.max=4\norg.gradle.jvmargs=-Xmx5g\n' >> ~/.gradle/gradle.properties
 
-      - name: Test
+      # "lintDebug" is Android's own check of the code. An error stops here, warnings do not. With "--continue", a failed test does not hide what it finds.
+      - name: Test and check the code
         run: |
           node --test tests/*.mjs
-          sh gradlew testDebugUnitTest
+          sh gradlew --continue testDebugUnitTest lintDebug
 
-      - name: Name the tests that failed
+      - name: Name what failed
         if: failure()
         run: |
           awk -F'"' '/<testcase /{name=$2} /<failure /{print "::error::" name ": " substr($2, 1, 300)}' app/build/test-results/testDebugUnitTest/*.xml || true
+          grep -h ': Error: ' app/build/reports/lint-results-debug.txt | sed 's/^/::error::/' || true
 
       # The tag "test" is at the last version of Visor Test. A phone would otherwise be offered the app that it already has.
       - name: Look for a change in the app

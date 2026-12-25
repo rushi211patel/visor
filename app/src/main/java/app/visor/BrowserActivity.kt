@@ -37,6 +37,7 @@ import androidx.core.view.updatePadding
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import app.visor.History.Companion.toRow
+import app.visor.databinding.EditSiteBinding
 import app.visor.databinding.AddSiteBinding
 import app.visor.databinding.BrowserBinding
 import org.json.JSONObject
@@ -130,7 +131,8 @@ class BrowserActivity : ComponentActivity() {
         saved = Saved(view.videos.saved, this, { tell(it) }, ::offerUndo)
         saved.copied = ::tellSaved
         saved.openPage = { url, isPrivate -> load(homeTab(isPrivate), url) }
-        videos = Videos(view.videos, this, saved) { tell(it) }
+        videos = Videos(view.videos, view.pickedRow, this, saved) { tell(it) }
+        videos.onPicking = ::layBar
         videos.findVideo = { goHome() }
         openTabs = TabsScreen(view.openTabs, view.tabsEmpty, tabActions)
         view.typingEmpty.copied.setOnClickListener { pasteLink() }
@@ -192,9 +194,9 @@ class BrowserActivity : ComponentActivity() {
         load(homeTab(Memory.has(Memory.Rule.PRIVATE)), link)
     }
 
-    override fun onStart() { super.onStart(); if (!tab.isHome) tab.session.setActive(true); go(screen) }
+    override fun onStart() { super.onStart(); if (!tab.isHome) tab.session.setActive(true); saveButton.start(); go(screen) }
     override fun onResume() { super.onResume(); Updates.check(); offerUpdate() }
-    override fun onStop() { super.onStop(); hideMessage.run(); view.root.removeCallbacks(hideMessage); videos.stop(); Tabs.remember(); tab.session.setActive(false); controls.keep() }
+    override fun onStop() { super.onStop(); hideMessage.run(); view.root.removeCallbacks(hideMessage); videos.stop(); saveButton.stop(); Tabs.remember(); tab.session.setActive(false); controls.keep() }
     override fun onDestroy() {
         super.onDestroy()
         if (!::view.isInitialized) return
@@ -236,7 +238,7 @@ class BrowserActivity : ComponentActivity() {
         back.setOnClickListener { goBack() }
         shield.setOnClickListener { go(Screen.PROTECTION) }
         foundPlay.setOnClickListener { videosHere().firstOrNull()?.let(::play) }
-        foundSave.setOnClickListener { videosHere().firstOrNull()?.let(::save) }
+        foundSave.setOnClickListener { videosHere().firstOrNull()?.let(saveButton::tap) }
         foundOptions.setOnClickListener { showOptions() }
         foundSmall.setOnClickListener { if (videosHere().isEmpty()) { tell(videoNote()); tab.isNoteRead = true; showFound(isMoving = true) } else if (isLow) showOptions() else { tab.isFoundSmall = false; tab.scrolled = -1; showFound(isMoving = true) } }
         navHome.setOnClickListener { goHome() }
@@ -254,12 +256,12 @@ class BrowserActivity : ComponentActivity() {
         findDown.setOnClickListener { findAgain(isBack = false) }
         findClose.setOnClickListener { stopFinding(); refresh() }
         listOf(menu, navMore).forEach { it.setOnClickListener { showMenu() } }
-        listOf(bar, tabsRow).forEach { part -> part.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> padLists() } }
+        listOf(bar, tabsRow, pickedRow.root).forEach { part -> part.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> padLists() } }
     }
 
     /** The lists end above what floats at the bottom, but pass behind it while they move. */
     private fun padLists() = view.run {
-        val top = if (tabsRow.isVisible) tabsRow.top else bar.top
+        val top = if (tabsRow.isVisible) tabsRow.top else if (pickedRow.root.isVisible) pickedRow.root.top else bar.top
         val space = stack.height - top + (14 * resources.displayMetrics.density).toInt()
         listOf(home.root, openTabs, tabsEmpty.root, videos.saved, videos.savedEmpty.root, videos.phone, protection.root, suggestions, typingEmpty.root).forEach { list -> if (list.paddingBottom != space) list.post { list.updatePadding(bottom = space) } }
     }
@@ -793,7 +795,9 @@ class BrowserActivity : ComponentActivity() {
         if (view.page.session == null) return
         val isPage = screen == Screen.WEB && !tab.isHome
         val hasBar = !isFullScreen && (isTyping || isFinding || !isKeyboardOpen)
-        view.bar.isVisible = hasBar
+        val isPicking = screen == Screen.VIDEOS && videos.isPicking
+        view.bar.isVisible = hasBar && !isPicking
+        view.pickedRow.root.isVisible = hasBar && isPicking
         view.pageRow.isVisible = isPage && !isTyping && !isFinding
         view.findRow.isVisible = isPage && !isTyping && isFinding
         view.tabsRow.isVisible = screen == Screen.TABS && !isTyping
@@ -844,6 +848,7 @@ class BrowserActivity : ComponentActivity() {
             foundDetail.text = detail
             foundOptions.contentDescription = "Options, $detail"
             foundSave.isVisible = !first.live
+            saveButton.show(first)
         }
         if (videos.isEmpty() && note != Found.Note.NONE) {
             foundSmallText.text = if (note == Found.Note.PROTECTED) "Protected video" else "Plays here only"
@@ -855,7 +860,7 @@ class BrowserActivity : ComponentActivity() {
         foundSmallText.setTextColor(ink)
         foundSmallText.compoundDrawableTintList = ColorStateList.valueOf(ink)
         foundSmallText.setCompoundDrawablesRelativeWithIntrinsicBounds(when (note) { Found.Note.NONE -> R.drawable.ic_play; Found.Note.PROTECTED -> R.drawable.ic_secure; Found.Note.UNKNOWN -> R.drawable.ic_globe }, 0, 0, 0)
-        if (isDrawerOpen != isLarge) { isDrawerOpen = isLarge; moveDrawer(isLarge, isMoving) }
+        if (isDrawerOpen != isLarge) { isDrawerOpen = isLarge; moveDrawer(isLarge, isMoving); saveButton.draw() }
         if (foundSmall.isVisible != isSmall) {
             foundSmall.isVisible = isSmall
             if (isSmall && isMoving) { foundSmall.alpha = 0f; foundSmall.animate().alpha(1f).setDuration(160).setStartDelay(100) } else { foundSmall.animate().cancel(); foundSmall.alpha = 1f }
@@ -929,18 +934,21 @@ class BrowserActivity : ComponentActivity() {
 
     /** Adds a website to the start screen, and removes the ones that are there. */
     private fun addSite() {
-        val sheet = Sheet(this, "Your websites", "They stay on the start screen, one tap away.")
+        val sheet = Sheet(this, "Your websites", "They stay on the start screen. Tap one to rename or move it.")
         val field = AddSiteBinding.inflate(layoutInflater)
-        fun fill() { sheet.show(Memory.sites.map { site -> Row(site.title, site.url.substringAfter("://").removePrefix("www.").trimEnd('/'), R.drawable.ic_globe, action = R.drawable.ic_close, actionLabel = "Remove ${site.title}", onAction = {
-            val before = Memory.sites
-            keepSites(before - site)
-            fill()
-            sheet.offerUndo("Removed ${site.title}") { keepSites(before); fill() }
-        }) }) }
+        fun fill() {
+            fun remove(site: Memory.Visit) {
+                val before = Memory.sites
+                keepSites(before - site)
+                fill()
+                sheet.offerUndo("Removed ${site.title}") { keepSites(before); fill() }
+            }
+            sheet.show(Memory.sites.map { site -> Row(site.title, site.url.substringAfter("://").removePrefix("www.").trimEnd('/'), R.drawable.ic_globe, action = R.drawable.ic_close, actionLabel = "Remove ${site.title}",
+                onAction = { remove(site) }, onClick = { editSite(site, remove = ::remove, done = ::fill) }) })
+        }
         fun add() {
-            val address = Address.read(field.address.text.toString())
-            if (!address.isGuess && !field.address.text.trim().startsWith("http", true)) return sheet.setNote("Type an address, such as archive.org.")
-            keepSites(Memory.sites.filter { it.url != address.url } + Memory.Visit(address.url, Home.siteName(address.url)))
+            val url = websiteFrom(field.address.text.toString()) ?: return sheet.setNote("Type an address, such as archive.org.")
+            keepSites(Memory.sites.filter { it.url != url } + Memory.Visit(url, Home.siteName(url)))
             field.address.text.clear()
             fill()
         }
@@ -951,6 +959,33 @@ class BrowserActivity : ComponentActivity() {
     }
 
     private fun keepSites(sites: List<Memory.Visit>) { Memory.sites = sites; refresh() }
+
+    /** The name, the address and the place of a website on the start screen. */
+    private fun editSite(site: Memory.Visit, remove: (Memory.Visit) -> Unit = ::removeSite, done: () -> Unit = {}) {
+        val sheet = Sheet(this, "Edit website").onClose(done)
+        val field = EditSiteBinding.inflate(layoutInflater)
+        field.name.setText(site.title)
+        field.address.setText(site.url)
+        fun save() {
+            val url = websiteFrom(field.address.text.toString()) ?: return sheet.setNote("Type an address, such as archive.org.")
+            keepSites(Memory.sites.changed(site, url, field.name.text.toString()))
+            sheet.close()
+        }
+        fun fill() {
+            val place = Memory.sites.indexOf(site)
+            sheet.setNote("Place ${place + 1} of ${Memory.sites.size}")
+            fun move(by: Int) { keepSites(Memory.sites.moved(site, by)); fill() }
+            sheet.show(listOfNotNull(
+                if (place > 0) Row("Move earlier", icon = R.drawable.ic_up, onClick = { move(-1) }) else null,
+                if (place < Memory.sites.lastIndex) Row("Move later", icon = R.drawable.ic_down, onClick = { move(1) }) else null,
+                Row("Remove from the start screen", icon = R.drawable.ic_close, onClick = { sheet.close(); remove(site) }),
+            ))
+        }
+        field.save.setOnClickListener { save() }
+        field.address.setOnEditorActionListener { _, _, _ -> save(); true }
+        sheet.add(field.root)
+        fill()
+    }
 
     private fun suggest(text: String) {
         val typed = text.trim()
@@ -1056,8 +1091,21 @@ class BrowserActivity : ComponentActivity() {
     private fun save(video: Video) = save(video, Wish())
     private fun save(video: Video, wish: Wish) {
         askForNotifications()
-        tell("Getting ready to save")
-        Downloads.add(video, wish.heightForSaving, wish.languages) { message -> if (!isDestroyed) tell(message, if (message in IN_LIST) "Show" else "") { Videos.isPhone = false; go(Screen.VIDEOS) } }
+        askAboutData(this, video.sizeIn(wish.heightForSaving)) { waitsForWifi ->
+            tell("Getting ready to save")
+            val answered = saveButton.saving(video, wish)
+            Downloads.add(video, wish.heightForSaving, wish.languages, waitsForWifi) { message ->
+                if (isDestroyed) return@add
+                answered(message)
+                tell(message, if (message in IN_LIST) "Show" else "", onAction = ::showSavedList)
+            }
+        }
+    }
+
+    private fun showSavedList() { Videos.isPhone = false; go(Screen.VIDEOS) }
+
+    private val saveButton by lazy {
+        SaveButton(view.foundSave, view.foundSaveText, { isDrawerOpen }, ::save) { words, isInList -> tell(words, if (isInList) "Show" else "", onAction = ::showSavedList) }
     }
 
     /** The website offered a file instead of a page. */
@@ -1123,6 +1171,7 @@ class BrowserActivity : ComponentActivity() {
         val site = Memory.sites.firstOrNull { it.url == url }
         val isVisited = Memory.visits.any { it.url == url }
         sheet.show(linkRows(sheet, title, url) + listOfNotNull(
+            site?.let { Row("Edit", "Its name, address and place", R.drawable.ic_text, onClick = { sheet.close(); editSite(it) }) },
             site?.let { Row("Remove from the start screen", icon = R.drawable.ic_close, onClick = { sheet.close(); removeSite(it) }) },
             if (isVisited && site == null) Row("Remove from the history", icon = R.drawable.ic_close, onClick = { sheet.close(); history.clear { it.url == url } }) else null,
         ))

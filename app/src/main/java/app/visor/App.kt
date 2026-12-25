@@ -76,6 +76,20 @@ object Memory {
     fun name(of: String): String? = positions.getString("name $of", null)
     fun setName(of: String, name: String?) = positions.edit { if (name.isNullOrBlank()) remove("name $of") else putString("name $of", name) }
 
+    /** Whether a video goes on as sound when the screen goes off. */
+    var playsScreenOff: Boolean
+        get() = store.getBoolean("screen_off", true)
+        set(value) = store.edit { putBoolean("screen_off", value) }
+
+    /** Whether saving a large video on mobile data is asked about first. */
+    var asksOnData: Boolean
+        get() = store.getBoolean("asks_on_data", true)
+        set(value) = store.edit { putBoolean("asks_on_data", value) }
+
+    /** Whether this download may go on over mobile data: the user started it there, or said to. */
+    fun mayUseData(of: String): Boolean = positions.getBoolean("data $of", false)
+    fun setMayUseData(of: String, on: Boolean) = positions.edit { if (on) putBoolean("data $of", true) else remove("data $of") }
+
     var audioLanguage: String?
         get() = store.getString("audio", null)
         set(value) = store.edit { putString("audio", value) }

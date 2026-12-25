@@ -1,7 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Two lists of videos: the ones saved from websites, and the ones that were already on the phone. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/background" android:orientation="vertical">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="64dp" android:gravity="center_vertical" android:paddingStart="22dp" android:paddingEnd="16dp" android:paddingTop="12dp">
+    <!-- While videos are picked, this takes the place of the heading. -->
+    <LinearLayout android:id="@+id/picked_bar" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="64dp" android:gravity="center_vertical" android:paddingHorizontal="16dp" android:paddingTop="12dp" android:visibility="gone">
+        <ImageButton android:id="@+id/picked_close" style="@style/Round" android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/ic_close" android:contentDescription="@string/stop_picking" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingHorizontal="12dp">
+            <TextView android:id="@+id/picked_count" style="@style/Text.Item" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="18sp" android:maxLines="1" android:ellipsize="end" android:accessibilityLiveRegion="polite" />
+            <TextView android:id="@+id/picked_size" style="@style/Text.Detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" />
+        </LinearLayout>
+        <!-- Looks like the rings on the rows: empty, and ticked once everything is picked. -->
+        <TextView android:id="@+id/picked_all" style="@style/Button.Well" android:layout_width="wrap_content" android:layout_height="48dp" android:paddingStart="14dp" android:paddingEnd="18dp" android:drawableStart="@drawable/check_all" android:drawableTint="@null" android:drawablePadding="8dp" android:text="@string/all" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/top" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="64dp" android:gravity="center_vertical" android:paddingStart="22dp" android:paddingEnd="16dp" android:paddingTop="12dp">
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingEnd="6dp">
             <TextView android:id="@+id/heading" style="@style/Text.Screen" android:layout_width="match_parent" android:layout_height="wrap_content" android:accessibilityHeading="true" />
             <TextView android:id="@+id/free" style="@style/Text.Detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" />

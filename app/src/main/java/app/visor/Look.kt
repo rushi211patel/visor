@@ -3,7 +3,6 @@ package app.visor
 import android.content.Context
 import android.content.res.ColorStateList
 import android.content.res.Configuration
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
@@ -16,12 +15,10 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
-import android.widget.ImageView
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.withStyledAttributes
 import androidx.core.graphics.ColorUtils
-import androidx.core.graphics.scale
 import androidx.core.text.buildSpannedString
 import androidx.core.text.inSpans
 
@@ -102,17 +99,6 @@ class Corners @JvmOverloads constructor(context: Context, attributes: AttributeS
     }
 
     override fun onDraw(canvas: Canvas) = canvas.drawPath(path, paint)
-}
-
-/**
- * The room around a film, in the colours of its picture, dimmed so that the film stands out from it.
- * Without a picture, a soft light in Visor's own colour.
- */
-fun ImageView.showAmbient(picture: Bitmap?) {
-    // So small that, stretched over the room, nothing but the colours is left of it, each on its own side.
-    setImageBitmap(picture?.scale(4, 4))
-    setBackgroundResource(if (picture == null) R.drawable.header_glow else 0)
-    alpha = if (picture == null) 1f else 0.55f
 }
 
 /** Where not all of it fits, what was at the bottom stays in view: the rows nearest to the thumb. */

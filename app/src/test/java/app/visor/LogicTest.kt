@@ -39,7 +39,7 @@ class LogicTest {
     @Test fun `Visor asks Android for nothing about the phone or its owner, except for the videos that the user wants to watch`() {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         val asked = app.packageManager.getPackageInfo(app.packageName, android.content.pm.PackageManager.GET_PERMISSIONS).requestedPermissions!!.filter { it.startsWith("android.") && it != "android.permission.READ_EXTERNAL_STORAGE" }
-        val allowed = listOf("INTERNET", "ACCESS_NETWORK_STATE", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_DATA_SYNC", "POST_NOTIFICATIONS", "WAKE_LOCK", "MODIFY_AUDIO_SETTINGS", "REQUEST_INSTALL_PACKAGES", "UPDATE_PACKAGES_WITHOUT_USER_ACTION",
+        val allowed = listOf("INTERNET", "ACCESS_NETWORK_STATE", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_DATA_SYNC", "FOREGROUND_SERVICE_MEDIA_PLAYBACK", "POST_NOTIFICATIONS", "WAKE_LOCK", "MODIFY_AUDIO_SETTINGS", "REQUEST_INSTALL_PACKAGES", "UPDATE_PACKAGES_WITHOUT_USER_ACTION",
             // Android asks the user before it gives these, and Visor asks Android only under Videos.
             "READ_MEDIA_VIDEO", "READ_MEDIA_VISUAL_USER_SELECTED",
             // Asked too, and only when the user opens a device at home, such as a router. Android 17 closes those to apps otherwise.

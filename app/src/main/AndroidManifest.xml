@@ -4,6 +4,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- To go on playing with the screen off. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Android 17 keeps devices at home, such as a router, closed to apps. Visor asks only when the user opens such an address. -->
@@ -76,6 +78,11 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density" />
 
         <service android:name=".DownloadsService" android:exported="false" android:foregroundServiceType="dataSync" />
+
+        <!-- Keeps a video going with the screen off. Only Android and Visor itself can reach it. -->
+        <service android:name=".PlaybackService" android:exported="false" android:foregroundServiceType="mediaPlayback" tools:ignore="ExportedService">
+            <intent-filter><action android:name="androidx.media3.session.MediaSessionService" /></intent-filter>
+        </service>
 
         <receiver android:name=".UpdateReceiver" android:exported="false">
             <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>

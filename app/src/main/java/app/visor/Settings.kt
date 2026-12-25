@@ -60,6 +60,10 @@ class Settings(
             sheet.show(listOf(
                 Row("Brightness and volume", "Kept for the next video. Speaker and headphones apart.", R.drawable.ic_sun, isOn = Memory.keepsLevels,
                     onClick = { Memory.keepsLevels = !Memory.keepsLevels; fill() }),
+                Row("Play with the screen off", "The sound goes on, with controls on the lock screen", R.drawable.ic_sound, isOn = Memory.playsScreenOff,
+                    onClick = { Memory.playsScreenOff = !Memory.playsScreenOff; fill() }),
+                Row("Ask before saving on mobile data", "A large video can wait for Wi-Fi", R.drawable.ic_download, isOn = Memory.asksOnData,
+                    onClick = { Memory.asksOnData = !Memory.asksOnData; Downloads.followNetwork(); fill() }),
                 Row("Quality for saving", quality(), R.drawable.ic_download, onClick = { chooseQuality { fill() } }),
                 Row("Text size of websites", "${Memory.textSize}%", R.drawable.ic_text, onClick = { chooseTextSize { fill() } }),
                 Row("Desktop site", "Show every website as on a computer", R.drawable.ic_desktop, isOn = Memory.allDesktop, onClick = { Memory.allDesktop = !Memory.allDesktop; fill() }),

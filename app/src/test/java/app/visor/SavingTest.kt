@@ -129,7 +129,8 @@ class SavingTest {
             generateSequence { shadowOf(RuntimeEnvironment.getApplication()).nextStartedService }.forEach { wish ->
                 val id = wish.getStringExtra(DownloadService.KEY_CONTENT_ID)
                 when (wish.action) {
-                    DownloadService.ACTION_ADD_DOWNLOAD -> Downloads.manager.addDownload(androidx.core.content.IntentCompat.getParcelableExtra(wish, DownloadService.KEY_DOWNLOAD_REQUEST, DownloadRequest::class.java)!!)
+                    DownloadService.ACTION_ADD_DOWNLOAD -> Downloads.manager.addDownload(androidx.core.content.IntentCompat.getParcelableExtra(wish, DownloadService.KEY_DOWNLOAD_REQUEST, DownloadRequest::class.java)!!,
+                        wish.getIntExtra(DownloadService.KEY_STOP_REASON, Download.STOP_REASON_NONE))
                     DownloadService.ACTION_REMOVE_DOWNLOAD -> Downloads.manager.removeDownload(id!!)
                     DownloadService.ACTION_SET_STOP_REASON -> Downloads.manager.setStopReason(id, wish.getIntExtra(DownloadService.KEY_STOP_REASON, 0))
                 }
@@ -403,6 +404,199 @@ class SavingTest {
         waitFor("the sign-in to be gone") { Video.from(Downloads.find("left-behind")!!.request.data).sessions.isEmpty() }
         val kept = String(Downloads.find("left-behind")!!.request.data)
         for (secret in listOf("id=7", "/secret")) assertTrue(kept, secret !in kept)
+    }
+
+    // The list of saved videos
+
+    /** A video that is on the phone already. */
+    private fun onPhone(id: String, isPrivate: Boolean = false): Download {
+        val video = Video("${site.one}/$id.mp4", "file", title = id, isPrivate = isPrivate)
+        val request = DownloadRequest.Builder(id, Uri.parse(video.url)).setData(video.toBytes()).build()
+        return Download(request, Download.STATE_COMPLETED, 0, 0, 10, 0, 0).also((Downloads.manager.downloadIndex as androidx.media3.exoplayer.offline.WritableDownloadIndex)::putDownload)
+    }
+
+    private fun screenWithList(): Pair<androidx.activity.ComponentActivity, androidx.recyclerview.widget.RecyclerView> {
+        val activity = org.robolectric.Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).also { it.get().setTheme(R.style.Theme_Visor) }.setup().get()
+        return activity to androidx.recyclerview.widget.RecyclerView(activity).also(activity::setContentView)
+    }
+
+    /** What a screen reader would say about the cards and rows, from the top. */
+    private fun androidx.recyclerview.widget.RecyclerView.rows() = (0 until childCount).map { getChildAt(it) }.sortedBy { it.top }.mapNotNull {
+        it.contentDescription?.toString() ?: it.findViewById<android.widget.TextView>(R.id.title)?.let { title -> "${title.text}: ${it.findViewById<android.widget.TextView>(R.id.detail)?.text ?: ""}" }
+    }
+
+    @Test fun `the list is read again only when something changed, and follows what is unfinished`() {
+        onPhone("first")
+        val (activity, list) = screenWithList()
+        val saved = Saved(list, activity, {}) { _, _, _ -> }
+        saved.start()
+        waitFor("the first video") { list.rows().any { it.startsWith("Play first") } }
+        // Nobody is told of this change, so a list that waits to be told does not notice it.
+        Memory.setName("first", "renamed")
+        main.idleFor(java.time.Duration.ofSeconds(10))
+        assertTrue(list.rows().toString(), list.rows().any { it.startsWith("Play first") })
+        // A new download is something it is told of.
+        Downloads.manager.addDownload(DownloadRequest.Builder("second", Uri.parse("${site.one}/second.mp4")).setData(Video("${site.one}/second.mp4", "file", title = "second").toBytes()).build(), PAUSED_BY_USER)
+        waitFor("the new one and the new name") { list.rows().any { it.startsWith("second: Paused") } && list.rows().any { it.startsWith("Play renamed") } }
+        // While something is unfinished, its card is looked at every second.
+        Memory.setName("second", "waiting")
+        // The list works out what changed on a thread of its own, so it is waited for.
+        waitFor("the card to be looked at again") { list.rows().any { it.startsWith("waiting: Paused") } }
+        saved.stop()
+    }
+
+    @Test fun `a video saved from a private tab is named so and stays off the start screen`() {
+        val ordinary = onPhone("ordinary")
+        onPhone("secret", isPrivate = true)
+        // As an earlier version left them.
+        for (name in listOf("secret", "ordinary")) Memory.watched(Memory.Film(name, name, true, 20_000, 60_000))
+        val (activity, list) = screenWithList()
+        val saved = Saved(list, activity, {}) { _, _, _ -> }
+        saved.start()
+        waitFor("both videos") { list.rows().size >= 2 && list.rows().any { it.startsWith("Play secret, Private · ") } }
+        assertTrue(list.rows().toString(), list.rows().none { it.startsWith("Play ordinary, Private") })
+        assertEquals(listOf("ordinary"), Memory.films.map { it.key })
+        // From the list, next and previous go through everything. From "Continue watching", which is on the start screen, not to private ones.
+        saved.play(ordinary)
+        assertEquals(setOf("ordinary", "secret"), PlayerActivity.last!!.list.map { it.key }.toSet())
+        saved.play(ordinary, continues = true)
+        assertEquals(listOf("ordinary"), PlayerActivity.last!!.list.map { it.key })
+        saved.stop()
+    }
+
+    @Test fun `a saved private video keeps its place and stays off the start screen`() {
+        // A minute of silence, so that there is a place worth keeping. The player goes by what is in a file, not by its name.
+        val sound = ByteArray(60 * 8000) { 128.toByte() }
+        val head = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN).put("RIFF".toByteArray()).putInt(36 + sound.size).put("WAVEfmt ".toByteArray())
+            .putInt(16).putShort(1).putShort(1).putInt(8000).putInt(8000).putShort(1).putShort(8).put("data".toByteArray()).putInt(sound.size)
+        val minute = head.array() + sound
+        site.answer = { Answer(body = minute) }
+        fun watch(name: String, isPrivate: Boolean) {
+            val video = Video("${site.one}/$name.mp4", "file", "video/mp4", title = name, page = "https://a.example/", isPrivate = isPrivate)
+            val request = DownloadRequest.Builder(name, Uri.parse(video.url)).setData(video.toBytes()).build()
+            PlayerActivity.open(org.robolectric.Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).get(), PlayerActivity.Item(video, request))
+            val screen = org.robolectric.Robolectric.buildActivity(PlayerActivity::class.java).setup()
+            val length = screen.get().findViewById<android.widget.TextView>(R.id.duration)
+            waitFor("the film to be read") { length.text.toString() == "1:00" }
+            // The viewer is half a minute in. On this pretended phone a playing film is over at once, so the place is set.
+            val player = PlayerActivity::class.java.getDeclaredField("player").apply { isAccessible = true }.get(screen.get()) as androidx.media3.common.Player
+            player.pause()
+            player.seekTo(30_000)
+            screen.pause()
+            // The screen behind is drawn again before this one stops, so the place has to be kept by now.
+            assertEquals("The place is kept on leaving", 30_000L, Memory.position(name))
+            screen.stop().destroy()
+        }
+        watch("secret", true)
+        watch("ordinary", false)
+        assertEquals(listOf("ordinary"), Memory.films.map { it.key })
+        assertEquals("The place is kept", 30_000L, Memory.position("secret"))
+        assertEquals(60_000L, Memory.length("secret"))
+    }
+
+    @Test fun `the card says how far saving is, and a tap then saves nothing twice`() {
+        val activity = org.robolectric.Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).also { it.get().setTheme(R.style.Theme_Visor) }.setup().get()
+        val frame = android.widget.FrameLayout(activity).apply { setBackgroundResource(R.drawable.pill_white_save) }
+        val words = android.widget.TextView(activity).also(frame::addView)
+        activity.setContentView(frame)
+        val told = mutableListOf<Pair<String, Boolean>>()
+        var saves = 0
+        lateinit var button: SaveButton
+        val video = Video("${site.one}/film.mp4", "file", "video/mp4", title = "Film")
+        button = SaveButton(frame, words, { true }, { _, wish -> saves++; button.saving(video, wish) }) { said, isInList -> told += said to isInList }
+        button.start()
+        button.show(video)
+        assertEquals("Save", words.text.toString())
+        button.tap(video)
+        // Only the moving sign. A screen reader is told in words.
+        assertEquals("", words.text.toString())
+        assertEquals("Starting…", frame.contentDescription.toString())
+        // An animation begins once it is on the screen.
+        main.idle()
+        frame.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(frame.width, frame.height, android.graphics.Bitmap.Config.ARGB_8888)))
+        assertTrue("The sign moves", (words.compoundDrawablesRelative[0] as android.graphics.drawable.Animatable).isRunning)
+        // Tapped again before anything is on the list.
+        button.tap(video)
+        assertEquals(1, saves)
+        assertEquals(listOf("Getting ready to save" to false), told)
+        // Added as the app adds it, and held so that it stays where it is.
+        val id = Downloads.idOf(video, Memory.downloadHeight)
+        Downloads.manager.addDownload(DownloadRequest.Builder(id, Uri.parse(video.url)).setData(video.toBytes()).build(), PAUSED_BY_USER)
+        waitFor("the button to hear of it") { words.text.toString() == "Continue" }
+        assertEquals("Paused at 0% · Continue", frame.contentDescription.toString())
+        assertTrue("What is paused lies still", words.compoundDrawablesRelative[0] !is android.graphics.drawable.Animatable)
+        // A film that is saved says so.
+        val done = onPhone("kept")
+        button.show(Video.from(done.request.data))
+        assertEquals("Saved", words.text.toString())
+        // And one that is deleted can be saved again.
+        Downloads.manager.removeDownload(done.request.id)
+        waitFor("the button to offer saving") { words.text.toString() == "Save" }
+        button.stop()
+    }
+
+    /** The pretended phone counts what is used on everything but Wi-Fi, as a real one does. */
+    @Suppress("DEPRECATION")
+    private fun onData(on: Boolean) = shadowOf(RuntimeEnvironment.getApplication().getSystemService(android.net.ConnectivityManager::class.java)).setActiveNetworkInfo(org.robolectric.shadows.ShadowNetworkInfo.newInstance(
+        android.net.NetworkInfo.DetailedState.CONNECTED, if (on) android.net.ConnectivityManager.TYPE_MOBILE else android.net.ConnectivityManager.TYPE_WIFI, 0, true, true))
+
+    @Test fun `a save that waits for Wi-Fi starts once there is one`() {
+        onData(true)
+        site.answer = { Answer(body = noise(1)) }
+        var said = ""
+        Downloads.add(Video("${site.one}/film.mp4", "file", title = "Film"), waitsForWifi = true) { said = it }
+        waitFor("it to be listed") { Downloads.all().singleOrNull()?.let { it.state == Download.STATE_STOPPED && it.stopReason == NO_WIFI } == true }
+        assertEquals(SAVING_LATER, said)
+        onData(false)
+        Downloads.followNetwork()
+        waitFor("it to be saved") { Downloads.all().single().state == Download.STATE_COMPLETED }
+    }
+
+    @Test fun `what began on Wi-Fi does not go on over mobile data without a yes`() {
+        onData(false)
+        // Held back, so that it is still on its way when the network changes.
+        Downloads.manager.pauseDownloads()
+        val video = Video("${site.one}/film.mp4", "file", title = "Film")
+        Downloads.start(DownloadRequest.Builder("film", Uri.parse(video.url)).setData(video.toBytes()).build())
+        waitFor("it to be listed") { Downloads.all().singleOrNull()?.state == Download.STATE_QUEUED }
+        onData(true)
+        Downloads.followNetwork()
+        waitFor("it to wait") { Downloads.all().single().stopReason == NO_WIFI }
+        // "Save now" is the yes.
+        Downloads.resume("film")
+        waitFor("it to go on") { Downloads.all().single().stopReason == Download.STOP_REASON_NONE }
+        Downloads.followNetwork()
+        main.idle()
+        assertTrue(Memory.mayUseData("film"))
+        assertEquals(Download.STOP_REASON_NONE, Downloads.all().single().stopReason)
+        onData(false)
+        Downloads.manager.resumeDownloads()
+    }
+
+    @Test fun `several saved films are deleted together, after one question`() {
+        // With a picture and a length each, so that nothing is read from the films, which are not really there.
+        val bright = android.graphics.Bitmap.createBitmap(32, 32, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.WHITE) }
+        listOf("one", "two", "three").forEach { onPhone(it); Memory.setLength(it, 60_000); Pictures.keep(it, bright) }
+        val (activity, list) = screenWithList()
+        var message = ""
+        var after = {}
+        val saved = Saved(list, activity, {}) { said, _, otherwise -> message = said; after = otherwise }
+        saved.start()
+        waitFor("the films") { saved.films.size == 3 }
+        saved.picked.set(listOf("one", "two"))
+        saved.deletePicked()
+        main.idle()
+        val question = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        assertTrue(question.isShowing)
+        assertEquals("Nothing goes before the answer", "", message)
+        question.window!!.decorView.findViewById<android.view.View>(R.id.delete).performClick()
+        assertEquals("Deleted 2 videos", message)
+        assertEquals(listOf("three"), saved.films.map { it.request.id })
+        assertEquals(0, saved.picked.size)
+        // The message goes without "Undo".
+        after()
+        waitFor("them to be gone") { Downloads.all().map { it.request.id } == listOf("three") }
+        saved.stop()
     }
 
     @Test fun `a copy for the phone leaves the room that saving keeps free`() {

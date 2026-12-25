@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.provider.Settings
@@ -51,6 +52,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -71,6 +73,7 @@ import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.MediaSession
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import app.visor.databinding.PlayerBinding
@@ -81,7 +84,7 @@ import kotlin.math.abs
 
 /** Upright, the film is on top and its controls are below it. Sideways, the film fills the screen. One player runs on while the two layouts change places. */
 class PlayerActivity : ComponentActivity() {
-    class Item(val video: Video, val download: DownloadRequest?, val wish: Wish = Wish(), /** From a private tab, so nothing about it is kept. */ val isPrivate: Boolean = false) {
+    class Item(val video: Video, val download: DownloadRequest?, val wish: Wish = Wish(), /** From a private tab. Nothing about it is kept, except the place in one that was saved. */ val isPrivate: Boolean = video.isPrivate) {
         /** The list that this one was opened from, with itself in it. */
         var list: List<Item> = emptyList()
         /** Opened to go on where it was, whatever is chosen for other videos. */
@@ -201,7 +204,8 @@ class PlayerActivity : ComponentActivity() {
         view.title.text = item.video.title
         view.title.maxLines = titleLines
         showFrom()
-        showGlow()
+        // Around a film it is black, so that its picture is seen as it is. Sound has no picture, so it lies in a soft light.
+        view.glow?.isVisible = item.video.isAudio
         view.download.isVisible = canSave
         showSaving()
         view.previous.isVisible = item.list.size > 1
@@ -243,25 +247,6 @@ class PlayerActivity : ComponentActivity() {
     private fun sharpness(height: Int): Int {
         if (!item.video.isOnPhone || !::player.isInitialized) return height
         return player.videoSize.run { minOf(width, this.height) }.takeIf { it > 0 } ?: height
-    }
-
-    /** A few dots of the film as it started, for a video that has no still yet. They are not kept anywhere. */
-    private var colours: Bitmap? = null
-
-    /** Upright, the room that the film leaves free is filled with its own colours, so no shape of video looks lost in it. */
-    private fun showGlow() {
-        val glow = view.glow ?: return
-        glow.showAmbient(Pictures.of(item.key) ?: colours ?: if (item.video.isOnPhone) PhoneVideos.still(Uri.parse(item.video.url)) else null)
-    }
-
-    private fun takeColours() {
-        val surface = view.video.videoSurfaceView as? SurfaceView ?: return
-        if (Pictures.of(item.key) != null || surface.width == 0 || surface.height == 0 || !surface.holder.surface.isValid) return
-        val dots = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
-        val asked = item
-        runCatching {
-            PixelCopy.request(surface, dots, { result -> if (result == PixelCopy.SUCCESS && item === asked && !Pictures.isDark(dots)) { colours = dots; showGlow() } }, main)
-        }
     }
 
     override fun onConfigurationChanged(config: Configuration) {
@@ -319,7 +304,9 @@ class PlayerActivity : ComponentActivity() {
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             // A long buffer carries the original quality over weak moments. The last seconds stay too, so going back is instant.
             .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMsForStreaming(60_000, 120_000, DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS, DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS).setBackBuffer(15_000, true).build())
-            .setHandleAudioBecomingNoisy(true).setSeekBackIncrementMs(STEP).setSeekForwardIncrementMs(STEP).build()
+            .setHandleAudioBecomingNoisy(true).setSeekBackIncrementMs(STEP).setSeekForwardIncrementMs(STEP)
+            // Awake while it plays, also with the screen off.
+            .setWakeMode(if (item.download != null || item.video.isOnPhone) C.WAKE_MODE_LOCAL else C.WAKE_MODE_NETWORK).build()
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setPreferredAudioLanguages(*preferredLanguages()).build()
         player.setPlaybackSpeed(chosenSpeed)
         quality = item.wish.height ?: ORIGINAL
@@ -334,7 +321,11 @@ class PlayerActivity : ComponentActivity() {
                 if (state == Player.STATE_ENDED) { remember(); showControls(true); offerNext() }
                 showPlaying()
             }
-            override fun onIsPlayingChanged(isPlaying: Boolean) { view.root.keepScreenOn = isPlaying; showPlaying(); if (isPlaying) hideSoon() else keepControls() }
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                view.root.keepScreenOn = isPlaying; showPlaying(); if (isPlaying) hideSoon() else keepControls()
+                // Paused from the lock screen: the place is kept now, as nobody may come back to this screen.
+                if (!isPlaying && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) remember()
+            }
             override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) { if (reason == Player.DISCONTINUITY_REASON_SEEK) { isWaitExpected = true; if (player.playbackState != Player.STATE_ENDED) stayHere() } }
             override fun onTracksChanged(tracks: Tracks) {
                 showChoices()
@@ -343,10 +334,10 @@ class PlayerActivity : ComponentActivity() {
             }
             override fun onVideoSizeChanged(size: VideoSize) { showChoices(); showFrom(); readySmallWindow() }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = showPlaying()
-            override fun onRenderedFirstFrame() = takeColours()
             override fun onPlayerError(error: PlaybackException) = explain(error)
         })
         view.video.player = player
+        session = runCatching { PlaybackService.open(this, player) }.getOrNull()
         val stopped = Memory.position(item.key).takeIf { it > 0 && !item.video.live }
         val way = if (item.continues) Memory.Start.RESUME else Memory.start
         item.continues = false
@@ -435,10 +426,26 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun mediaItem(): MediaItem {
-        val media = item.download?.toMediaItem() ?: Downloads.mediaItem(item.video.inQuality(quality))
+        // The name and the still for the lock screen. What was found in private keeps both to itself.
+        val name = MediaMetadata.Builder().setTitle(item.video.publicTitle?.takeIf { !item.isPrivate } ?: getString(R.string.private_video))
+            .apply { cover()?.let { setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER) } }.build()
+        val media = (item.download?.toMediaItem() ?: Downloads.mediaItem(item.video.inQuality(quality))).buildUpon().setMediaMetadata(name).build()
         val file = subtitles ?: return media
         val added = MediaItem.SubtitleConfiguration.Builder(file.first).setMimeType(file.second).setLabel(getString(R.string.subtitle_file)).setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()
         return media.buildUpon().setSubtitleConfigurations(listOf(added)).build()
+    }
+
+    /** The still shown behind the controls outside the app. Never of a video found in private. */
+    private fun cover(): ByteArray? = if (item.isPrivate) null else Pictures.bytes(item.key)
+
+    /** A still that was taken while watching joins the lock screen. Only the details change, so the video plays on. */
+    private fun showCover() {
+        if (isDestroyed) return
+        val now = player.currentMediaItem ?: return
+        if (now.mediaMetadata.artworkData != null) return
+        val still = cover() ?: return
+        val about = now.mediaMetadata.buildUpon().setArtworkData(still, MediaMetadata.PICTURE_TYPE_FRONT_COVER).build()
+        player.replaceMediaItem(player.currentMediaItemIndex, now.buildUpon().setMediaMetadata(about).build())
     }
 
     /** Leaves this video for another one. The speed and the sleep timer stay. */
@@ -448,6 +455,7 @@ class PlayerActivity : ComponentActivity() {
         view.root.removeCallbacks(tick)
         // A question about the video that is being left.
         asking?.close()
+        closeSession()
         player.release()
         item = to
         next = to
@@ -456,7 +464,6 @@ class PlayerActivity : ComponentActivity() {
         problem = null
         subtitles = null
         hasEarlyPicture = false
-        colours = null
         start()
     }
 
@@ -500,19 +507,12 @@ class PlayerActivity : ComponentActivity() {
         val words = when (state) {
             Download.STATE_DOWNLOADING, Download.STATE_RESTARTING -> getString(R.string.save_running, percent)
             Download.STATE_QUEUED -> getString(R.string.save_waiting)
-            Download.STATE_STOPPED -> getString(R.string.save_paused, percent)
+            Download.STATE_STOPPED -> getString(if (now?.stopReason == NO_WIFI) R.string.save_for_wifi else R.string.save_paused, percent)
             Download.STATE_FAILED -> getString(R.string.save_again)
             Download.STATE_COMPLETED -> getString(R.string.save_done)
             else -> getString(if (isPreparing) R.string.save_preparing else R.string.save_offline)
         }
-        val part = when (state) { Download.STATE_DOWNLOADING, Download.STATE_QUEUED, Download.STATE_STOPPED -> percent * 100; else -> 0 }
-        view.download.background.level = part
-        // Words and sign only when they change, which also leaves a screen reader in peace.
-        if (view.download.contentDescription == words) return
-        view.download.contentDescription = words
-        val sign = when (state) { Download.STATE_COMPLETED -> R.drawable.ic_check; Download.STATE_FAILED -> R.drawable.ic_reload; Download.STATE_STOPPED -> R.drawable.ic_play; else -> R.drawable.ic_download }
-        view.downloadLabel?.run { text = words; setCompoundDrawablesRelativeWithIntrinsicBounds(sign, 0, 0, 0) }
-        (view.download as? ImageButton)?.setImageResource(sign)
+        showSaveState(view.download, view.downloadLabel, R.color.solid_fill, state, isPreparing, percent, words, words)
     }
 
     private fun tapSave() {
@@ -520,7 +520,7 @@ class PlayerActivity : ComponentActivity() {
         val now = saveNow()
         when (now?.state) {
             Download.STATE_DOWNLOADING, Download.STATE_QUEUED, Download.STATE_RESTARTING -> hint(getString(R.string.save_in_videos), 3000)
-            Download.STATE_STOPPED -> if (now.stopReason == NO_SPACE && !Downloads.hasRoom) hint("There is still too little free space.", 3000) else Downloads.resume(now.request.id)
+            Download.STATE_STOPPED -> if (now.stopReason == NO_WIFI) save() else if (now.stopReason == NO_SPACE && !Downloads.hasRoom) hint("There is still too little free space.", 3000) else Downloads.resume(now.request.id)
             // Also when saved already: a better quality may be wanted by now.
             else -> save()
         }
@@ -529,16 +529,21 @@ class PlayerActivity : ComponentActivity() {
     private fun save() {
         askForNotifications()
         val asked = item
+        askAboutData(this, asked.video.sizeIn(asked.wish.heightForSaving)) { waitsForWifi -> if (item === asked) save(waitsForWifi) }
+    }
+
+    private fun save(waitsForWifi: Boolean) {
+        val asked = item
         // Followed before it starts, so that its first change is not missed.
         follow(Downloads.idOf(item.video, item.wish.heightForSaving))
         isPreparing = true
         hint("Getting ready to save")
         showSaving()
-        Downloads.add(item.video, item.wish.heightForSaving, item.wish.languages) { message ->
+        Downloads.add(item.video, item.wish.heightForSaving, item.wish.languages, waitsForWifi) { message ->
             if (isDestroyed) return@add
             hint(message, 3500)
             if (item !== asked) return@add
-            if (message != SAVING && message != SAVING_PRIVATE) isPreparing = false
+            if (message != SAVING && message != SAVING_PRIVATE && message != SAVING_LATER) isPreparing = false
             showSaving()
         }
     }
@@ -671,7 +676,8 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun remember() {
-        if (!::player.isInitialized || item.isPrivate || item.video.live || problem != null) return
+        if (!::player.isInitialized || item.video.live || problem != null) return
+        if (item.isPrivate && item.download == null) return
         val length = player.duration
         val position = player.currentPosition
         if (length == C.TIME_UNSET) return
@@ -680,7 +686,8 @@ class PlayerActivity : ComponentActivity() {
         val isListed = position >= STEP && !item.video.isAudio && (item.download != null || item.video.isOnPhone || item.video.page.isNotEmpty())
         Memory.setPosition(item.key, placeToKeep(position, length, isListed))
         if (item.download != null) Memory.setLength(item.key, length)
-        if (isDone) return Memory.forgetFilm(item.key)
+        // A private one stays off the start screen.
+        if (isDone || item.isPrivate) return Memory.forgetFilm(item.key)
         if (!isListed) return
         Memory.watched(Memory.Film(item.video.title, item.key, item.download != null, position, length)).forEach { if (!it.isSaved) Pictures.forget(it.key) }
     }
@@ -703,19 +710,24 @@ class PlayerActivity : ComponentActivity() {
         val width = minOf(720, surface.width)
         val picture = Bitmap.createBitmap(width, maxOf(1, width * surface.height / surface.width), Bitmap.Config.ARGB_8888)
         val key = item.key
-        runCatching { PixelCopy.request(surface, picture, { result -> if (result == PixelCopy.SUCCESS) Pictures.keepLater(key, picture) { if (item.key == key) showGlow() } }, main) }
+        runCatching { PixelCopy.request(surface, picture, { result -> if (result == PixelCopy.SUCCESS) Pictures.keepLater(key, picture) { if (key == item.key) showCover() } }, main) }
     }
 
     override fun onStart() {
         super.onStart()
-        if (::player.isInitialized) levels.restore()?.let(::tellSound)
+        if (!::player.isInitialized) return
+        hearOnly(false)
+        levels.restore()?.let(::tellSound)
     }
 
     override fun onPause() {
         super.onPause()
         if (!::player.isInitialized) return
         levels.keep()
-        if (problem == null && player.currentPosition > STEP) takePicture()
+        // The screen behind is drawn again before this one stops, and shows the place.
+        remember()
+        // With the screen going off, the lock screen wants a picture also of a video that has only just begun.
+        if (problem == null && (player.currentPosition > STEP || playsOn && Pictures.of(item.key) == null)) takePicture()
     }
 
     override fun onStop() {
@@ -723,8 +735,20 @@ class PlayerActivity : ComponentActivity() {
         if (!::player.isInitialized) return
         stayHere()
         remember()
-        player.pause()
+        if (!playsOn) return player.pause()
+        // Only the sound is needed now. A picture that nobody sees would empty the battery, and on the internet use data.
+        hearOnly(true)
     }
+
+    /** With the screen off a video goes on as sound, and sound goes on anyway, until it is left with "back" or paused. */
+    private val playsOn get() = Memory.playsScreenOff && !isFinishing && (item.video.isAudio || !getSystemService(PowerManager::class.java).isInteractive)
+
+    private fun hearOnly(on: Boolean) {
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, on).build()
+    }
+
+    private var session: MediaSession? = null
+    private fun closeSession() { session?.let(PlaybackService::close); session = null }
 
     override fun onDestroy() {
         super.onDestroy()
@@ -734,6 +758,7 @@ class PlayerActivity : ComponentActivity() {
         main.removeCallbacks(withdrawSound)
         if (isFollowing) Downloads.manager.removeListener(saving)
         hand.disable()
+        closeSession()
         player.release()
         // Unless another video has been handed over meanwhile.
         if (isFinishing && next === item) next = null

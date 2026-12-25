@@ -22,8 +22,21 @@
     <string name="save_running">Saving · %1$d%%</string>
     <string name="save_waiting">Waiting to save</string>
     <string name="save_paused">Paused at %1$d%% · Continue</string>
+    <string name="stop_picking">Stop selecting</string>
+    <string name="select_all">Select all</string>
+    <string name="unselect_all">Unselect all</string>
+    <string name="all">All</string>
+    <string name="share">Share</string>
+    <string name="site_name">Name</string>
+    <string name="private_video">Private video</string>
+    <string name="save_for_wifi">Waiting for Wi-Fi</string>
     <string name="save_again">Try saving again</string>
     <string name="save_done">Saved</string>
+    <!-- The same on the orange card, where there is less room. -->
+    <string name="save_part">%1$d%%</string>
+    <string name="save_starting">Starting…</string>
+    <string name="save_queued">Waiting</string>
+    <string name="save_continue">Continue</string>
     <string name="save_in_videos">Saving. You can pause it under Videos.</string>
     <string name="replay">Back 10 seconds</string>
     <string name="ahead">Forward 10 seconds</string>

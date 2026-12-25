@@ -37,11 +37,14 @@ object Pictures {
         picture
     }
 
+    /** The still as it is stored, a JPEG. Small enough to read straight away. */
+    fun bytes(key: String): ByteArray? = if (key in missing) null else runCatching { file(key).readBytes() }.getOrNull()
+
     /** Keeps a still, unless it is as good as black. It takes a moment, so screens use [keepLater]. */
     fun keep(of: String, picture: Bitmap) { if (write(of, picture)) changed(of) }
 
     /** Like [keep], on a thread of its own. [done] hears on the screen's thread that there is a new still. */
-    fun keepLater(of: String, picture: Bitmap, done: () -> Unit) = disk.execute { if (write(of, picture)) App.context.mainExecutor.execute { changed(of); done() } }
+    fun keepLater(of: String, picture: Bitmap, done: () -> Unit = {}) = disk.execute { if (write(of, picture)) App.context.mainExecutor.execute { changed(of); done() } }
 
     private fun write(of: String, picture: Bitmap): Boolean {
         if (isDark(picture)) return false
@@ -72,8 +75,11 @@ object Pictures {
     /** Looks once for the length and a still of a saved film. Reads only what is on the phone. */
     fun prepare(download: Download, done: () -> Unit) {
         val id = download.request.id
-        if (Video.from(download.request.data).isAudio || Memory.length(id) > 0 && of(id) != null || !seen.add(id)) return
+        // Once for each film since the app started. The list asks again and again.
+        if (!seen.add(id)) return
         val video = Video.from(download.request.data)
+        // Whether there is a still is enough to know. Reading them all would slow a long list down, as they do not all fit in memory.
+        if (video.isAudio || Memory.length(id) > 0 && file(id).exists()) return
         val item = download.request.toMediaItem()
         val sources = DefaultMediaSourceFactory(App.context).setDataSourceFactory(Downloads.source(video).setUpstreamDataSourceFactory(null))
         val reader = MetadataRetriever.Builder(App.context, item).setMediaSourceFactory(sources).build()

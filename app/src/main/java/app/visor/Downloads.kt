@@ -46,11 +46,14 @@ const val DOWNLOAD_CHANNEL = "downloads"
 const val PAUSED_BY_USER = 1
 /** The phone is almost full. */
 const val NO_SPACE = 2
+/** Waits for Wi-Fi, so that it does not use mobile data. */
+const val NO_WIFI = 3
+const val SAVING_LATER = "It starts by itself on Wi-Fi."
 const val SAVING = "Saving now"
 /** Whoever browses in private should know what stays. */
 const val SAVING_PRIVATE = "Saving now. It stays on your phone after the private tab closes."
 /** The answers after which there is something to see in the list of saved videos. */
-val IN_LIST = listOf(SAVING, SAVING_PRIVATE, "This video is already saved.", "This video is being saved already.")
+val IN_LIST = listOf(SAVING, SAVING_PRIVATE, SAVING_LATER, "This video is already saved.", "This video is being saved already.")
 /** How many times a download that got no answer is tried again by itself. */
 private const val RETRIES = 3
 /** How many connections one download uses. More of them gain little, and some websites refuse them. */
@@ -168,9 +171,9 @@ object Downloads {
     fun of(id: String): Download? = manager.currentDownloads.firstOrNull { it.request.id == id } ?: runCatching { manager.downloadIndex.getDownload(id) }.getOrNull()
 
     /** Starts a download with a picture of at most [height], where [ORIGINAL] is the best there is. No [languages] means all of them. [done] receives a sentence for the user. */
-    fun add(from: Video, height: Int = Memory.downloadHeight, languages: Set<String> = emptySet(), done: (String) -> Unit) {
+    fun add(from: Video, height: Int = Memory.downloadHeight, languages: Set<String> = emptySet(), waitsForWifi: Boolean = false, done: (String) -> Unit) {
         val video = from.inQuality(height)
-        val saving = if (video.isPrivate) SAVING_PRIVATE else SAVING
+        val saving = if (waitsForWifi) SAVING_LATER else if (video.isPrivate) SAVING_PRIVATE else SAVING
         if (video.isProtected) return done("This video is protected, so it plays only on its own page.")
         if (video.live) return done("This is a live stream. It can be saved once it has ended.")
         val old = known(video)
@@ -187,7 +190,7 @@ object Downloads {
             // A fresh link goes on with what the old one began.
             val name = old?.request?.id ?: nameFor(video.url)
             val key = if (old == null) name else old.request.customCacheKey ?: old.request.uri.toString()
-            start(DownloadRequest.Builder(name, Uri.parse(video.url)).setMimeType(video.type.takeIf(MimeTypes::isVideo)).setCustomCacheKey(key).setData(video.toBytes()).build())
+            start(DownloadRequest.Builder(name, Uri.parse(video.url)).setMimeType(video.type.takeIf(MimeTypes::isVideo)).setCustomCacheKey(key).setData(video.toBytes()).build(), waitsForWifi)
             return done(saving)
         }
         val choice = DownloadHelper.DEFAULT_TRACK_SELECTOR_PARAMETERS.buildUpon().setQuality(height)
@@ -196,7 +199,7 @@ object Downloads {
             .setTrackSelectionParameters(choice).create(mediaItem(video))
         helper.prepare(object : DownloadHelper.Callback {
             override fun onPrepared(helper: DownloadHelper, tracksInfoAvailable: Boolean) {
-                val message = runCatching { choose(helper, video, choice, languages, tracksInfoAvailable, old?.request?.id ?: nameFor(video.url), saving) }.getOrDefault("This video could not be saved.")
+                val message = runCatching { choose(helper, video, choice, languages, tracksInfoAvailable, old?.request?.id ?: nameFor(video.url), saving, waitsForWifi) }.getOrDefault("This video could not be saved.")
                 helper.release()
                 done(message)
             }
@@ -208,7 +211,7 @@ object Downloads {
         })
     }
 
-    private fun choose(helper: DownloadHelper, video: Video, choice: TrackSelectionParameters, wanted: Set<String>, hasTracks: Boolean, name: String, saving: String): String {
+    private fun choose(helper: DownloadHelper, video: Video, choice: TrackSelectionParameters, wanted: Set<String>, hasTracks: Boolean, name: String, saving: String, waitsForWifi: Boolean): String {
         var height = 0
         val manifest = helper.manifest
         if (manifest is HlsManifest && !manifest.mediaPlaylist.hasEndTag || manifest is DashManifest && manifest.dynamic) return "This is a live stream. It can be saved once it has ended."
@@ -222,7 +225,7 @@ object Downloads {
             languages(C.TRACK_TYPE_TEXT).let { if (it.isNotEmpty()) helper.addTextLanguagesToSelection(false, *it.toTypedArray()) }
         }
         val kept = video.languages.filter { languageName(it) in wanted }.ifEmpty { video.languages }
-        start(helper.getDownloadRequest(name, video.copy(languages = kept, height = maxOf(height, 0)).toBytes()))
+        start(helper.getDownloadRequest(name, video.copy(languages = kept, height = maxOf(height, 0)).toBytes()), waitsForWifi)
         return saving
     }
 
@@ -232,9 +235,36 @@ object Downloads {
         else -> null
     }).build()
 
-    fun start(request: DownloadRequest) = DownloadService.sendAddDownload(context, DownloadsService::class.java, request, false)
-    fun pause(id: String) = DownloadService.sendSetStopReason(context, DownloadsService::class.java, id, PAUSED_BY_USER, false)
-    fun resume(id: String) = DownloadService.sendSetStopReason(context, DownloadsService::class.java, id, Download.STOP_REASON_NONE, false)
+    fun start(request: DownloadRequest, waitsForWifi: Boolean = false) {
+        // Saving on mobile data, or choosing "now", is a yes to it for this video.
+        Memory.setMayUseData(request.id, !waitsForWifi && isOnData)
+        DownloadService.sendAddDownload(context, DownloadsService::class.java, request, if (waitsForWifi) NO_WIFI else Download.STOP_REASON_NONE, false)
+    }
+
+    fun pause(id: String) = stop(id, PAUSED_BY_USER)
+
+    /** The user's own "go on", which is a yes to mobile data where the phone is on it. */
+    fun resume(id: String) {
+        if (isOnData) Memory.setMayUseData(id, true)
+        goOn(id)
+    }
+
+    private fun goOn(id: String) = stop(id, Download.STOP_REASON_NONE)
+    private fun stop(id: String, reason: Int) = DownloadService.sendSetStopReason(context, DownloadsService::class.java, id, reason, false)
+
+    /** Mobile data, or a Wi-Fi that counts what is used, such as another phone's hotspot. */
+    val isOnData get() = context.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
+
+    /**
+     * What waits for Wi-Fi goes on once there is one. What was saving over it waits again when the phone moves to mobile data,
+     * unless the user said yes to that.
+     */
+    fun followNetwork(onData: Boolean = isOnData) {
+        val list = all()
+        if (!onData || !Memory.asksOnData) list.filter { it.state == Download.STATE_STOPPED && it.stopReason == NO_WIFI }.forEach { runCatching { goOn(it.request.id) } }
+        else list.filter { it.state in listOf(Download.STATE_DOWNLOADING, Download.STATE_QUEUED, Download.STATE_RESTARTING) && !Memory.mayUseData(it.request.id) }
+            .forEach { runCatching { stop(it.request.id, NO_WIFI) } }
+    }
 
     /** The next lower quality that the website offers for a download that did not work out, or 0. */
     fun lowerThan(video: Video): Int = video.offered.firstOrNull { it < (video.height.takeIf { height -> height > 0 } ?: video.offered.first()) } ?: 0
@@ -243,7 +273,7 @@ object Downloads {
     fun saveLower(download: Download, done: (String) -> Unit) {
         val video = Video.from(download.request.data)
         val height = lowerThan(video)
-        afterRemoval[download.request.id] = { add(video.copy(height = 0), height, video.languages.map(::languageName).toSet(), done) }
+        afterRemoval[download.request.id] = { add(video.copy(height = 0), height, video.languages.map(::languageName).toSet(), done = done) }
         remove(download.request.id)
     }
 
@@ -278,11 +308,14 @@ object Downloads {
         if (isWatching) return
         context.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             private var hasInternet = false
+            private var onData: Boolean? = null
             override fun onCapabilitiesChanged(network: android.net.Network, capabilities: NetworkCapabilities) {
                 // Said many times over while nothing changes, so only the step from without to with counts.
                 val before = hasInternet
                 hasInternet = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
                 if (hasInternet && !before) retryAfterConnection()
+                val isCounted = !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+                if (isCounted != onData) { onData = isCounted; followNetwork(isCounted); if (!isCounted) retryAfterConnection() }
             }
             override fun onLost(network: android.net.Network) { hasInternet = false }
         }, Handler(Looper.getMainLooper()))
@@ -291,18 +324,23 @@ object Downloads {
 
     /** What stopped only because nothing answered goes on by itself, from where it was. */
     fun retryAfterConnection() = all().filter { it.state == Download.STATE_FAILED && Memory.trouble(it.request.id) == Trouble.CONNECTION }.forEach {
+        val waits = Memory.asksOnData && isOnData && !Memory.mayUseData(it.request.id)
         // Android refuses this to an app that is not on the screen. Then it happens when Visor is opened again.
-        if (retries.merge(it.request.id, 1, Int::plus)!! <= RETRIES) runCatching { start(it.request) }
+        if (retries.merge(it.request.id, 1, Int::plus)!! <= RETRIES) runCatching { start(it.request, waits) }
     }
 
     /** Picks up downloads that were interrupted when the phone closed the app, or because it was full. */
     fun continueUnfinished() = runCatching {
         DownloadService.start(context, DownloadsService::class.java)
         watchConnection()
+        val saved = all().filter { it.state == Download.STATE_COMPLETED }
         // Android may have closed Visor between finishing a download and forgetting its sign-in.
-        val leftOver = all().filter { it.state == Download.STATE_COMPLETED && Video.from(it.request.data).run { this != withoutSecrets() } }
+        val leftOver = saved.filter { Video.from(it.request.data).run { this != withoutSecrets() } }
         if (leftOver.isNotEmpty()) thread { leftOver.forEach(::forgetSecrets) }
-        if (hasRoom) all().filter { it.state == Download.STATE_STOPPED && it.stopReason == NO_SPACE }.forEach { resume(it.request.id) }
+        // Saved from a private tab: not on the start screen, also when an earlier version put it there.
+        saved.filter { Video.from(it.request.data).isPrivate }.forEach { Memory.forgetFilm(it.request.id) }
+        if (hasRoom) all().filter { it.state == Download.STATE_STOPPED && it.stopReason == NO_SPACE }.forEach { goOn(it.request.id) }
+        followNetwork()
     }
 
     fun openList(): PendingIntent = PendingIntent.getActivity(context, 0, Intent(SHOW_SAVED).forBrowser(context), PendingIntent.FLAG_IMMUTABLE)

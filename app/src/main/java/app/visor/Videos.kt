@@ -16,18 +16,20 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
+import androidx.media3.exoplayer.offline.Download
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import app.visor.databinding.ChipBinding
 import app.visor.databinding.ClipBinding
+import app.visor.databinding.PickedRowBinding
 import app.visor.databinding.StepBinding
 import app.visor.databinding.VideosBinding
 import java.util.Date
 
 /** The screen with all videos to watch without a website: the ones saved in Visor, and the ones that are on the phone anyway. */
-class Videos(private val view: VideosBinding, private val activity: ComponentActivity, private val saved: Saved, private val tell: (String) -> Unit) {
+class Videos(private val view: VideosBinding, private val row: PickedRowBinding, private val activity: ComponentActivity, private val saved: Saved, private val tell: (String) -> Unit) {
     companion object {
         /** Which of the two lists is shown. Stays while the app is open, like the screen itself. */
         var isPhone = false
@@ -43,11 +45,20 @@ class Videos(private val view: VideosBinding, private val activity: ComponentAct
     private var shown: List<Clip> = emptyList()
     private var isLoaded = false
     private var isStarted = false
+    /** Videos of the phone that are picked. The saved list keeps its own. */
+    private val clipsPicked = Picked { items.notifyItemRangeChanged(0, items.itemCount, Unit); lay() }
+    private val picked get() = if (isPhone) clipsPicked else saved.picked
+    /** What "All" picks: the films of the list that is on the screen. */
+    private val pickable get() = if (isPhone) shown.map { it.key } else saved.films.map { it.request.id }
+    /** While videos are picked, their row takes the place of the bar at the bottom. */
+    val isPicking get() = picked.isOn
+    var onPicking: () -> Unit = {}
+    private var wasPicking = false
 
     private val permission = activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answerCame() }
     private val picker = activity.registerForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(::playFile) }
     private val bin = activity.registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        if (result.resultCode == android.app.Activity.RESULT_OK) { tell("Moved to the phone's bin. Android empties it after 30 days."); load() }
+        if (result.resultCode == android.app.Activity.RESULT_OK) { clipsPicked.clear(); tell("Moved to the phone's bin. Android empties it after 30 days."); load() }
     }
 
     init {
@@ -56,6 +67,13 @@ class Videos(private val view: VideosBinding, private val activity: ComponentAct
         view.phone.itemAnimator = null
         view.phone.adapter = items
         saved.onEmpty = ::lay
+        saved.onPicked = ::lay
+        saved.onListed = ::lay
+        view.pickedClose.setOnClickListener { picked.clear() }
+        // With everything picked, the same button lets all of it go again.
+        view.pickedAll.setOnClickListener { if (view.pickedAll.isActivated) picked.clear() else picked.set(pickable) }
+        row.share.setOnClickListener { share(clips.filter { it.key in clipsPicked }) }
+        row.delete.setOnClickListener { if (isPhone) moveToBin(clips.filter { it.key in clipsPicked }) else saved.deletePicked() }
         view.savedEmpty.run {
             listOf(R.string.step_open, R.string.step_start, R.string.step_save).forEachIndexed { index, words ->
                 StepBinding.inflate(activity.layoutInflater, steps, true).run { number.text = "${index + 1}"; this.words.setText(words) }
@@ -75,15 +93,21 @@ class Videos(private val view: VideosBinding, private val activity: ComponentAct
     }
 
     fun start() { isStarted = true; switchTo(isPhone) }
-    fun stop() { isStarted = false; saved.stop() }
+    fun stop() { isStarted = false; clipsPicked.clear(); saved.picked.clear(); saved.stop() }
 
     /** True when the search was open, so "back" only closes that. */
-    fun goBack(): Boolean = (isPhone && view.search.root.isVisible).also { if (it) showSearch(false) }
+    fun goBack(): Boolean {
+        if (picked.isOn) { picked.clear(); return true }
+        return (isPhone && view.search.root.isVisible).also { if (it) showSearch(false) }
+    }
 
     private fun switchTo(phone: Boolean) {
+        if (phone != isPhone) { clipsPicked.clear(); saved.picked.clear() }
         isPhone = phone
         if (!phone) showSearch(false)
-        if (phone) { saved.stop(); load() } else saved.start()
+        // The videos of the phone are read for either list, as their number stands on the button.
+        if (phone) saved.stop() else saved.start()
+        if (phone || PhoneVideos.access(activity) != PhoneVideos.Access.NONE) load()
         lay()
     }
 
@@ -94,8 +118,36 @@ class Videos(private val view: VideosBinding, private val activity: ComponentAct
         view.partPhone.isActivated = isPhone
         view.partSaved.isSelected = !isPhone
         view.partPhone.isSelected = isPhone
-        view.free.isVisible = !isPhone
-        view.free.text = readableSize(Downloads.freeSpace).replace(Regex("""\.\d"""), "") + " free"
+        val saving = if (isPhone) Downloads.all().filter { it.state == Download.STATE_COMPLETED } else saved.films
+        fun part(name: Int, count: Int) = activity.getString(name) + if (count > 0) " · $count" else ""
+        view.partSaved.text = part(R.string.saved, saving.size)
+        view.partPhone.text = part(R.string.on_phone, if (access != PhoneVideos.Access.NONE && isLoaded) clips.size else 0)
+        view.free.isVisible = !isPhone || hasClips
+        view.free.text = if (isPhone) if (shown.isEmpty()) "No videos found" else "${videosWord(shown.size)} · ${readableSize(shown.sumOf { it.size })}"
+            else listOfNotNull(saved.bytes.takeIf { it > 0 }?.let { "${readableSize(it)} used" }, readableSize(Downloads.freeSpace).replace(Regex("""\.\d"""), "") + " free").joinToString(" · ")
+        val picking = picked.isOn
+        view.pickedBar.isVisible = picking
+        view.top.isVisible = !picking
+        if (picking) {
+            val all = pickable
+            val isAll = all.isNotEmpty() && all.all { it in picked }
+            view.pickedAll.isActivated = isAll
+            view.pickedAll.contentDescription = activity.getString(if (isAll) R.string.unselect_all else R.string.select_all)
+            view.pickedCount.text = if (isAll && picked.size > 1) "All ${picked.size} selected" else "${picked.size} selected"
+            view.pickedSize.text = readableSize(if (isPhone) clips.filter { it.key in clipsPicked }.sumOf { it.size } else saved.films.filter { it.request.id in saved.picked }.sumOf { it.bytesDownloaded })
+            row.share.isVisible = isPhone
+            // Android has a bin for videos from version 11.
+            row.delete.isVisible = !isPhone || Build.VERSION.SDK_INT >= 30
+            // The button says what it is about to do, before it is tapped.
+            row.deleteLabel.text = "Delete ${videosWord(picked.size)}"
+            row.delete.contentDescription = row.deleteLabel.text
+        }
+        if (picking != wasPicking) {
+            wasPicking = picking
+            // The keyboard of the search would cover the row with what can be done.
+            if (picking) activity.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.root.windowToken, 0)
+            onPicking()
+        }
         view.find.isVisible = hasClips
         view.sort.isVisible = hasClips
         view.file.isVisible = hasClips
@@ -145,6 +197,7 @@ class Videos(private val view: VideosBinding, private val activity: ComponentAct
         clips = list
         isLoaded = true
         if (list.none { it.folder == folder }) folder = null
+        clipsPicked.keepOnly(list.map { it.key }.toSet())
         fillFolders()
         fill()
         lay()
@@ -170,6 +223,8 @@ class Videos(private val view: VideosBinding, private val activity: ComponentAct
         items.submitList(shown) { if (fromTop) view.phone.scrollToPosition(0) }
         // Positions and stills may be new, also when the list is the same.
         items.notifyItemRangeChanged(0, items.itemCount, Unit)
+        // The number and size under the heading are about what is listed.
+        if (isPhone) lay()
     }
 
     private fun showSearch(on: Boolean) {
@@ -207,17 +262,36 @@ class Videos(private val view: VideosBinding, private val activity: ComponentAct
         sheet.show(listOfNotNull(
             Row("Play", icon = R.drawable.ic_play, onClick = { sheet.close(); play(clip) }),
             if (Memory.position(clip.key) > 0) Row("Play from the start", icon = R.drawable.ic_reload, onClick = { sheet.close(); Memory.setPosition(clip.key, 0); play(clip) }) else null,
-            Row("Share", icon = R.drawable.ic_share, onClick = { sheet.close(); share(clip) }),
-            if (Build.VERSION.SDK_INT >= 30) Row("Move to the bin", "Android asks once more, and keeps it for 30 days", R.drawable.ic_delete, onClick = { sheet.close(); moveToBin(clip) }) else null,
+            Row("Share", icon = R.drawable.ic_share, onClick = { sheet.close(); share(listOf(clip)) }),
+            Row("Details", icon = R.drawable.ic_film, onClick = { sheet.close(); details(clip) }),
+            Row("Select", "Pick several, to share or delete them together", R.drawable.ic_check, onClick = { sheet.close(); clipsPicked.toggle(clip.key) }),
+            if (Build.VERSION.SDK_INT >= 30) Row("Move to the bin", "Android asks once more, and keeps it for 30 days", R.drawable.ic_delete, onClick = { sheet.close(); moveToBin(listOf(clip)) }) else null,
         ))
     }
 
-    private fun share(clip: Clip) = activity.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(clip.type.ifEmpty { "video/*" }).putExtra(Intent.EXTRA_STREAM, clip.uri)
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = ClipData.newRawUri("", clip.uri) }, null))
+    private fun details(clip: Clip) = showDetails(activity,
+        "Name" to clip.title,
+        "Length" to clip.length.takeIf { it > 0 }?.let(::readableTime),
+        "Size" to clip.size.takeIf { it > 0 }?.let(::readableSize),
+        "Quality" to clip.height.takeIf { it > 0 }?.let { "${it}p" },
+        "Format" to formatName(clip.type),
+        "Added on" to DateFormat.getMediumDateFormat(activity).format(Date(clip.added)),
+        "Folder" to clip.folder,
+    )
 
-    private fun moveToBin(clip: Clip) {
-        if (Build.VERSION.SDK_INT < 30) return
-        runCatching { bin.launch(IntentSenderRequest.Builder(MediaStore.createTrashRequest(activity.contentResolver, listOf(clip.uri), true).intentSender).build()) }
+    private fun share(chosen: List<Clip>) {
+        val places = ArrayList(chosen.map { it.uri }.ifEmpty { return })
+        val type = chosen.map { it.type }.distinct().singleOrNull()?.ifEmpty { null } ?: "video/*"
+        val send = if (places.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, places[0]) else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, places)
+        send.setType(type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = ClipData.newRawUri("", places[0]).apply { places.drop(1).forEach { addItem(ClipData.Item(it)) } }
+        activity.startActivity(Intent.createChooser(send, null))
+    }
+
+    /** Android asks once for all of them. */
+    private fun moveToBin(chosen: List<Clip>) {
+        if (Build.VERSION.SDK_INT < 30 || chosen.isEmpty()) return
+        runCatching { bin.launch(IntentSenderRequest.Builder(MediaStore.createTrashRequest(activity.contentResolver, chosen.map { it.uri }, true).intentSender).build()) }
             .onFailure { tell("Android did not allow that.") }
     }
 
@@ -240,9 +314,10 @@ class Videos(private val view: VideosBinding, private val activity: ComponentAct
             progress.isVisible = watched > 0
             more.contentDescription = "More for ${clip.name}"
             more.setOnClickListener { more(clip) }
-            root.contentDescription = listOf("Play ${clip.name}", readableTime(clip.length), clip.describe()).joinToString(", ")
-            root.setOnClickListener { play(clip) }
-            root.setOnLongClickListener { more(clip); true }
+            more.showPick(root, clipsPicked.isOn, clip.key in clipsPicked)
+            root.contentDescription = listOf("${if (clipsPicked.isOn) "" else "Play "}${clip.name}", readableTime(clip.length), clip.describe()).joinToString(", ")
+            root.setOnClickListener { if (clipsPicked.isOn) clipsPicked.toggle(clip.key) else play(clip) }
+            root.setOnLongClickListener { clipsPicked.toggle(clip.key); true }
             Unit
         }
     }

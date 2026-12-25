@@ -36,6 +36,16 @@ class PlayerTest {
         shadowOf(get().mainLooper).idle()
     }
 
+    @Test fun `a film lies on black, and only sound without a picture gets a light`() {
+        fun light(of: Video): Int {
+            PlayerActivity.open(Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).get(), PlayerActivity.Item(of, null))
+            val screen = Robolectric.buildActivity(PlayerActivity::class.java).setup()
+            return screen.get().findViewById<View>(R.id.glow).visibility.also { screen.pause().stop().destroy() }
+        }
+        assertEquals(View.GONE, light(video))
+        assertEquals(View.VISIBLE, light(video.copy(type = "audio/mpeg")))
+    }
+
     @Test fun `the layout follows the phone and nothing is lost on the way`() {
         val screen = open()
         val activity = screen.get()
@@ -143,6 +153,18 @@ class PlayerTest {
         val download = androidx.media3.exoplayer.offline.Download.STATE_STOPPED
         assertEquals("Paused at 42% · Continue" to 4200, words(download, 42f, PAUSED_BY_USER))
         assertEquals("Saved" to 0, words(androidx.media3.exoplayer.offline.Download.STATE_COMPLETED, 100f))
+    }
+
+    @Test fun `looking for stills does not read them all into memory`() {
+        val saved = Video("https://a.example/film.mp4", "file", title = "Film")
+        val request = androidx.media3.exoplayer.offline.DownloadRequest.Builder("with a still", android.net.Uri.parse(saved.url)).setData(saved.toBytes()).build()
+        Memory.setLength("with a still", 60_000)
+        Pictures.keep("with a still", android.graphics.Bitmap.createBitmap(16, 9, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.GRAY) })
+        Pictures.prepare(androidx.media3.exoplayer.offline.Download(request, androidx.media3.exoplayer.offline.Download.STATE_COMPLETED, 0, 0, 10, 0, 0)) {}
+        @Suppress("UNCHECKED_CAST")
+        val inMemory = Pictures.javaClass.getDeclaredField("loaded").apply { isAccessible = true }.get(null) as android.util.LruCache<String, android.graphics.Bitmap>
+        assertNull("The still was read, only to see that it is there", inMemory.get("with a still"))
+        assertNotNull(Pictures.of("with a still"))
     }
 
     @Test fun `a locked screen has only its unlock button and does not turn`() {

@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A video that can be picked. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:inset="10dp"><shape android:shape="oval"><stroke android:width="2dp" android:color="@color/soft" /></shape></inset>
