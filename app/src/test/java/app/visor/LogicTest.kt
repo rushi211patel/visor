@@ -169,6 +169,12 @@ class LogicTest {
         for (typed in listOf("video", "20261224")) assertEquals(listOf(filmed), PhoneVideos.pick(listOf(filmed, clip("Birthday")), null, typed, PhoneVideos.Order.NEWEST))
     }
 
+    @Test fun `the next part is found by name, whatever order the list is in`() {
+        val newestFirst = listOf("Show 10", "Another film", "Show 2", "Show 1")
+        fun after(one: String) = PhoneVideos.nextPart(one, newestFirst) { it }
+        assertEquals(listOf("Show 2", "Show 10", null, null), listOf("Show 1", "Show 2", "Show 10", "Another film").map(::after))
+    }
+
     @Test fun `only the next part of a series starts by itself`() {
         assertEquals(true, PhoneVideos.isSeries("Show S01E02", "show s01e03"))
         assertEquals(true, PhoneVideos.isSeries("Show 1 - Pilot", "Show 2 - The return"))
@@ -428,6 +434,32 @@ class LogicTest {
         tell("""{"event":"video","tab":61,"url":"https://a.example/first.mp4","kind":"file","size":3000000}""")
         tell("""{"event":"video","tab":61,"url":"https://a.example/second.mp4","kind":"file","size":3000000}""")
         assertEquals(2, Found.of(61).size)
+    }
+
+    @Test fun `the film is offered before the advert and the trailer, whatever came last`() {
+        tell("""{"event":"page","tab":62,"url":"https://a.example/film"}""")
+        fun stream(name: String, seconds: Int, height: Int, more: String = "") =
+            tell("""{"event":"video","tab":62,"url":"https://a.example/$name.m3u8","kind":"hls","duration":${seconds * 1000},"heights":[$height]$more}""")
+        stream("film", 7200, 1080)
+        stream("trailer", 120, 2160)
+        stream("advert", 30, 720)
+        assertEquals(listOf("film.m3u8", "trailer.m3u8", "advert.m3u8"), addresses(62))
+        // Alike in length, the better picture goes first, and among equals the newest.
+        stream("small", 7000, 480)
+        stream("next", 7100, 1080)
+        assertEquals(listOf("next.m3u8", "film.m3u8", "small.m3u8"), addresses(62).take(3))
+        // A live stream has no length, and is nobody's trailer.
+        stream("live", 30, 2160, ""","live":true""")
+        assertEquals("live.m3u8", addresses(62).first())
+    }
+
+    @Test fun `while better qualities are asked for, the video says so`() {
+        tell("""{"event":"page","tab":63,"url":"https://a.example/film"}""")
+        tell("""{"event":"video","tab":63,"url":"https://a.example/film.mp4","kind":"file","size":9000000}""")
+        tell("""{"event":"looking","tab":63,"url":"https://a.example/film.mp4"}""")
+        assertEquals(true, Found.isLooking(63, Found.of(63).single()))
+        tell("""{"event":"looked","tab":63,"url":"https://a.example/film.mp4"}""")
+        assertEquals(false, Found.isLooking(63, Found.of(63).single()))
     }
 
     @Test fun `with every tab private, no way of opening one gives an ordinary tab`() {

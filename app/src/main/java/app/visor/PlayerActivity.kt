@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -66,6 +67,8 @@ import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.offline.Download
+import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -116,7 +119,12 @@ class PlayerActivity : ComponentActivity() {
     private val hideControls = Runnable { showControls(false) }
     private val hideHint = Runnable { view.hint.isVisible = false }
     private val tick = object : Runnable {
-        override fun run() { showTime(); takeEarlyPicture(); checkTimer(); view.root.postDelayed(this, 500) }
+        override fun run() {
+            showTime(); takeEarlyPicture(); checkTimer(); showSaving()
+            // The volume may have been turned up with the phone's own buttons.
+            if (soundOffer != null && !levels.isSilent) forgetSound()
+            view.root.postDelayed(this, 500)
+        }
     }
     private var isScrubbing = false
     private var isLocked = false
@@ -194,7 +202,8 @@ class PlayerActivity : ComponentActivity() {
         view.title.maxLines = titleLines
         showFrom()
         showGlow()
-        view.download.isVisible = item.download == null && !item.video.live && !item.video.isOnPhone
+        view.download.isVisible = canSave
+        showSaving()
         view.previous.isVisible = item.list.size > 1
         view.next.isVisible = item.list.size > 1
         mark(view.previous, item.beside(-1))
@@ -316,6 +325,8 @@ class PlayerActivity : ComponentActivity() {
         quality = item.wish.height ?: ORIGINAL
         stops = 0
         applyQuality()
+        isPreparing = false
+        follow(if (canSave) Downloads.idOf(item.video, item.wish.heightForSaving) else null)
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 showWaiting()
@@ -330,7 +341,8 @@ class PlayerActivity : ComponentActivity() {
                 val sound = groups(C.TRACK_TYPE_AUDIO)
                 if (sound.isNotEmpty() && sound.none { it.isSupported }) hint("This phone cannot play the sound of this video", 6000)
             }
-            override fun onVideoSizeChanged(size: VideoSize) { showChoices(); showFrom() }
+            override fun onVideoSizeChanged(size: VideoSize) { showChoices(); showFrom(); readySmallWindow() }
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = showPlaying()
             override fun onRenderedFirstFrame() = takeColours()
             override fun onPlayerError(error: PlaybackException) = explain(error)
         })
@@ -363,9 +375,7 @@ class PlayerActivity : ComponentActivity() {
     private fun offerOtherStart(stopped: Long, hasResumed: Boolean) {
         offer = if (hasResumed) Triple(getString(R.string.start_over_from), R.drawable.ic_reload) { isStartedOver = true; player.seekTo(0) }
             else Triple(getString(R.string.resume_from, clock(stopped)), R.drawable.ic_play) { isStartedOver = false; player.seekTo(stopped) }
-        // Longer for whoever needs it, as set in Android's accessibility settings.
-        val time = getSystemService(AccessibilityManager::class.java).getRecommendedTimeoutMillis(8000, AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS)
-        main.postDelayed(withdrawOffer, time.toLong())
+        main.postDelayed(withdrawOffer, offerTime())
         showOffer()
     }
 
@@ -376,6 +386,33 @@ class PlayerActivity : ComponentActivity() {
         view.restart.text = now.first
         view.restart.setCompoundDrawablesRelativeWithIntrinsicBounds(now.second, 0, 0, 0)
         view.restart.setOnClickListener { main.removeCallbacks(withdrawOffer); now.third(); withdrawOffer.run() }
+    }
+
+    // A phone that was left silent
+
+    /** Offered for a moment, where the hint would be. */
+    private var soundOffer: Levels.Sound? = null
+    private val withdrawSound = Runnable { soundOffer = null; if (::view.isInitialized) view.sound.isVisible = false }
+
+    private fun tellSound(sound: Levels.Sound) {
+        if (sound.use == null) return hint(sound.words, 2000)
+        forgetSound()
+        soundOffer = sound
+        main.postDelayed(withdrawSound, offerTime())
+        showSoundOffer()
+    }
+
+    private fun forgetSound() {
+        main.removeCallbacks(withdrawSound)
+        withdrawSound.run()
+    }
+
+    private fun showSoundOffer() {
+        val now = soundOffer
+        view.sound.isVisible = now != null && !isInPictureInPictureMode && !isLocked
+        if (now == null) return
+        view.sound.text = now.words
+        view.sound.setOnClickListener { now.use?.invoke(); forgetSound() }
     }
 
     /** The question of where to start, while it is open. */
@@ -423,13 +460,98 @@ class PlayerActivity : ComponentActivity() {
         start()
     }
 
+    // Saving this video, as the button tells it
+
+    private val canSave get() = item.download == null && !item.video.live && !item.video.isOnPhone
+    /** The download that the button is about. */
+    private var saveId: String? = null
+    /** As the list of downloads last told it. While it runs, the running one says more. */
+    private var saveState: Download? = null
+    /** Tapped, and the download has not begun yet. */
+    private var isPreparing = false
+    private var isFollowing = false
+    private val saving = object : DownloadManager.Listener {
+        override fun onDownloadChanged(manager: DownloadManager, download: Download, finalException: Exception?) = changed(download.request.id, download)
+        override fun onDownloadRemoved(manager: DownloadManager, download: Download) = changed(download.request.id, null)
+        private fun changed(id: String, now: Download?) {
+            if (id != saveId) return
+            saveState = now
+            isPreparing = false
+            showSaving()
+        }
+    }
+
+    private fun follow(id: String?) {
+        saveId = id
+        saveState = id?.let(Downloads::of)
+        if (id == null || isFollowing) return
+        isFollowing = true
+        Downloads.manager.addListener(saving)
+    }
+
+    private fun saveNow() = saveId?.let { id -> Downloads.manager.currentDownloads.firstOrNull { it.request.id == id } } ?: saveState
+
+    /** The Save button tells how far saving is, so that nobody has to go and look. */
+    private fun showSaving() {
+        if (!canSave) return
+        val now = saveNow()
+        val state = if (isPreparing) null else now?.state
+        val percent = now?.percentDownloaded?.toInt()?.coerceIn(0, 100) ?: 0
+        val words = when (state) {
+            Download.STATE_DOWNLOADING, Download.STATE_RESTARTING -> getString(R.string.save_running, percent)
+            Download.STATE_QUEUED -> getString(R.string.save_waiting)
+            Download.STATE_STOPPED -> getString(R.string.save_paused, percent)
+            Download.STATE_FAILED -> getString(R.string.save_again)
+            Download.STATE_COMPLETED -> getString(R.string.save_done)
+            else -> getString(if (isPreparing) R.string.save_preparing else R.string.save_offline)
+        }
+        val part = when (state) { Download.STATE_DOWNLOADING, Download.STATE_QUEUED, Download.STATE_STOPPED -> percent * 100; else -> 0 }
+        view.download.background.level = part
+        // Words and sign only when they change, which also leaves a screen reader in peace.
+        if (view.download.contentDescription == words) return
+        view.download.contentDescription = words
+        val sign = when (state) { Download.STATE_COMPLETED -> R.drawable.ic_check; Download.STATE_FAILED -> R.drawable.ic_reload; Download.STATE_STOPPED -> R.drawable.ic_play; else -> R.drawable.ic_download }
+        view.downloadLabel?.run { text = words; setCompoundDrawablesRelativeWithIntrinsicBounds(sign, 0, 0, 0) }
+        (view.download as? ImageButton)?.setImageResource(sign)
+    }
+
+    private fun tapSave() {
+        if (isPreparing) return
+        val now = saveNow()
+        when (now?.state) {
+            Download.STATE_DOWNLOADING, Download.STATE_QUEUED, Download.STATE_RESTARTING -> hint(getString(R.string.save_in_videos), 3000)
+            Download.STATE_STOPPED -> if (now.stopReason == NO_SPACE && !Downloads.hasRoom) hint("There is still too little free space.", 3000) else Downloads.resume(now.request.id)
+            // Also when saved already: a better quality may be wanted by now.
+            else -> save()
+        }
+    }
+
+    private fun save() {
+        askForNotifications()
+        val asked = item
+        // Followed before it starts, so that its first change is not missed.
+        follow(Downloads.idOf(item.video, item.wish.heightForSaving))
+        isPreparing = true
+        hint("Getting ready to save")
+        showSaving()
+        Downloads.add(item.video, item.wish.heightForSaving, item.wish.languages) { message ->
+            if (isDestroyed) return@add
+            hint(message, 3500)
+            if (item !== asked) return@add
+            if (message != SAVING && message != SAVING_PRIVATE) isPreparing = false
+            showSaving()
+        }
+    }
+
     // The next video
 
     /** -1 while nothing is counted. */
     private var secondsToNext = -1
+    /** What is offered now that this video is over. */
+    private var upcoming: Item? = null
     private val countDown = object : Runnable {
         override fun run() {
-            val next = item.beside(1) ?: return stayHere()
+            val next = upcoming ?: return stayHere()
             if (secondsToNext == 0) return change(next)
             view.upNext.text = getString(R.string.next_in, secondsToNext, next.video.title)
             view.upNext.isVisible = true
@@ -438,11 +560,18 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
-    /** The next episode starts by itself after a moment. Another film only waits for a tap. */
+    /**
+     * The next episode starts by itself after a moment, found by its name, so that a list with the newest on top does not run a series backwards.
+     * Otherwise what comes next in the list only waits for a tap.
+     */
     private fun offerNext() {
         if (isTimerAtEnd) { isTimerAtEnd = false; showChoices(); return hint("Paused by the sleep timer", 4000) }
-        val next = item.beside(1) ?: return
-        if (PhoneVideos.isSeries(item.file ?: item.video.title, next.file ?: next.video.title) && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) { secondsToNext = 5; return countDown.run() }
+        fun name(of: Item) = of.file ?: of.video.title
+        val part = PhoneVideos.nextPart(item, item.list, ::name)
+        // Never an earlier part of the same series.
+        val next = part ?: item.beside(1)?.takeUnless { PhoneVideos.isSeries(name(item), name(it)) } ?: return
+        upcoming = next
+        if (part != null && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) { secondsToNext = 5; return countDown.run() }
         view.upNext.text = getString(R.string.next_is, next.video.title)
         view.upNext.isVisible = true
     }
@@ -579,7 +708,7 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (::player.isInitialized) levels.restore()?.let { hint(it, 2000) }
+        if (::player.isInitialized) levels.restore()?.let(::tellSound)
     }
 
     override fun onPause() {
@@ -602,6 +731,8 @@ class PlayerActivity : ComponentActivity() {
         if (!::player.isInitialized) return
         view.root.removeCallbacks(tick)
         main.removeCallbacks(withdrawOffer)
+        main.removeCallbacks(withdrawSound)
+        if (isFollowing) Downloads.manager.removeListener(saving)
         hand.disable()
         player.release()
         // Unless another video has been handed over meanwhile.
@@ -629,18 +760,19 @@ class PlayerActivity : ComponentActivity() {
         back.setOnClickListener { goBack() }
         if (!isFull) title.setOnClickListener { title.maxLines = if (title.maxLines == titleLines) 4 else titleLines }
         play.setOnClickListener { togglePlay() }
+        video.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (::player.isInitialized) readySmallWindow() }
         replay.setOnClickListener { player.seekBack(); hideSoon() }
         ahead.setOnClickListener { player.seekForward(); hideSoon() }
         previous.setOnClickListener { item.beside(-1)?.let(::change) }
         this.next.setOnClickListener { item.beside(1)?.let(::change) }
-        upNext.setOnClickListener { item.beside(1)?.let(::change) }
+        upNext.setOnClickListener { upcoming?.let(::change) }
         timer.setOnClickListener { chooseTimer() }
         pip.setOnClickListener { shrink() }
         full?.setOnClickListener { enterFull() }
         lock?.setOnClickListener { lock(true); showControls(false); hint("Locked") }
         unlock?.setOnClickListener { lock(false); showControls(true) }
         fit?.setOnClickListener { switchFit() }
-        download.setOnClickListener { askForNotifications(); hint("Getting ready to save"); Downloads.add(item.video, item.wish.heightForSaving, item.wish.languages) { if (!isDestroyed) hint(it) } }
+        download.setOnClickListener { tapSave() }
         audio.setOnClickListener { chooseAudio() }
         captions.setOnClickListener { chooseCaptions() }
         quality.setOnClickListener { chooseQuality() }
@@ -750,14 +882,17 @@ class PlayerActivity : ComponentActivity() {
 
     private fun togglePlay() {
         stayHere()
-        if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
-        if (player.playWhenReady && player.playbackState != Player.STATE_ENDED) player.pause() else player.play()
+        // Said before going back to the start, after which the player no longer counts as ended.
+        if (player.playbackState == Player.STATE_ENDED) { player.seekTo(0); player.play() }
+        else if (player.playWhenReady) player.pause() else player.play()
     }
 
     private fun showPlaying() {
-        val isPlaying = player.playWhenReady && player.playbackState != Player.STATE_ENDED
-        view.play.setImageResource(if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play)
-        view.play.contentDescription = getString(if (isPlaying) R.string.pause else R.string.play)
+        val isOver = player.playbackState == Player.STATE_ENDED
+        val isPlaying = player.playWhenReady && !isOver
+        view.play.setImageResource(if (isOver) R.drawable.ic_reload else if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play)
+        view.play.contentDescription = getString(if (isOver) R.string.play_again else if (isPlaying) R.string.pause else R.string.play)
+        readySmallWindow()
     }
 
     private fun showControls(visible: Boolean) {
@@ -765,6 +900,7 @@ class PlayerActivity : ComponentActivity() {
         view.controls.isVisible = show && !isLocked
         view.unlock?.isVisible = show && isLocked
         showOffer()
+        showSoundOffer()
         view.touch.contentDescription = if (view.controls.isVisible) "Hide controls" else getString(R.string.show_controls)
         showBars(!isFull || view.controls.isVisible)
         if (show) { showTime(); hideSoon() }
@@ -797,6 +933,8 @@ class PlayerActivity : ComponentActivity() {
     private fun clock(time: Long) = Util.getStringForTime(clockText, clockFormat, time).removePrefix("0")
 
     private fun hint(text: String, time: Long = 1200) {
+        // Both belong to the same place.
+        forgetSound()
         view.root.removeCallbacks(hideHint)
         view.hint.text = text
         view.hint.isVisible = true
@@ -804,11 +942,32 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun shrink() {
+        runCatching { enterPictureInPictureMode(smallWindow()) }.onFailure { hint("Small windows are turned off on this phone") }
+    }
+
+    /** Leaving a film that is playing keeps it in view. A private one stays out of sight, and mere sound needs no window. */
+    private val followsOut get() = !item.isPrivate && !item.video.isAudio && problem == null && player.playWhenReady &&
+        player.playbackState.let { it != Player.STATE_ENDED && it != Player.STATE_IDLE }
+
+    private fun smallWindow(): PictureInPictureParams {
         val size = player.videoSize
         val ratio = if (size.width > 0 && size.height > 0) Rational(size.width, size.height) else Rational(16, 9)
         // Android refuses shapes that are very wide or very tall.
         val safe = if (ratio.toFloat() > 2.39f) Rational(239, 100) else if (ratio.toFloat() < 0.42f) Rational(42, 100) else ratio
-        runCatching { enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(safe).build()) }.onFailure { hint("Small windows are turned off on this phone") }
+        val params = PictureInPictureParams.Builder().setAspectRatio(safe)
+        // Where the picture is now, so that it glides into its window from there.
+        view.video.videoSurfaceView?.let { surface -> Rect().takeIf { surface.getGlobalVisibleRect(it) }?.let(params::setSourceRectHint) }
+        if (Build.VERSION.SDK_INT >= 31) params.setAutoEnterEnabled(followsOut)
+        return params.build()
+    }
+
+    /** From Android 12 on, the phone opens the window by itself, so it has to know beforehand. */
+    private fun readySmallWindow() { runCatching { setPictureInPictureParams(smallWindow()) } }
+
+    /** Before Android 12, the app opens it when the user leaves. */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT < 31 && ::player.isInitialized && followsOut) shrink()
     }
 
     // Language, subtitles, quality and speed
@@ -889,7 +1048,7 @@ class PlayerActivity : ComponentActivity() {
         listOf(Row("Off", isChosen = list.none { it.isSelected }, onClick = {
             close()
             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
-        }), Row(getString(R.string.open_subtitles), "SRT, VTT, ASS or TTML", R.drawable.ic_folder, onClick = { close(); runCatching { subtitlePicker.launch(arrayOf("*/*")) }.onFailure { hint("This phone has no app to pick a file with", 3000) } })) + list.mapIndexed { index, group ->
+        }), Row(getString(R.string.open_subtitles), "SRT, VTT, ASS or TTML", R.drawable.ic_folder, onClick = { close(); player.pause(); runCatching { subtitlePicker.launch(arrayOf("*/*")) }.onFailure { hint("This phone has no app to pick a file with", 3000) } })) + list.mapIndexed { index, group ->
             Row(trackName(group, "Subtitles ${index + 1}"), isChosen = group.isSelected, onClick = {
                 close()
                 player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)

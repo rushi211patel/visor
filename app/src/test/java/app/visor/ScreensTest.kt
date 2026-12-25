@@ -97,6 +97,21 @@ abstract class ScreensTest(private val theme: String) {
         view.navHome.isActivated = true
         Home(view.home, object : Home.Actions {}).run { showPrivate(Memory.sites); showShield(Engine.Shield.ON) }
         draw(view.root, "home-private")
+
+        // After the first visits, without anything to continue: the picture is a narrow band, and the visits are in view.
+        val used = browser()
+        used.home.root.isVisible = true
+        used.nav.isVisible = true
+        used.navHome.isActivated = true
+        val home = Home(used.home, object : Home.Actions {})
+        val visits = listOf(Memory.Visit("https://archive.org/details/sintel", "Sintel, a short film"), Memory.Visit("https://www.nasa.gov/live", "NASA Live"))
+        home.show(emptyList(), Memory.sites, visits)
+        home.showShield(Engine.Shield.ON)
+        draw(used.root, "home-used")
+        val small = used.home.visor.height
+        home.show(emptyList(), Memory.sites, emptyList())
+        draw(used.root, "home-new-again")
+        assertTrue("$small", used.home.visor.height > small * 2)
     }
 
     @Test fun `each film on the start screen has a cross, and one word clears them all`() {
@@ -299,7 +314,7 @@ abstract class ScreensTest(private val theme: String) {
         Sheet(activity, "Language").show(listOf(Row("Hindi", isChosen = true, onClick = {}), Row("Tamil", onClick = {}), Row("English", "5.1 surround", onClick = {})))
         drawSheet("language")
         Sheet(activity, "Night of the Living Dead", "No video found yet. Start it on the page, and Play and Save appear.")
-            .setTools(Sheet.Tool("Forward", R.drawable.ic_forward, isOn = false) {}, Sheet.Tool("Reload", R.drawable.ic_reload) {}, Sheet.Tool("Add", R.drawable.ic_add) {}, Sheet.Tool("Find", R.drawable.ic_find) {}, Sheet.Tool("Share", R.drawable.ic_share) {})
+            .setTools(Sheet.Tool("Forward", R.drawable.ic_forward, isOn = false) {}, Sheet.Tool("Reload", R.drawable.ic_reload) {}, Sheet.Tool("Add to start screen", R.drawable.ic_add) {}, Sheet.Tool("Find", R.drawable.ic_find) {}, Sheet.Tool("Share", R.drawable.ic_share) {})
             .show(listOf(Row("31", "ads and trackers blocked here", kind = Row.Kind.BANNER, onClick = {}), Row("Desktop site", "Show archive.org as on a computer", R.drawable.ic_desktop, isOn = true, onClick = {}),
                 Row("tabs", kind = Row.Kind.PAIR, pair = listOf(Row("New tab", "Start fresh", R.drawable.ic_add, onClick = {}), Row("Private tab", "Keeps no history", R.drawable.ic_private, onClick = {}))),
                 Row("places", kind = Row.Kind.PAIR, pair = listOf(Row("Videos", "Saved and on phone", R.drawable.ic_film, onClick = {}), Row("History", "Pages you visited", R.drawable.ic_clock, onClick = {}))),
@@ -451,6 +466,36 @@ abstract class ScreensTest(private val theme: String) {
         view.problemLower.isVisible = true
         view.problemLower.text = activity.getString(R.string.play_lower, 720)
         draw(view.root, "problem-lower", 1720, 822)
+    }
+
+    /** A silent phone's button over the film, and the Save button part of the way, upright, sideways and over a page. */
+    @Test fun `a silent phone and a half saved video`() {
+        val words = activity.getString(R.string.sound_on_at, 70)
+        val saving = activity.getString(R.string.save_running, 42)
+        val upright = PlayerBinding.inflate(activity.layoutInflater)
+        upright.title.text = "Sintel"
+        upright.glow!!.showAmbient(picture("sintel"))
+        upright.video.isVisible = false
+        upright.touch.background = film(picture("sintel"))
+        upright.sound.isVisible = true
+        upright.sound.text = words
+        upright.downloadLabel!!.text = saving
+        upright.download.background.level = 4200
+        upright.fitUpright(androidx.core.graphics.Insets.NONE)
+        draw(upright.root, "quiet")
+        val shape = android.content.res.Configuration(activity.resources.configuration).apply { orientation = android.content.res.Configuration.ORIENTATION_LANDSCAPE; uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES }
+        val wide = PlayerBinding.inflate(android.view.LayoutInflater.from(android.view.ContextThemeWrapper(activity.createConfigurationContext(shape), R.style.Theme_Visor)))
+        wide.title.text = "Sintel"
+        wide.sound.isVisible = true
+        wide.sound.text = words
+        wide.download.background.level = 4200
+        wide.touch.background = android.graphics.drawable.BitmapDrawable(activity.resources, picture("sintel"))
+        draw(wide.root, "quiet-wide", 1720, 822)
+        val page = PageControlsBinding.inflate(activity.layoutInflater)
+        page.root.background = android.graphics.drawable.BitmapDrawable(activity.resources, picture("sintel"))
+        page.sound.isVisible = true
+        page.sound.text = words
+        draw(page.root, "quiet-page", 1720, 822)
     }
 
     /** What Visor lays over a page whose video fills the screen. The page's own controls are only hinted at. */

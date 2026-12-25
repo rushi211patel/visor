@@ -130,15 +130,20 @@ class TransferTest {
             assertEquals(false, worker.isAlive)
         }
         Website().use { website ->
-            shelf.saver(website.video, "one film").download(null)
+            var startedAgain = false
+            shelf.saver(website.video, "one film").apply { onStartedAgain = { startedAgain = true } }.download(null)
             assertArrayEquals(film, shelf.offline(website.video, "one film"))
             assertTrue("sent ${website.sent}", website.sent.get() < film.size * 0.8)
+            assertEquals(false, startedAgain)
         }
         // The same name, but a file of another size.
         val other = film.copyOf(9 shl 20).also { it.reverse() }
         Website(film = other).use { website ->
-            shelf.saver(website.video, "one film").download(null)
+            var startedAgain = false
+            shelf.saver(website.video, "one film").apply { onStartedAgain = { startedAgain = true } }.download(null)
             assertArrayEquals(other, shelf.offline(website.video, "one film"))
+            // So that whoever is watching it being saved learns why it began again.
+            assertEquals(true, startedAgain)
         }
     }
 

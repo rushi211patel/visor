@@ -1,6 +1,7 @@
 package app.visor
 
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.SystemClock
 import android.view.LayoutInflater
 import android.view.View
@@ -45,6 +46,8 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
     var isEmpty = false
         private set
     var onEmpty: () -> Unit = {}
+    /** A copy has been made for the phone, at [place] when that worked. */
+    var copied: (said: String, place: Uri?) -> Unit = { said, _ -> tell(said) }
     /** Opens the page that a video is from, where a fresh link waits. */
     var openPage: (url: String, isPrivate: Boolean) -> Unit = { _, _ -> }
 
@@ -87,15 +90,16 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
             Download.STATE_FAILED -> {
                 val trouble = Memory.trouble(id)
                 if (trouble == Downloads.Trouble.LINK && video.page.startsWith("http"))
-                    item(Kind.WAITING, "Its link has expired. Open its page, start the video and tap Save" + if (video.kind == "file" && percent >= 1) ". It goes on from ${percent.toInt()}%." else " again.", R.drawable.ic_globe, "Open the page of") { openPage(video.page, video.isPrivate) }
+                    item(Kind.WAITING, "Its link has expired. Open its page, start the video and tap Save" + if (video.kind == "file" && percent >= 1) ". It goes on from ${percent.toInt()}%." else if (percent >= 1) " again. It starts from the beginning." else " again.", R.drawable.ic_globe, "Open the page of") { openPage(video.page, video.isPrivate) }
                 else item(Kind.WAITING, "Stopped at ${percent.toInt()}%. " + reason(trouble), R.drawable.ic_reload, "Try again to save") { paces -= id; Downloads.start(download.request) }
             }
-            Download.STATE_STOPPED -> if (download.stopReason == NO_SPACE) item(Kind.WAITING, "Paused at ${percent.toInt()}%. Your phone is almost full. Free some space, then continue.", R.drawable.ic_download, "Continue saving") { paces -= id; if (Downloads.hasRoom) Downloads.resume(id) else tell("There is still too little free space.") }
-                else item(Kind.WAITING, "Paused at ${percent.toInt()}%", R.drawable.ic_download, "Continue saving") { paces -= id; Downloads.resume(id) }
+            Download.STATE_STOPPED -> if (download.stopReason == NO_SPACE) item(Kind.WAITING, "Paused at ${percent.toInt()}%. Your phone is almost full. Free some space, then continue.", R.drawable.ic_play, "Continue saving") { paces -= id; if (Downloads.hasRoom) Downloads.resume(id) else tell("There is still too little free space.") }
+                else item(Kind.WAITING, "Paused at ${percent.toInt()}%", R.drawable.ic_play, "Continue saving") { paces -= id; Downloads.resume(id) }
             Download.STATE_QUEUED -> item(Kind.WAITING, "Waiting for its turn or for a connection", R.drawable.ic_pause, "Pause saving") { Downloads.pause(id) }
             else -> {
                 val pace = paces.getOrPut(id) { Pace() }.apply { add(SystemClock.elapsedRealtime(), download.bytesDownloaded, percent) }
-                item(Kind.NOW, "${percent.toInt()}%, " + (pace.describe() ?: "${readableSize(download.bytesDownloaded)} so far"), R.drawable.ic_pause, "Pause saving") { Downloads.pause(id) }
+                val progress = "${percent.toInt()}%, " + (pace.describe() ?: "${readableSize(download.bytesDownloaded)} so far")
+                item(Kind.NOW, if (id in Downloads.startedAgain) "Started over, as the website changed it. $progress" else progress, R.drawable.ic_pause, "Pause saving") { Downloads.pause(id) }
             }
         }
     }
@@ -103,7 +107,7 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
     private fun reason(trouble: Downloads.Trouble) = when (trouble) {
         Downloads.Trouble.LINK -> "The website no longer hands it over. Save it once more from its page."
         Downloads.Trouble.SPACE -> "Your phone is full. Free some space, then try again."
-        Downloads.Trouble.CONNECTION -> "The website or your internet did not answer. Trying again goes on from there."
+        Downloads.Trouble.CONNECTION -> "The website or your internet did not answer. Visor tries again by itself when the internet is back."
         else -> "Try again, or save it once more from its page."
     }
 
@@ -121,9 +125,9 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         return Item(Kind.FILM, video.title, detail, download, if (length > 0) (position * 100 / length).toInt() else 0, if (video.isAudio) R.drawable.ic_audio else R.drawable.ic_film)
     }
 
-    /** The other films that are ready come after it by name, so the episodes of a series follow each other. */
+    /** The other films that are ready come with it, in the order of the screen, for the player's previous and next. */
     fun play(download: Download, /** From "Continue watching", which goes on where the film was. */ continues: Boolean = false) {
-        val list = Downloads.all().filter { it.state == Download.STATE_COMPLETED && it.request.id !in leaving }.map { PlayerActivity.Item(Downloads.video(it.request), it.request) }.sortedBy { PhoneVideos.inOrder(it.video.title) }
+        val list = Downloads.all().filter { it.state == Download.STATE_COMPLETED && it.request.id !in leaving }.map { PlayerActivity.Item(Downloads.video(it.request), it.request) }
         val item = list.firstOrNull { it.key == download.request.id } ?: PlayerActivity.Item(Downloads.video(download.request), download.request)
         item.continues = continues
         PlayerActivity.open(activity, item.apply { list.forEach { it.list = list } })
@@ -140,7 +144,7 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
             if (isDone) Row("Play", icon = R.drawable.ic_play, onClick = { sheet.close(); play(download) }) else null,
             if (isDone) copyRow(download, video, sheet) else null,
             if (isDone) Row("Rename", icon = R.drawable.ic_text, onClick = { sheet.close(); rename(download, video) }) else null,
-            if (lower > 0) Row("Save in ${lower}p instead", if (quality != null) "Smaller and less sharp than $quality" else "Smaller and less sharp", R.drawable.ic_download, onClick = { sheet.close(); paces -= download.request.id; Downloads.saveLower(download) { if (!activity.isDestroyed) tell(it) } }) else null,
+            if (lower > 0) Row("Save in ${lower}p instead", "Starts again, smaller and less sharp" + if (quality != null) " than $quality" else "", R.drawable.ic_download, onClick = { sheet.close(); paces -= download.request.id; Downloads.saveLower(download) { if (!activity.isDestroyed) tell(it) } }) else null,
             if (!isDone && video.page.startsWith("http")) Row("Open its page", icon = R.drawable.ic_globe, onClick = { sheet.close(); openPage(video.page, video.isPrivate) }) else null,
             Row(if (isDone) "Delete" else "Cancel", if (isDone) "Frees ${readableSize(download.bytesDownloaded)}" else "Stops saving and removes the part that is here", R.drawable.ic_delete, onClick = { sheet.close(); askToRemove(download, video) }),
         ))
@@ -210,7 +214,8 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         val id = download.request.id
         if (id in copies) return
         copies[id] = 0
-        Export.toPhone(download.request, language, download.bytesDownloaded, { copies[id] = it }) { message -> copies.remove(id); if (!activity.isDestroyed) tell(message) }
+        var place: Uri? = null
+        Export.toPhone(download.request, language, download.bytesDownloaded, { copies[id] = it }, { place = it }) { message -> copies.remove(id); if (!activity.isDestroyed) copied(message, place) }
     }
 
     private inner class Items : ListAdapter<Item, RecyclerView.ViewHolder>(object : DiffUtil.ItemCallback<Item>() {

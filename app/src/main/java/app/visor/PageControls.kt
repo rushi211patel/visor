@@ -25,6 +25,9 @@ fun speedName(speed: Float) = if (speed == 1f) "Normal" else "${speed.toString()
 private val HEADPHONES = setOf(AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_USB_HEADSET,
     AudioDeviceInfo.TYPE_HEARING_AID, AudioDeviceInfo.TYPE_BLE_HEADSET)
 
+/** How long something that can be tapped stays over a film. Longer for whoever needs it, as set in Android's accessibility settings. */
+fun Context.offerTime(): Long = getSystemService(AccessibilityManager::class.java).getRecommendedTimeoutMillis(8000, AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS).toLong()
+
 /** A slide up or down on a film: brightness on its left half and volume on its right. The same in Visor's own player and over the video of a page. */
 class Levels(private val activity: ComponentActivity) {
     private val sound = activity.getSystemService(AudioManager::class.java)
@@ -33,6 +36,11 @@ class Levels(private val activity: ComponentActivity) {
     /** The volume as it was before the user touched it, and where it came out then. */
     private var volumeBefore = -1f
     private var wasOnHeadphones = false
+
+    /** What to say about the sound of a film that begins. With [use], the phone was left silent, and stays so unless that is called. */
+    class Sound(val words: String, val use: (() -> Unit)? = null)
+
+    val isSilent get() = volume() == 0f
 
     fun begin(isLeft: Boolean) {
         isBrightness = isLeft
@@ -47,16 +55,26 @@ class Levels(private val activity: ComponentActivity) {
         return "${if (isBrightness) "Brightness" else "Volume"} ${(level * 100).toInt()}%"
     }
 
-    /** Sets brightness and volume as they were left over the last video. Returns what to say when the volume changed, or null. */
-    fun restore(): String? {
+    /**
+     * Sets brightness and volume as they were left over the last video. Returns what to say when the volume changed, or null.
+     * A phone that was turned down to nothing stays silent, so that no film is ever loud where quiet was wanted.
+     */
+    fun restore(): Sound? {
         wasOnHeadphones = isOnHeadphones()
-        var said: String? = null
+        var said: Sound? = null
         if (Memory.keepsLevels) {
             Memory.brightness.takeIf { it >= 0 }?.let(::setBrightness)
-            Memory.volume(wasOnHeadphones).takeIf { it >= 0 }?.let { wanted ->
+            Memory.volume(wasOnHeadphones).takeIf { it > 0 }?.let { wanted ->
                 val before = volume()
-                setVolume(wanted)
-                if (volume() != before) said = "Volume ${Math.round(volume() * 100)}%, as you left it"
+                if (before == 0f) {
+                    said = Sound(activity.getString(R.string.sound_on_at, Math.round(wanted * 100))) {
+                        // Not once headphones came or went, which would put the speaker's level into the ears.
+                        if (isSilent && isOnHeadphones() == wasOnHeadphones) { setVolume(wanted); volumeBefore = volume() }
+                    }
+                } else {
+                    setVolume(wanted)
+                    if (volume() != before) said = Sound("Volume ${Math.round(volume() * 100)}%, as you left it")
+                }
             }
         }
         volumeBefore = volume()
@@ -116,6 +134,7 @@ class PageControls(private val activity: ComponentActivity, private val frame: P
 
     private val hideButtons = Runnable { show(false) }
     private val hideHint = Runnable { view.hint.isVisible = false }
+    private val withdrawSound = Runnable { view.sound.isVisible = false }
 
     init {
         view.lock.setOnClickListener { lock(true) }
@@ -134,6 +153,7 @@ class PageControls(private val activity: ComponentActivity, private val frame: P
         view.root.isVisible = next != null
         view.root.removeCallbacks(hideButtons)
         hideHint.run()
+        forgetSound()
         if (isLocked) { isLocked = false; activity.requestedOrientation = wayBeforeLock }
         isFilled = false
         canFill = false
@@ -143,7 +163,20 @@ class PageControls(private val activity: ComponentActivity, private val frame: P
         // Whatever the page said before this moment may be lost, so it is asked once more.
         next.postMessage(JSONObject())
         show(true)
-        restored?.let(::hint)
+        restored?.let(::tell)
+    }
+
+    private fun tell(sound: Levels.Sound) {
+        val use = sound.use ?: return hint(sound.words)
+        view.sound.text = sound.words
+        view.sound.setOnClickListener { use(); forgetSound() }
+        view.sound.isVisible = true
+        view.root.postDelayed(withdrawSound, activity.offerTime())
+    }
+
+    private fun forgetSound() {
+        view.root.removeCallbacks(withdrawSound)
+        withdrawSound.run()
     }
 
     /** For when Visor leaves the screen while the video still fills it. */
@@ -178,10 +211,14 @@ class PageControls(private val activity: ComponentActivity, private val frame: P
         view.unlock.isVisible = (on || stays) && isLocked
         view.root.removeCallbacks(hideButtons)
         if (on) view.root.postDelayed(hideButtons, SHOWN)
+        // The volume was turned up meanwhile, with the phone's own buttons.
+        if (view.sound.isVisible && !levels.isSilent) forgetSound()
         label()
     }
 
     private fun hint(text: String) {
+        // Both belong to the same place.
+        forgetSound()
         view.root.removeCallbacks(hideHint)
         view.hint.text = text
         view.hint.isVisible = true

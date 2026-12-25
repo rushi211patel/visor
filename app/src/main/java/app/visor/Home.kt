@@ -1,13 +1,17 @@
 package app.visor
 
 import android.net.Uri
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
+import androidx.core.view.setPadding
 import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
 import app.visor.History.Companion.toRow
 import app.visor.databinding.HomeBinding
 import app.visor.databinding.HomeFilmBinding
@@ -77,7 +81,8 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
         view.title.text = context.headline(context.getString(R.string.ask_light), context.getString(R.string.ask_heavy), "\n")
         view.note.isVisible = false
         view.visor.isVisible = true
-        fillHero(films.firstOrNull())
+        // Whoever has been to a page knows what Visor does. Then the pages visited lately matter more than the large picture.
+        fillHero(films.firstOrNull(), isUsed = visited.isNotEmpty())
         fillSites(sites)
         fillFilms(films.drop(1))
         view.visited.isVisible = visited.isNotEmpty()
@@ -113,12 +118,14 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
     }
 
     /** The film watched last. Without one, a word about what Visor does. */
-    private fun fillHero(film: Memory.Film?) {
+    private fun fillHero(film: Memory.Film?, isUsed: Boolean) {
+        val isSmall = film == null && isUsed
+        shapeHero(isSmall)
         val context = view.root.context
         val still = film?.let { Pictures.of(it.key) }
         if (still != null) view.heroPicture.setImageBitmap(still) else view.heroPicture.setImageResource(R.drawable.scene)
         view.heroTitle.text = film?.title ?: context.getString(R.string.first_title)
-        view.left.text = film?.left ?: context.getString(R.string.first_detail)
+        view.left.text = film?.left ?: if (isSmall) "" else context.getString(R.string.first_detail)
         view.left.isVisible = view.left.text.isNotEmpty()
         view.heroProgress.isVisible = film != null && film.part > 0
         view.heroProgress.progress = ((film?.part ?: 0f) * 100).toInt()
@@ -130,6 +137,21 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
         view.remove.isVisible = film != null
         view.remove.contentDescription = film?.let { "Remove ${it.title}" }
         view.remove.setOnClickListener { film?.let(actions::forget) }
+    }
+
+    /** As large as a poster, or a narrow band that still opens the search. */
+    private fun shapeHero(isSmall: Boolean) {
+        val density = view.root.resources.displayMetrics.density
+        fun dp(size: Int) = (size * density).toInt()
+        val height = dp(if (isSmall) 104 else 224)
+        if (view.visor.layoutParams.height == height) return
+        view.visor.updateLayoutParams { this.height = height }
+        val place = Gravity.END or if (isSmall) Gravity.CENTER_VERTICAL else Gravity.BOTTOM
+        view.heroPlay.updateLayoutParams<FrameLayout.LayoutParams> { width = dp(if (isSmall) 52 else 64); this.height = width; gravity = place; setMargins(dp(18), dp(18), dp(18), dp(18)) }
+        view.heroPlay.setPadding(dp(if (isSmall) 14 else 19))
+        view.heroWords.updateLayoutParams<FrameLayout.LayoutParams> { gravity = if (isSmall) Gravity.CENTER_VERTICAL else Gravity.BOTTOM }
+        view.heroWords.updatePadding(bottom = if (isSmall) 0 else dp(20))
+        view.heroTitle.textSize = if (isSmall) 19f else 25f
     }
 
     private fun fillFilms(films: List<Memory.Film>) {

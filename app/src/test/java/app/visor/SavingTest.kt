@@ -272,6 +272,18 @@ class SavingTest {
         Downloads.manager.minRetryCount = 5
     }
 
+    @Test fun `what got no answer goes on by itself once the internet is back`() {
+        Downloads.manager.minRetryCount = 0
+        var isDown = true
+        site.answer = { if (isDown && "hls-1080-1.ts" in it.path) Answer(500) else null }
+        save(stream("hls.m3u8", "hls"))
+        failed()
+        isDown = false
+        Downloads.retryAfterConnection()
+        waitFor("it to be saved") { Downloads.all().singleOrNull()?.state == Download.STATE_COMPLETED }
+        Downloads.manager.minRetryCount = 5
+    }
+
     @Test fun `a lower quality is saved only after someone asked for it`() {
         Downloads.manager.minRetryCount = 0
         site.answer = { if ("hls-1080-1.ts" in it.path) Answer(500) else null }
@@ -363,6 +375,20 @@ class SavingTest {
             waitFor("an answer") { said.isNotEmpty() }
             return said
         }
+        var placed: Uri? = null
+        fun saveAt(sent: Int): String {
+            var said = ""
+            placed = null
+            val response = org.mozilla.geckoview.WebResponse.Builder("https://a.example/paper.pdf").addHeader("Content-Length", "10").body(java.io.ByteArrayInputStream(ByteArray(sent))).build()
+            Export.save(response, { placed = it }) { said = it }
+            waitFor("an answer") { said.isNotEmpty() }
+            return said
+        }
+        // Where it is, for "Open", and nothing when it did not arrive.
+        saveAt(10)
+        assertTrue(placed != null)
+        saveAt(4)
+        assertEquals(null, placed)
         assertEquals("Saved in the Download folder", save(10, 10))
         assertEquals("The website did not send all of the file. Try again.", save(10, 4))
         // The length of a packed answer is that of the parcel, so it says nothing about the file.

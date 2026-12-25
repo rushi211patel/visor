@@ -16,6 +16,7 @@
     <!-- The strongest contrast to the background, for the one thing that stands out without being orange. -->
     <color name="solid">#131316</color>
     <color name="on_solid">#FFFFFF</color>
+    <color name="solid_fill">#3DFFFFFF</color>
     <color name="on_solid_accent">#FF9A7A</color>
     <!-- Orange as words or thin lines, dark enough to read on the light background. -->
     <color name="accent_text">#B0360B</color>

@@ -37,11 +37,18 @@ class PartsDownloader(private val item: MediaItem, private val source: CacheData
     private val running = CopyOnWriteArrayList<ProgressiveDownloader>()
     private val key = item.localConfiguration!!.run { customCacheKey ?: uri.toString() }
     @Volatile private var isCanceled = false
+    /** Told when what was saved before no longer fits what the website hands over, so that it begins again. */
+    var onStartedAgain: () -> Unit = {}
 
     override fun download(listener: Downloader.ProgressListener?) {
         val size = measure()
         // Another file has taken the place of the one that was begun. Halves of two films make none.
-        source.cache!!.run { if (size > 0 && ContentMetadata.getContentLength(getContentMetadata(key)).let { it != C.LENGTH_UNSET.toLong() && it != size } || !isStillTheSame(size)) removeResource(key) }
+        source.cache!!.run {
+            if (size > 0 && ContentMetadata.getContentLength(getContentMetadata(key)).let { it != C.LENGTH_UNSET.toLong() && it != size } || !isStillTheSame(size)) {
+                if (getCachedSpans(key).isNotEmpty()) onStartedAgain()
+                removeResource(key)
+            }
+        }
         if (size > SMALLEST_PART) try { downloadParts(size, listener) } catch (_: IOException) {
             // Some websites accept only one connection. It goes on with what is missing, once the website has noticed that the others are gone.
             if (!isCanceled) Thread.sleep(1000)

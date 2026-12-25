@@ -305,6 +305,11 @@ class VisorTest : PhoneTest() {
         picture("phone-player")
         onScreen { (player.get(screen) as ExoPlayer).run { seekTo(duration - 300) } }
         waitFor("the next episode by itself") { title().takeIf { it == "Show 2" && (player.get(screen) as ExoPlayer).currentPosition > 300 } }
+        // After the last one, the big button plays it again, and really plays.
+        onScreen { (player.get(screen) as ExoPlayer).run { seekTo(duration - 300) } }
+        val button = waitFor("the offer to play again") { screen.findViewById<View>(R.id.play).takeIf { it.contentDescription == "Play again" } }
+        onScreen { button.performClick() }
+        waitFor("it to play from the start") { (player.get(screen) as ExoPlayer).takeIf { it.isPlaying && it.currentPosition > 100 && it.currentPosition < it.duration - 300 } }
         onScreen { screen.finish() }
         note("Listed and played videos from the phone, and the next episode started by itself")
     }

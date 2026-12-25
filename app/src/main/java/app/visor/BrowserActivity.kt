@@ -128,6 +128,7 @@ class BrowserActivity : ComponentActivity() {
         home = Home(view.home, homeActions)
         history = History(this, historyActions)
         saved = Saved(view.videos.saved, this, { tell(it) }, ::offerUndo)
+        saved.copied = ::tellSaved
         saved.openPage = { url, isPrivate -> load(homeTab(isPrivate), url) }
         videos = Videos(view.videos, this, saved) { tell(it) }
         videos.findVideo = { goHome() }
@@ -838,8 +839,10 @@ class BrowserActivity : ComponentActivity() {
             if (foundTitle.text != title) foundTitle.text = title
             foundSmallText.text = title
             foundSmall.contentDescription = title
-            foundDetail.text = first.describe()
-            foundOptions.contentDescription = "Options, ${first.describe()}"
+            val detail = if (!Found.isLooking(tab.number, first)) first.describe()
+                else first.offered.firstOrNull()?.let { "${it}p so far · looking for better" } ?: "Looking for a better quality…"
+            foundDetail.text = detail
+            foundOptions.contentDescription = "Options, $detail"
             foundSave.isVisible = !first.live
         }
         if (videos.isEmpty() && note != Found.Note.NONE) {
@@ -879,7 +882,15 @@ class BrowserActivity : ComponentActivity() {
         home.showShield(Engine.shield)
     }
 
-    private fun fillTabs() = openTabs.show(Tabs.pages, Tabs.closed, tab, resources.configuration.screenWidthDp, Memory.sites)
+    private fun fillTabs() {
+        // The button says which kind of tab it opens. When every tab is private it is the only one: the second would do the same.
+        val allPrivate = Memory.has(Memory.Rule.PRIVATE)
+        val name = getString(if (allPrivate) R.string.new_private_tab else R.string.new_tab)
+        view.newTabLabel.text = name
+        view.newTab.contentDescription = name
+        view.newPrivate.isVisible = !allPrivate
+        openTabs.show(Tabs.pages, Tabs.closed, tab, resources.configuration.screenWidthDp, Memory.sites)
+    }
 
     /** Goes on where the film stopped: from the phone, from the link that is still known, or on its page. */
     private fun continueFilm(film: Memory.Film) {
@@ -1061,7 +1072,22 @@ class BrowserActivity : ComponentActivity() {
         }
         val name = Export.nameOf(Export.header(response, "content-disposition"), response.uri)
         // The file waits for an answer, and is let go when there is none.
-        tell("Save $name?", "Save", { runCatching { response.body?.close() } }) { tell("Saving"); Export.save(response) { if (!isDestroyed) tell(it) } }
+        tell("Save $name?", "Save", { runCatching { response.body?.close() } }) { tell("Saving"); keep(response) }
+    }
+
+    /** Saves a file that a website handed over, and then offers to open it. */
+    private fun keep(response: WebResponse) {
+        var place: Uri? = null
+        Export.save(response, { place = it }) { if (!isDestroyed) tellSaved(it, place) }
+    }
+
+    /** With "Open", so that nobody has to go looking. An app's installer is left to the phone's own files, never one tap from a website. */
+    private fun tellSaved(said: String, place: Uri?) {
+        val type = place?.let { runCatching { contentResolver.getType(it) }.getOrNull() }
+        if (type == null || type == "application/vnd.android.package-archive") return tell(said)
+        tell(said, "Open") {
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(place, type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }.onFailure { tell("No app on this phone can open it.") }
+        }
     }
 
     // Sheets
@@ -1117,7 +1143,7 @@ class BrowserActivity : ComponentActivity() {
     private fun savePicture(from: Tab, url: String) {
         val question = WebRequest.Builder(url).referrer(from.url).build()
         GeckoWebExecutor(Engine.runtime).fetch(question, if (from.isPrivate) GeckoWebExecutor.FETCH_FLAGS_PRIVATE else GeckoWebExecutor.FETCH_FLAGS_NONE)
-            .accept({ answer -> if (answer != null) Export.save(answer) { if (!isDestroyed) tell(it) } }, { tell("The website did not hand over this picture.") })
+            .accept({ answer -> if (answer != null) keep(answer) }, { tell("The website did not hand over this picture.") })
     }
 
     private fun share(url: String) = startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), null))
@@ -1129,7 +1155,8 @@ class BrowserActivity : ComponentActivity() {
         val sheet = Sheet(this, "Tabs")
         val last = Tabs.closed.firstOrNull()
         sheet.show(listOfNotNull(
-            Row("New tab", icon = R.drawable.ic_add, onClick = { sheet.close(); goHome(Memory.has(Memory.Rule.PRIVATE)) }),
+            // While every tab is private, there is only the one kind.
+            if (Memory.has(Memory.Rule.PRIVATE)) null else Row("New tab", icon = R.drawable.ic_add, onClick = { sheet.close(); goHome(false) }),
             Row("New private tab", "Keeps no history, cookies or sign-ins", R.drawable.ic_private, onClick = { sheet.close(); goHome(true) }),
             last?.let { Row("Open the last closed tab", it.name, R.drawable.ic_undo, onClick = { sheet.close(); tabActions.reopen(it) }) },
             if (screen == Screen.WEB && !tab.isHome) Row("Close this tab", icon = R.drawable.ic_close, onClick = { sheet.close(); closeForNow(listOf(tab)) }) else null,
@@ -1159,7 +1186,7 @@ class BrowserActivity : ComponentActivity() {
             sheet.setTools(
                 Sheet.Tool("Forward", R.drawable.ic_forward, isOn = tab.canGoForward) { tab.session.goForward() },
                 if (tab.progress < 100) Sheet.Tool("Stop", R.drawable.ic_close) { tab.session.stop() } else Sheet.Tool("Reload", R.drawable.ic_reload) { tab.prepare(tab.url); tab.session.reload() },
-                Sheet.Tool(if (kept == null) "Add" else "Added", if (kept == null) R.drawable.ic_add else R.drawable.ic_check) {
+                Sheet.Tool(if (kept == null) "Add to start screen" else "On start screen", if (kept == null) R.drawable.ic_add else R.drawable.ic_check) {
                     if (kept != null) return@Tool removeSite(kept)
                     val sites = Memory.sites
                     keepSites(sites + Memory.Visit(tab.url, Home.siteName(tab.url)))
@@ -1175,8 +1202,9 @@ class BrowserActivity : ComponentActivity() {
             else Row(tab.blocker?.badgeText.orEmpty().ifEmpty { "0" }, "ads and trackers blocked here", kind = Row.Kind.BANNER, onClick = choose { go(Screen.PROTECTION) }),
             if (!tab.url.startsWith("http")) null
             else Row("Desktop site", "Show ${tab.host} as on a computer", R.drawable.ic_desktop, isOn = tab.isDesktop, onClick = choose(::switchDesktop)),
-            Row("tabs", kind = Row.Kind.PAIR, pair = listOf(
-                Row("New tab", "Start fresh", R.drawable.ic_add, onClick = choose { goHome(Memory.has(Memory.Rule.PRIVATE)) }),
+            if (Memory.has(Memory.Rule.PRIVATE)) Row("New private tab", "Keeps no history, cookies or sign-ins", R.drawable.ic_private, onClick = choose { goHome(true) })
+            else Row("tabs", kind = Row.Kind.PAIR, pair = listOf(
+                Row("New tab", "Start fresh", R.drawable.ic_add, onClick = choose { goHome(false) }),
                 Row("Private tab", "Keeps no history", R.drawable.ic_private, onClick = choose { goHome(true) }),
             )),
             Row("places", kind = Row.Kind.PAIR, pair = listOf(
@@ -1200,7 +1228,7 @@ class BrowserActivity : ComponentActivity() {
 
     private fun chooseTextSize(done: () -> Unit = {}) {
         val sheet = Sheet(this, "Text size of websites", "Visor's own text follows the size you chose in Android.").onClose(done)
-        sheet.show(listOf(80, 90, 100, 110, 125, 150).map { size -> Row(if (size == 100) "Normal" else "$size%", isChosen = size == Memory.textSize, onClick = { sheet.close(); Memory.textSize = size; Engine.applyTextSize() }) })
+        sheet.show(listOf(80, 90, 100, 110, 125, 150).map { size -> Row("$size%", if (size == 100) "Normal" else "", isChosen = size == Memory.textSize, onClick = { sheet.close(); Memory.textSize = size; Engine.applyTextSize() }) })
     }
 
     /** Says why there is no orange card, for whoever looks for it here. */

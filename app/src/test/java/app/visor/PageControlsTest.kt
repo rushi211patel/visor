@@ -123,6 +123,32 @@ class PageControlsTest {
         assertEquals(-1f to 2, brightness to volume)
     }
 
+    @Test fun `a silent phone stays silent until its button is tapped`() {
+        slide(1400, 600, 1400, 300)
+        val loud = volume
+        controls.follow(null)
+        sound.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0)
+        controls.follow(port)
+        assertEquals(0, volume)
+        assertTrue(view.sound.isVisible)
+        assertEquals("Turn sound on\u00A0·\u00A0${Math.round(loud * 100f / sound.getStreamMaxVolume(AudioManager.STREAM_MUSIC))}%", view.sound.text.toString())
+        view.sound.performClick()
+        assertEquals(loud to false, volume to view.sound.isVisible)
+        // It goes by itself, and the level from before is still the wish.
+        controls.follow(null)
+        sound.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0)
+        controls.follow(port)
+        shadowOf(activity.mainLooper).idleFor(java.time.Duration.ofSeconds(9))
+        assertEquals(0 to false, volume to view.sound.isVisible)
+        controls.follow(null)
+        sound.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0)
+        controls.follow(port)
+        assertTrue(view.sound.isVisible)
+        // The finger sets the volume itself, so there is nothing left to offer.
+        slide(1400, 600, 1400, 300)
+        assertEquals(false, view.sound.isVisible)
+    }
+
     @Test fun `the page keeps slides sideways, slides from the edge, and its own lists`() {
         for (move in listOf({ slide(400, 400, 1200, 430) }, { slide(1400, 20, 1400, 400) }, { slide(1400, 400, 1400, 412) })) {
             move()

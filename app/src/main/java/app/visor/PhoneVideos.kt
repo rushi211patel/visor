@@ -117,6 +117,10 @@ object PhoneVideos {
         return !start(one).isNullOrEmpty() && start(one) == start(other)
     }
 
+    /** Which of [others] is the part that comes after [one], going by name and whatever order they are listed in. */
+    fun <T> nextPart(one: T, others: List<T>, name: (T) -> String): T? =
+        others.filter { isSeries(name(one), name(it)) && inOrder(name(it)) > inOrder(name(one)) }.minByOrNull { inOrder(name(it)) }
+
     /** Fills [view] with a still, at once if it is known and otherwise as soon as Android has made it. */
     fun paint(uri: Uri, view: ImageView) {
         val known = stills[uri]

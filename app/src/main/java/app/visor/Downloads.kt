@@ -5,7 +5,11 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.os.StatFs
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -47,6 +51,8 @@ const val SAVING = "Saving now"
 const val SAVING_PRIVATE = "Saving now. It stays on your phone after the private tab closes."
 /** The answers after which there is something to see in the list of saved videos. */
 val IN_LIST = listOf(SAVING, SAVING_PRIVATE, "This video is already saved.", "This video is being saved already.")
+/** How many times a download that got no answer is tried again by itself. */
+private const val RETRIES = 3
 /** How many connections one download uses. More of them gain little, and some websites refuse them. */
 const val CONNECTIONS = 6
 /** Opens the app at the saved videos. */
@@ -69,7 +75,8 @@ object Downloads {
             val source = source(video, isSaving = true)
             // Each download has its own threads, so a large one never holds up a small one. They end when it does.
             val threads = ThreadPoolExecutor(CONNECTIONS, CONNECTIONS, 5, TimeUnit.SECONDS, LinkedBlockingQueue()).apply { allowCoreThreadTimeOut(true) }
-            WithRoom(if (video.kind == "file") PartsDownloader(request.toMediaItem(), source, Network.source(video, isSaving = true), threads) { Network.sizeInParts(video) } else DefaultDownloaderFactory(source, threads).createDownloader(request))
+            WithRoom(if (video.kind == "file") PartsDownloader(request.toMediaItem(), source, Network.source(video, isSaving = true), threads) { Network.sizeInParts(video) }.apply { onStartedAgain = { startedAgain += request.id } }
+                else DefaultDownloaderFactory(source, threads).createDownloader(request))
         }.apply {
             maxParallelDownloads = 3
             minRetryCount = 5
@@ -83,6 +90,9 @@ object Downloads {
             })
         }
     }
+
+    /** Downloads that had to begin again, because the website changed the file. Said on their card while they run. */
+    val startedAgain: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     /** What to do once a download and its parts are gone. */
     private val afterRemoval = HashMap<String, () -> Unit>()
@@ -150,6 +160,12 @@ object Downloads {
     fun known(video: Video, among: List<Download> = all()): Download? = among.firstOrNull { it.request.uri == Uri.parse(video.url) } ?: among.firstOrNull {
         it.state != Download.STATE_COMPLETED && video.kind == "file" && video.size > 0 && Video.from(it.request.data).run { kind == "file" && size == video.size && fileName == video.fileName && page.isNotEmpty() && page == video.page }
     }
+
+    /** The name under which [add] saves this video, so that its progress can be followed. */
+    fun idOf(from: Video, height: Int): String = from.inQuality(height).let { known(it)?.request?.id ?: nameFor(it.url) }
+
+    /** The download of that name as it stands: the running one where there is one, else the one on the list. */
+    fun of(id: String): Download? = manager.currentDownloads.firstOrNull { it.request.id == id } ?: runCatching { manager.downloadIndex.getDownload(id) }.getOrNull()
 
     /** Starts a download with a picture of at most [height], where [ORIGINAL] is the best there is. No [languages] means all of them. [done] receives a sentence for the user. */
     fun add(from: Video, height: Int = Memory.downloadHeight, languages: Set<String> = emptySet(), done: (String) -> Unit) {
@@ -238,6 +254,7 @@ object Downloads {
         Memory.setPosition(id, 0)
         Memory.forgetFilm(id)
         Memory.setTrouble(id, Trouble.NONE)
+        startedAgain -= id
         Memory.setCopy(id, null)
         Memory.setName(id, null)
     }
@@ -252,9 +269,36 @@ object Downloads {
     /** Whether [bytes] more leave enough free for everything else on the phone. */
     fun fits(bytes: Long) = bytes <= freeSpace - SPACE_KEPT
 
+    /** How often each was tried again by itself, so that a website that keeps refusing is left in peace. */
+    private val retries = HashMap<String, Int>()
+    private var isWatching = false
+
+    /** Looks out for the internet coming back, for as long as Visor is open. */
+    private fun watchConnection() {
+        if (isWatching) return
+        context.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            private var hasInternet = false
+            override fun onCapabilitiesChanged(network: android.net.Network, capabilities: NetworkCapabilities) {
+                // Said many times over while nothing changes, so only the step from without to with counts.
+                val before = hasInternet
+                hasInternet = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                if (hasInternet && !before) retryAfterConnection()
+            }
+            override fun onLost(network: android.net.Network) { hasInternet = false }
+        }, Handler(Looper.getMainLooper()))
+        isWatching = true
+    }
+
+    /** What stopped only because nothing answered goes on by itself, from where it was. */
+    fun retryAfterConnection() = all().filter { it.state == Download.STATE_FAILED && Memory.trouble(it.request.id) == Trouble.CONNECTION }.forEach {
+        // Android refuses this to an app that is not on the screen. Then it happens when Visor is opened again.
+        if (retries.merge(it.request.id, 1, Int::plus)!! <= RETRIES) runCatching { start(it.request) }
+    }
+
     /** Picks up downloads that were interrupted when the phone closed the app, or because it was full. */
     fun continueUnfinished() = runCatching {
         DownloadService.start(context, DownloadsService::class.java)
+        watchConnection()
         // Android may have closed Visor between finishing a download and forgetting its sign-in.
         val leftOver = all().filter { it.state == Download.STATE_COMPLETED && Video.from(it.request.data).run { this != withoutSecrets() } }
         if (leftOver.isNotEmpty()) thread { leftOver.forEach(::forgetSecrets) }

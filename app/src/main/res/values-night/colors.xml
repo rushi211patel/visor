@@ -11,6 +11,7 @@
     <color name="line">#2F2F37</color>
     <color name="solid">#FFFFFF</color>
     <color name="on_solid">#101013</color>
+    <color name="solid_fill">#29101013</color>
     <color name="on_solid_accent">#B0360B</color>
     <color name="accent_text">#FF8A66</color>
     <color name="track">#34343D</color>

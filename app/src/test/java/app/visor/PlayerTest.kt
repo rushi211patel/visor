@@ -108,6 +108,43 @@ class PlayerTest {
         screen.pause().stop().destroy()
     }
 
+    @Test fun `over a silent phone the player offers the sound of before, upright and sideways`() {
+        Memory.keepsLevels = false
+        Memory.keepsLevels = true
+        Memory.setVolume(false, 0.6f)
+        val sound = RuntimeEnvironment.getApplication().getSystemService(android.media.AudioManager::class.java)
+        sound.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 0, 0)
+        val screen = open()
+        val activity = screen.get()
+        fun volume() = sound.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
+        assertEquals(0, volume())
+        assertEquals(true, activity.has(R.id.sound)!!.isVisible)
+        screen.turn("w860dp-h411dp-land")
+        assertEquals(true, activity.has(R.id.sound)!!.isVisible)
+        activity.has(R.id.sound)!!.performClick()
+        assertEquals(Math.round(0.6f * sound.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)), volume())
+        assertEquals(false, activity.has(R.id.sound)!!.isVisible)
+        screen.pause().stop().destroy()
+    }
+
+    @Test fun `the save button tells where saving this video stands`() {
+        fun words(state: Int, percent: Float, stopReason: Int = 0): Pair<String, Int> {
+            val request = androidx.media3.exoplayer.offline.DownloadRequest.Builder("x", android.net.Uri.parse(video.url)).setData(video.toBytes()).build()
+            val progress = androidx.media3.exoplayer.offline.DownloadProgress().apply { percentDownloaded = percent }
+            (Downloads.manager.downloadIndex as androidx.media3.exoplayer.offline.WritableDownloadIndex).putDownload(
+                androidx.media3.exoplayer.offline.Download(request, state, 0, 0, 100, stopReason, androidx.media3.exoplayer.offline.Download.FAILURE_REASON_NONE, progress))
+            val screen = open()
+            val button = screen.get().has(R.id.download)!!
+            val told = screen.get().findViewById<android.widget.TextView>(R.id.download_label).text.toString() to button.background.level
+            assertEquals(told.first, button.contentDescription.toString())
+            screen.pause().stop().destroy()
+            return told
+        }
+        val download = androidx.media3.exoplayer.offline.Download.STATE_STOPPED
+        assertEquals("Paused at 42% · Continue" to 4200, words(download, 42f, PAUSED_BY_USER))
+        assertEquals("Saved" to 0, words(androidx.media3.exoplayer.offline.Download.STATE_COMPLETED, 100f))
+    }
+
     @Test fun `a locked screen has only its unlock button and does not turn`() {
         val screen = open()
         val activity = screen.get()

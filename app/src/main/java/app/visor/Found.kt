@@ -15,6 +15,8 @@ object Found {
         val sessions = HashMap<String, Session>()
         /** Addresses of one film, as a stream and as files. */
         val same = mutableSetOf<Set<String>>()
+        /** Videos for which better qualities are being asked for right now. */
+        val looking = mutableSetOf<String>()
         var isLocked = false
         var isUnknown = false
     }
@@ -48,6 +50,8 @@ object Found {
             "session" -> page.sessions[message.getString("origin")] = Session(message.optString("cookie"), message.optString("authorization"))
             "versions" -> offerVersions(page, url, Video.versions(message))
             "same" -> page.same += message.list("urls").toSet()
+            "looking" -> page.looking += url
+            "looked" -> page.looking -= url
             "about" -> learn(page, message)
             "locked" -> {
                 page.isLocked = true
@@ -136,12 +140,20 @@ object Found {
         page.entries[index] = entry.with(video, message.optBoolean("isPreview"))
     }
 
-    /** Streams first, newest at the top, then files from large to small. */
+    /**
+     * The film comes first. What is not even a third as long as the longest one is an advert or a trailer, and comes after it.
+     * Then streams, the best picture first, and files from large to small. Among equals, the newest is at the top.
+     */
     fun of(tab: Int): List<Video> {
         val page = pages[tab] ?: return emptyList()
-        return page.entries.filter { !it.isPreview && !it.video.isProtected }.map { it.video.copy(sessions = page.sessions + it.video.sessions) }
-            .sortedWith(compareBy<Video> { it.isSilent }.thenBy { it.kind == "file" }.thenByDescending { if (it.kind == "file") it.size else 0 })
+        val videos = page.entries.filter { !it.isPreview && !it.video.isProtected }.map { it.video.copy(sessions = page.sessions + it.video.sessions) }
+        val longest = videos.maxOfOrNull { it.duration } ?: 0
+        return videos.sortedWith(compareBy<Video> { it.isSilent }.thenBy { !it.live && it.duration in 1 until longest / 3 }.thenBy { it.kind == "file" }
+            .thenByDescending { if (it.kind == "file") it.size else (it.offered.firstOrNull() ?: 0).toLong() })
     }
+
+    /** Whether a better quality of [video] may still turn up. */
+    fun isLooking(tab: Int, video: Video) = pages[tab]?.looking?.run { video.url in this || video.asked in this } == true
 
     /** Whether the page in [tab] has a video that Visor can play. */
     fun isReady(tab: Tab) = !tab.isHome && Services.note(tab.host) == null && of(tab.number).isNotEmpty()

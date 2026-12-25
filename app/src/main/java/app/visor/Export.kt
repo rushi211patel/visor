@@ -37,13 +37,13 @@ object Export {
     fun clearLeftovers() { folder.listFiles().orEmpty().filter { it.name.startsWith(COPY) || it.name == "export.mp4" }.forEach { it.delete() } }
 
     /** An ordinary file is copied as it is. A stream becomes one MP4 with the chosen language and no loss of quality. */
-    fun toPhone(request: DownloadRequest, language: String?, bytes: Long, progress: (Int) -> Unit, done: (String) -> Unit) {
+    fun toPhone(request: DownloadRequest, language: String?, bytes: Long, progress: (Int) -> Unit, /** Learns where the copy is, before [done] hears that it is there. */ placed: (Uri) -> Unit = {}, done: (String) -> Unit) {
         val video = Downloads.video(request)
         // A stream is on the phone three times for a moment: in Visor, as one file, and in the gallery.
         if (!Downloads.fits(bytes * (if (video.kind == "file") 1 else 2))) return done("There is not enough free space for a copy.")
         if (video.kind == "file") {
             val source = Downloads.source(video).setUpstreamDataSourceFactory(null).createDataSource()
-            return store(DataSourceInputStream(source, DataSpec.Builder().setUri(request.uri).setKey(request.customCacheKey).build()), fileName(video.title, video.extension()), video.type, video.isAudio, done) { Memory.setCopy(request.id, it.toString()) }
+            return store(DataSourceInputStream(source, DataSpec.Builder().setUri(request.uri).setKey(request.customCacheKey).build()), fileName(video.title, video.extension()), video.type, video.isAudio, done) { Memory.setCopy(request.id, it.toString()); placed(it) }
         }
         // Several copies can be made at the same time.
         val copy = File.createTempFile(COPY, ".mp4", folder)
@@ -67,7 +67,7 @@ object Export {
                     copy.delete()
                     // The picture and the sound are only put into another file. If this phone could not do that, it says so.
                     done(if (changed) "$said. Your phone had to convert it, so the original in Visor is better." else said)
-                }) { Memory.setCopy(request.id, it.toString()) }
+                }) { Memory.setCopy(request.id, it.toString()); placed(it) }
             }
 
             override fun onError(composition: Composition, result: ExportResult, error: ExportException) {
@@ -81,12 +81,12 @@ object Export {
     }
 
     /** Saves a file, such as a document, that a website offered for download. */
-    fun save(response: WebResponse, done: (String) -> Unit) {
+    fun save(response: WebResponse, /** Learns where the file is, before [done] hears that it is there. */ placed: (Uri) -> Unit = {}, done: (String) -> Unit) {
         val body = response.body ?: return done("The website sent an empty file.")
         val type = header(response, "content-type").substringBefore(';').trim()
         // The length of a packed answer is that of the parcel, so it says nothing about the file.
         val length = header(response, "content-encoding").let { if (it.isEmpty() || it.equals("identity", true)) header(response, "content-length").toLongOrNull() else null } ?: 0
-        store(body, nameOf(header(response, "content-disposition"), response.uri), type, null, done, length, fromWeb = true)
+        store(body, nameOf(header(response, "content-disposition"), response.uri), type, null, done, length, fromWeb = true, kept = placed)
     }
 
     fun header(response: WebResponse, name: String) = response.headers.entries.firstOrNull { it.key.equals(name, true) }?.value.orEmpty()

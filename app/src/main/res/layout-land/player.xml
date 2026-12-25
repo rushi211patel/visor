@@ -16,7 +16,7 @@
                 <TextView android:id="@+id/title" style="@style/Text.Title" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginHorizontal="10dp" android:textSize="18sp" android:textColor="@color/white" android:maxLines="1" android:ellipsize="end" />
                 <ImageButton android:id="@+id/lock" style="@style/FilmTool" android:src="@drawable/ic_secure" android:contentDescription="@string/lock" />
                 <ImageButton android:id="@+id/fit" android:contentDescription="@string/fill_screen" style="@style/FilmTool" android:src="@drawable/ic_fit" />
-                <ImageButton android:id="@+id/download" style="@style/FilmTool" android:src="@drawable/ic_download" android:contentDescription="@string/save_offline" />
+                <ImageButton android:id="@+id/download" style="@style/FilmTool" android:background="@drawable/round_film_save" android:src="@drawable/ic_download" android:contentDescription="@string/save_offline" />
                 <ImageButton android:id="@+id/pip" style="@style/FilmTool" android:src="@drawable/ic_pip" android:contentDescription="@string/pip" />
             </LinearLayout>
             <LinearLayout android:id="@+id/centre" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:gravity="center_vertical">
@@ -48,6 +48,9 @@
     </FrameLayout>
     <TextView android:id="@+id/restart" style="@style/Label" android:layout_height="48dp" android:layout_gravity="bottom|start" android:layout_marginBottom="112dp" android:layout_marginStart="24dp" android:paddingHorizontal="16dp" android:background="@drawable/hint"
         android:textSize="14sp" android:textColor="@color/white" android:drawableTint="@color/white" android:stateListAnimator="@animator/press" android:visibility="gone" />
+    <!-- Where the hint is, when the phone was left silent. -->
+    <TextView android:id="@+id/sound" style="@style/Label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="48dp" android:layout_gravity="top|center_horizontal" android:layout_marginTop="66dp"
+        android:paddingHorizontal="16dp" android:paddingVertical="8dp" android:background="@drawable/hint" android:drawableStart="@drawable/ic_sound" android:drawableTint="@color/white" android:maxLines="2" android:textSize="14sp" android:textColor="@color/white" android:accessibilityLiveRegion="polite" android:stateListAnimator="@animator/press" android:visibility="gone" />
     <TextView android:id="@+id/up_next" style="@style/Button" android:layout_height="48dp" android:layout_gravity="bottom|end" android:layout_marginBottom="112dp" android:layout_marginEnd="24dp" android:maxWidth="360dp" android:drawableStart="@drawable/ic_next" android:ellipsize="end" android:visibility="gone" />
     <TextView android:id="@+id/unlock" style="@style/Button" android:layout_height="52dp" android:layout_gravity="bottom|center_horizontal" android:layout_marginBottom="24dp"
         android:drawableStart="@drawable/ic_secure" android:text="@string/unlock" android:visibility="gone" />

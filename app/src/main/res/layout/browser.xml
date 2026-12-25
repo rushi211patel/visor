@@ -58,7 +58,7 @@
 
         <LinearLayout android:id="@+id/tabs_row" android:layout_width="match_parent" android:layout_height="60dp" android:layout_marginBottom="10dp" android:baselineAligned="false" android:visibility="gone">
             <FrameLayout android:id="@+id/new_tab" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@drawable/pill_accent" android:stateListAnimator="@animator/press" android:contentDescription="@string/new_tab">
-                <TextView style="@style/Label" android:drawableStart="@drawable/ic_add" android:text="@string/new_tab" android:textSize="17sp" android:textColor="@color/on_accent" android:drawableTint="@color/on_accent" android:importantForAccessibility="no" />
+                <TextView android:id="@+id/new_tab_label" style="@style/Label" android:drawableStart="@drawable/ic_add" android:text="@string/new_tab" android:textSize="17sp" android:textColor="@color/on_accent" android:drawableTint="@color/on_accent" android:importantForAccessibility="no" />
             </FrameLayout>
             <ImageView android:id="@+id/new_private" android:layout_width="60dp" android:layout_height="match_parent" android:layout_marginStart="10dp" android:scaleType="center" android:background="@drawable/round_card" android:elevation="4dp" android:stateListAnimator="@animator/press"
                 android:src="@drawable/ic_private" android:tint="@color/text" android:clickable="true" android:focusable="true" android:contentDescription="@string/new_private" />
