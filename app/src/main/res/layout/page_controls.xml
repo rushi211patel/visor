@@ -6,7 +6,7 @@
     <LinearLayout android:id="@+id/buttons" android:layout_width="52dp" android:layout_height="wrap_content" android:layout_gravity="end|center_vertical" android:layout_marginEnd="10dp" android:orientation="vertical" android:paddingVertical="4dp" android:background="@drawable/hint">
         <ImageButton android:id="@+id/lock" style="@style/FilmTool" android:background="@drawable/press" android:src="@drawable/ic_secure" android:contentDescription="@string/lock" />
         <ImageButton android:id="@+id/fit" style="@style/FilmTool" android:background="@drawable/press" android:src="@drawable/ic_fit" android:tint="@color/film_tool" android:contentDescription="@string/fill_screen" />
-        <ImageButton android:id="@+id/speed" style="@style/FilmTool" android:background="@drawable/press" android:src="@drawable/ic_speed" android:tint="@color/film_tool" />
+        <ImageButton android:id="@+id/speed" android:contentDescription="@string/speed" style="@style/FilmTool" android:background="@drawable/press" android:src="@drawable/ic_speed" android:tint="@color/film_tool" />
     </LinearLayout>
     <TextView android:id="@+id/unlock" style="@style/Button" android:layout_height="52dp" android:layout_gravity="bottom|center_horizontal" android:layout_marginBottom="24dp"
         android:drawableStart="@drawable/ic_secure" android:text="@string/unlock" android:visibility="gone" />

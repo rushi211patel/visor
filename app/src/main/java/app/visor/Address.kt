@@ -1,6 +1,7 @@
 package app.visor
 
 import android.net.Uri
+import org.mozilla.geckoview.WebRequestError
 import java.net.URLEncoder
 
 /** What was typed in the address field, as an address to open. */
@@ -25,6 +26,13 @@ class Address private constructor(val url: String, /** True when "https://" was 
         private val number = Regex("""\d{1,3}(\.\d{1,3}){3}|localhost""")
         private val search = Regex("""https://([\w-]+\.)*(duckduckgo|google|bing|yahoo|startpage|ecosia|qwant|brave)\.[a-z]{2,3}(\.[a-z]{2})?/.*[?&](q|p|query)=.*""", RegexOption.IGNORE_CASE)
         private val name = Regex("""([\p{L}\p{N}-]+\.)+\p{L}[\p{L}\p{N}-]+""")
+
+        /**
+         * The same page without encryption, to try after [url] did not open. Only for an address that was typed without "https://" and
+         * that nothing answered. A failed handshake means that something did answer, and that someone may be standing in between.
+         */
+        fun withoutEncryption(url: String, guessed: String?, category: Int, code: Int): String? =
+            if (url == guessed && category == WebRequestError.ERROR_CATEGORY_NETWORK && code != WebRequestError.ERROR_OFFLINE) "http://" + url.removePrefix("https://") else null
 
         /** Whether this page shows what someone searched for. Visor never keeps those. */
         fun isSearch(url: String) = search.matches(url)

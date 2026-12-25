@@ -74,7 +74,7 @@
                 </FrameLayout>
                 <TextView android:id="@+id/shield" style="@style/Label" android:layout_height="48dp" android:minWidth="44dp" android:paddingHorizontal="4dp" android:drawablePadding="3dp" android:textSize="13sp"
                     android:background="?android:attr/selectableItemBackgroundBorderless" android:drawableStart="@drawable/ic_shield" />
-                <ImageButton android:id="@+id/tabs" style="@style/Tool" />
+                <ImageButton android:id="@+id/tabs" android:contentDescription="@string/tabs" style="@style/Tool" />
                 <ImageButton android:id="@+id/menu" style="@style/Tool" android:src="@drawable/ic_menu" android:contentDescription="@string/more" />
             </LinearLayout>
 

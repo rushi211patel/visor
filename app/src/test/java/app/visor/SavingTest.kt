@@ -129,7 +129,7 @@ class SavingTest {
             generateSequence { shadowOf(RuntimeEnvironment.getApplication()).nextStartedService }.forEach { wish ->
                 val id = wish.getStringExtra(DownloadService.KEY_CONTENT_ID)
                 when (wish.action) {
-                    DownloadService.ACTION_ADD_DOWNLOAD -> Downloads.manager.addDownload(wish.getParcelableExtra(DownloadService.KEY_DOWNLOAD_REQUEST, DownloadRequest::class.java)!!)
+                    DownloadService.ACTION_ADD_DOWNLOAD -> Downloads.manager.addDownload(androidx.core.content.IntentCompat.getParcelableExtra(wish, DownloadService.KEY_DOWNLOAD_REQUEST, DownloadRequest::class.java)!!)
                     DownloadService.ACTION_REMOVE_DOWNLOAD -> Downloads.manager.removeDownload(id!!)
                     DownloadService.ACTION_SET_STOP_REASON -> Downloads.manager.setStopReason(id, wish.getIntExtra(DownloadService.KEY_STOP_REASON, 0))
                 }
@@ -300,6 +300,91 @@ class SavingTest {
         Downloads.continueUnfinished()
         waitFor("it to be saved") { Downloads.all().single().state == Download.STATE_COMPLETED }
         assertEquals(film.size.toLong(), Downloads.all().single().bytesDownloaded)
+    }
+
+    /** Bytes that no film from another [seed] shares a stretch with. */
+    private fun noise(seed: Long, size: Int = 600_000) = ByteArray(size).also(java.util.Random(seed)::nextBytes)
+
+    private fun bytes(download: Download) = DataSourceInputStream(Downloads.source(Video.from(download.request.data)).setUpstreamDataSourceFactory(null).createDataSource(),
+        DataSpec.Builder().setUri(download.request.uri).setKey(download.request.customCacheKey).build()).use { it.readBytes() }
+
+    /** A download of [video] that the user paused half way. */
+    private fun pausedHalfWay(video: Video): Download {
+        site.gate = CountDownLatch(1)
+        assertEquals(SAVING, save(video))
+        waitFor("a part of it") { Downloads.all().any { it.request.uri == Uri.parse(video.url) && it.bytesDownloaded > 0 } }
+        val id = Downloads.all().first { it.request.uri == Uri.parse(video.url) }.request.id
+        Downloads.pause(id)
+        waitFor("the pause to be heard") { Downloads.manager.currentDownloads.any { it.request.id == id && it.stopReason == PAUSED_BY_USER } }
+        site.gate.countDown()
+        site.gate = CountDownLatch(0)
+        waitFor("it to stop") { Downloads.manager.isIdle }
+        return Downloads.all().first { it.request.id == id }
+    }
+
+    @Test fun `a full phone does not take over a download that the user paused`() {
+        site.answer = { when (it.path) { "/paused.mp4" -> Answer(body = noise(1)); "/running.mp4" -> Answer(body = noise(2)); else -> null } }
+        val paused = pausedHalfWay(Video("${site.one}/paused.mp4", "file", "video/mp4", 600_000, "Paused", "${site.one}/one"))
+        room(100_000_000)
+        site.gate = CountDownLatch(1)
+        // Without a size, nothing speaks against starting it, and the phone is found to be full while it runs.
+        save(Video("${site.one}/running.mp4", "file", "video/mp4", 0, "Running", "${site.one}/two"))
+        fun of(name: String) = Downloads.all().firstOrNull { name in it.request.uri.toString() }
+        waitFor("the running one to stop") { of("running")?.run { state == Download.STATE_STOPPED && stopReason == NO_SPACE } == true }
+        assertEquals(PAUSED_BY_USER, of("paused")!!.stopReason)
+        site.gate.countDown()
+        room(64_000_000_000)
+        Downloads.continueUnfinished()
+        waitFor("the running one to be saved") { of("running")?.state == Download.STATE_COMPLETED }
+        assertEquals(Download.STATE_STOPPED, of("paused")!!.state)
+        assertEquals(paused.bytesDownloaded, of("paused")!!.bytesDownloaded)
+    }
+
+    @Test fun `a paused download never goes on with another film of the same size`() {
+        val (first, second) = noise(3) to noise(4)
+        site.answer = { when (it.path) { "/one/film.mp4" -> Answer(body = first); "/two/film.mp4" -> Answer(body = second); else -> null } }
+        val video = Video("${site.one}/one/film.mp4", "file", "video/mp4", first.size.toLong(), "Film", "${site.one}/films")
+        val old = pausedHalfWay(video)
+        // Under another name it is another video altogether, with a download of its own.
+        assertNull(Downloads.known(video.copy(url = "${site.one}/two/trailer.mp4")))
+        // Under the same name it looks like a fresh link, so what the website hands over decides.
+        assertEquals(SAVING, save(video.copy(url = "${site.one}/two/film.mp4")))
+        waitFor("it to be saved") { Downloads.all().singleOrNull()?.state == Download.STATE_COMPLETED }
+        assertEquals(old.request.id, Downloads.all().single().request.id)
+        assertArrayEquals(second, bytes(Downloads.all().single()))
+    }
+
+    @Test fun `a document that arrives short is not called saved`() {
+        fun save(announced: Int, sent: Int, packed: Boolean = false): String {
+            val response = org.mozilla.geckoview.WebResponse.Builder("https://a.example/paper.pdf").addHeader("Content-Length", "$announced")
+                .apply { if (packed) addHeader("Content-Encoding", "gzip") }.body(java.io.ByteArrayInputStream(ByteArray(sent))).build()
+            var said = ""
+            Export.save(response) { said = it }
+            waitFor("an answer") { said.isNotEmpty() }
+            return said
+        }
+        assertEquals("Saved in the Download folder", save(10, 10))
+        assertEquals("The website did not send all of the file. Try again.", save(10, 4))
+        // The length of a packed answer is that of the parcel, so it says nothing about the file.
+        assertEquals("Saved in the Download folder", save(10, 40, packed = true))
+    }
+
+    @Test fun `a sign-in that was left behind goes at the next start`() {
+        val video = Video("${site.one}/done.mp4", "file", title = "Film", referer = "${site.one}/secret", sessions = mapOf(site.one to Session("id=7")))
+        val request = DownloadRequest.Builder("left-behind", Uri.parse(video.url)).setData(video.toBytes()).build()
+        (Downloads.manager.downloadIndex as androidx.media3.exoplayer.offline.WritableDownloadIndex).putDownload(Download(request, Download.STATE_COMPLETED, 0, 0, 10, 0, 0))
+        Downloads.continueUnfinished()
+        waitFor("the sign-in to be gone") { Video.from(Downloads.find("left-behind")!!.request.data).sessions.isEmpty() }
+        val kept = String(Downloads.find("left-behind")!!.request.data)
+        for (secret in listOf("id=7", "/secret")) assertTrue(kept, secret !in kept)
+    }
+
+    @Test fun `a copy for the phone leaves the room that saving keeps free`() {
+        room(300_000_000)
+        val request = DownloadRequest.Builder("copy", Uri.parse("${site.one}/film.mp4")).setData(Video("${site.one}/film.mp4", "file", title = "Film").toBytes()).build()
+        var said = ""
+        Export.toPhone(request, null, 150_000_000, {}) { said = it }
+        assertEquals("There is not enough free space for a copy.", said)
     }
 
     // Sign-ins

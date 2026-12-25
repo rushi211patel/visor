@@ -20,6 +20,10 @@ import app.visor.databinding.SavedFilmBinding
 /** Saved videos: what is being saved now on top, then the films that are ready, with a picture each. */
 class Saved(private val list: RecyclerView, private val activity: ComponentActivity, private val tell: (String) -> Unit, private val offerUndo: (text: String, undo: () -> Unit, otherwise: () -> Unit) -> Unit) {
     private enum class Kind { NOW, WAITING, HEADING, FILM }
+    private companion object {
+        /** Copies in progress, by download, in percent. A copy goes on when the screen is built anew, so this outlives the screen. */
+        val copies = HashMap<String, Int>()
+    }
     private class Item(val kind: Kind, val title: String = "", val detail: String = "", val download: Download? = null, val percent: Int = 0, val sign: Int = 0, val label: String = "", val onAction: () -> Unit = {}) {
         val id get() = download?.request?.id ?: title
     }
@@ -27,8 +31,6 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
     private val items = Items()
     private val grid = GridLayoutManager(activity, 1)
     private val tick = object : Runnable { override fun run() { fill(Downloads.all()); list.postDelayed(this, 1000) } }
-    /** Copies in progress, by download, in percent. */
-    private val copies = HashMap<String, Int>()
     /** Deleted, but for a moment they can still come back. */
     private val leaving = mutableSetOf<String>()
     /** How far each running download was in the last moments, to say how fast it is and how long it still takes. */

@@ -98,6 +98,9 @@ object Tabs {
     /** Closed since Visor started, the newest first, to open again. Private tabs are never in here. */
     val closed = mutableListOf<Tab>()
 
+    /** A tab that the user opens is private when that was asked for, or when every tab has to be. */
+    fun isPrivate(asked: Boolean) = asked || Memory.has(Memory.Rule.PRIVATE)
+
     /** What the user calls a tab: a page. The start screen is not one. */
     val pages get() = all.filter { !it.isHome }
 

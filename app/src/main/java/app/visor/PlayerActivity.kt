@@ -1,5 +1,6 @@
 package app.visor
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.app.PictureInPictureParams
@@ -91,6 +92,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     companion object {
+        /** The video for the player, and then the one that is on it, so that a screen built anew goes on with it. Gone when the player closes. */
         private var next: Item? = null
         /** The film on the start screen, until the app closes. */
         var last: Item? = null
@@ -139,7 +141,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /** The list of open apps shows a picture of each. A private film stays out of it. */
-    private fun hidePrivate() { if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!item.isPrivate) }
+    private fun hidePrivate() = keepOutOfRecents(item.isPrivate)
 
     // Upright and full screen
 
@@ -405,6 +407,7 @@ class PlayerActivity : ComponentActivity() {
         asking?.close()
         player.release()
         item = to
+        next = to
         keep(to)
         hidePrivate()
         problem = null
@@ -564,7 +567,7 @@ class PlayerActivity : ComponentActivity() {
         val width = minOf(720, surface.width)
         val picture = Bitmap.createBitmap(width, maxOf(1, width * surface.height / surface.width), Bitmap.Config.ARGB_8888)
         val key = item.key
-        runCatching { PixelCopy.request(surface, picture, { result -> if (result == PixelCopy.SUCCESS) { Pictures.keep(key, picture); if (item.key == key) showGlow() } }, main) }
+        runCatching { PixelCopy.request(surface, picture, { result -> if (result == PixelCopy.SUCCESS) Pictures.keepLater(key, picture) { if (item.key == key) showGlow() } }, main) }
     }
 
     override fun onStart() {
@@ -594,6 +597,8 @@ class PlayerActivity : ComponentActivity() {
         main.removeCallbacks(withdrawOffer)
         hand.disable()
         player.release()
+        // Unless another video has been handed over meanwhile.
+        if (isFinishing && next === item) next = null
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -647,6 +652,8 @@ class PlayerActivity : ComponentActivity() {
         })
     }
 
+    // A screen reader sends a plain click, which has its own listener. A touch must not click a second time.
+    @SuppressLint("ClickableViewAccessibility")
     private fun connectGestures() {
         var isAdjusting = false
         /** Where a slide sideways leads to, or -1. */

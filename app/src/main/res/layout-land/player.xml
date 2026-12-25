@@ -15,7 +15,7 @@
                 <ImageButton android:id="@+id/back" style="@style/FilmTool" android:src="@drawable/ic_back" android:contentDescription="@string/back" />
                 <TextView android:id="@+id/title" style="@style/Text.Title" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginHorizontal="10dp" android:textSize="18sp" android:textColor="@color/white" android:maxLines="1" android:ellipsize="end" />
                 <ImageButton android:id="@+id/lock" style="@style/FilmTool" android:src="@drawable/ic_secure" android:contentDescription="@string/lock" />
-                <ImageButton android:id="@+id/fit" style="@style/FilmTool" android:src="@drawable/ic_fit" />
+                <ImageButton android:id="@+id/fit" android:contentDescription="@string/fill_screen" style="@style/FilmTool" android:src="@drawable/ic_fit" />
                 <ImageButton android:id="@+id/download" style="@style/FilmTool" android:src="@drawable/ic_download" android:contentDescription="@string/save_offline" />
                 <ImageButton android:id="@+id/pip" style="@style/FilmTool" android:src="@drawable/ic_pip" android:contentDescription="@string/pip" />
             </LinearLayout>

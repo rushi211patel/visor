@@ -15,6 +15,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.Executors
 
 /** One still per film, taken from the film itself. They stay inside the app, where no other app can read them. */
 object Pictures {
@@ -22,6 +23,8 @@ object Pictures {
     private val folder by lazy { File(App.context.filesDir, "pictures").apply { mkdirs() } }
     private val loaded = object : LruCache<String, Bitmap>(16_000_000) { override fun sizeOf(key: String, picture: Bitmap) = picture.byteCount }
     private val missing = mutableSetOf<String>()
+    /** One thread for writing and removing stills, so that the screen never waits and nothing overtakes anything. */
+    private val disk = Executors.newSingleThreadExecutor()
     /** Saved films whose still and length were already looked for since the app started. */
     private val seen = mutableSetOf<String>()
 
@@ -34,11 +37,19 @@ object Pictures {
         picture
     }
 
-    /** Keeps a still, unless it is as good as black. */
-    fun keep(of: String, picture: Bitmap) {
-        if (isDark(picture)) return
+    /** Keeps a still, unless it is as good as black. It takes a moment, so screens use [keepLater]. */
+    fun keep(of: String, picture: Bitmap) { if (write(of, picture)) changed(of) }
+
+    /** Like [keep], on a thread of its own. [done] hears on the screen's thread that there is a new still. */
+    fun keepLater(of: String, picture: Bitmap, done: () -> Unit) = disk.execute { if (write(of, picture)) App.context.mainExecutor.execute { changed(of); done() } }
+
+    private fun write(of: String, picture: Bitmap): Boolean {
+        if (isDark(picture)) return false
         val small = if (picture.width > WIDTH) picture.scale(WIDTH, picture.height * WIDTH / picture.width) else picture
-        runCatching { file(of).outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 85, it) } }
+        return runCatching { file(of).outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 85, it) } }.getOrDefault(false)
+    }
+
+    private fun changed(of: String) {
         loaded.remove(of)
         missing -= of
     }
@@ -49,12 +60,12 @@ object Pictures {
         return light.average() < 0.004
     }
 
-    fun forget(key: String) { file(key).delete(); loaded.remove(key); missing += key; seen -= key }
+    fun forget(key: String) { disk.execute { file(key).delete() }; loaded.remove(key); missing += key; seen -= key }
 
     /** Leaves only the stills of the films in [kept]. */
     fun clear(kept: Collection<String>) {
         val stay = kept.map { file(it).name }.toSet()
-        folder.listFiles().orEmpty().filter { it.name !in stay }.forEach { it.delete() }
+        disk.execute { folder.listFiles().orEmpty().filter { it.name !in stay }.forEach { it.delete() } }
         loaded.evictAll()
     }
 
@@ -73,7 +84,7 @@ object Pictures {
             if (of(id) != null) return@then
             val stills = FrameExtractor.Builder(App.context, item).setMediaSourceFactory(sources).build()
             // Far enough in to be past titles, not so far that it gives the ending away.
-            stills.getFrame(length / 5).then { still -> stills.close(); still?.let { keep(id, it.bitmap); done() } }
+            stills.getFrame(length / 5).then { still -> stills.close(); still?.let { keepLater(id, it.bitmap, done) } }
         }
     }
 

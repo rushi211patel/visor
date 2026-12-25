@@ -100,8 +100,8 @@ class Options(private val activity: Activity, private val videos: List<Video>, p
         append(" ").append(name)
     }
 
-    /** Even lines: four buttons in one or two lines, five in a line of three and one of two. */
-    private fun <T> grid(into: ViewGroup, list: List<T>, label: (T) -> CharSequence, mostInLine: Int = 4, connect: (T, TextView) -> Unit) {
+    /** Even lines: four buttons in one or two lines, five in a line of three and one of two. With large text, no more than three in a line. */
+    private fun <T> grid(into: ViewGroup, list: List<T>, label: (T) -> CharSequence, mostInLine: Int = if (activity.resources.configuration.fontScale > 1.15f) 3 else 4, connect: (T, TextView) -> Unit) {
         val columns = if (list.size <= mostInLine) list.size else if (list.size == 4) 2 else 3
         list.chunked(columns).forEach { part -> line(into, columns, part, label, connect) }
     }

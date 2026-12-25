@@ -38,7 +38,7 @@ object Export {
     fun toPhone(request: DownloadRequest, language: String?, bytes: Long, progress: (Int) -> Unit, done: (String) -> Unit) {
         val video = Video.from(request.data)
         // A stream is on the phone three times for a moment: in Visor, as one file, and in the gallery.
-        if (bytes * (if (video.kind == "file") 1 else 2) > Downloads.freeSpace) return done("There is not enough free space for a copy.")
+        if (!Downloads.fits(bytes * (if (video.kind == "file") 1 else 2))) return done("There is not enough free space for a copy.")
         if (video.kind == "file") {
             val source = Downloads.source(video).setUpstreamDataSourceFactory(null).createDataSource()
             return store(DataSourceInputStream(source, DataSpec.Builder().setUri(request.uri).setKey(request.customCacheKey).build()), fileName(video.title, video.extension()), video.type, video.isAudio, done) { Memory.setCopy(request.id, it.toString()) }
@@ -84,7 +84,9 @@ object Export {
         val type = header(response, "content-type").substringBefore(';').trim()
         val offered = Regex("""filename\*?=(?:UTF-8'')?"?([^";]+)""", RegexOption.IGNORE_CASE).find(header(response, "content-disposition"))?.groupValues?.get(1)
         val name = Uri.decode(offered ?: Uri.parse(response.uri).lastPathSegment ?: "download")
-        store(body, name.replace(Regex("""[\\/:*?"<>|\p{Cntrl}]"""), " ").trim().takeLast(120).ifEmpty { "download" }, type, null, done)
+        // The length of a packed answer is that of the parcel, so it says nothing about the file.
+        val length = header(response, "content-encoding").let { if (it.isEmpty() || it.equals("identity", true)) header(response, "content-length").toLongOrNull() else null } ?: 0
+        store(body, name.replace(Regex("""[\\/:*?"<>|\p{Cntrl}]"""), " ").trim().takeLast(120).ifEmpty { "download" }, type, null, done, length)
     }
 
     fun header(response: WebResponse, name: String) = response.headers.entries.firstOrNull { it.key.equals(name, true) }?.value.orEmpty()
@@ -98,7 +100,7 @@ object Export {
     } == true
 
     /** [isAudio] is null for a file that is neither video nor music. [kept] learns where the file is, once it is there. */
-    private fun store(input: InputStream, name: String, type: String, isAudio: Boolean?, done: (String) -> Unit, kept: (Uri) -> Unit = {}) { thread {
+    private fun store(input: InputStream, name: String, type: String, isAudio: Boolean?, done: (String) -> Unit, /** How long the file has to be, or 0. */ length: Long = 0, kept: (Uri) -> Unit = {}) { thread {
         val (collection, folder) = when (isAudio) {
             null -> MediaStore.Downloads.EXTERNAL_CONTENT_URI to Environment.DIRECTORY_DOWNLOADS
             true -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI to "${Environment.DIRECTORY_MUSIC}/Visor"
@@ -112,15 +114,18 @@ object Export {
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         var place: Uri? = null
+        var isCutShort = false
         val message = runCatching {
             place = files.insert(collection, values)
-            input.use { from -> files.openOutputStream(place!!)!!.use { from.copyTo(it, 1 shl 18) } }
+            val written = input.use { from -> files.openOutputStream(place!!)!!.use { from.copyTo(it, 1 shl 18) } }
+            isCutShort = written < length
+            check(!isCutShort)
             files.update(place!!, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
             kept(place!!)
             "Saved in the ${folder.substringBefore('/')} folder"
         }.getOrElse {
             place?.let { unfinished -> runCatching { files.delete(unfinished, null, null) } }
-            "The file could not be saved. Check the free space on your phone."
+            if (isCutShort) "The website did not send all of the file. Try again." else "The file could not be saved. Check the free space on your phone."
         }
         main.post { done(message) }
     } }

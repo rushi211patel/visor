@@ -1,6 +1,7 @@
 package app.visor
 
 import android.net.Uri
+import androidx.core.net.toUri
 import androidx.media3.common.util.Util
 import org.json.JSONArray
 import org.json.JSONObject
@@ -52,6 +53,8 @@ data class Video(
     val isPrivate: Boolean = false,
 ) {
     val host get() = Uri.parse(url).host.orEmpty()
+    /** The last part of the address, without what follows the question mark. */
+    val fileName get() = url.toUri().lastPathSegment.orEmpty()
     /** The name for places that others can see, such as notifications. */
     val publicTitle get() = if (isPrivate) null else title
     /** All qualities to choose from, from high to low. */

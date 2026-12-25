@@ -36,6 +36,7 @@ import java.security.MessageDigest
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 const val DOWNLOAD_CHANNEL = "downloads"
 const val PAUSED_BY_USER = 1
@@ -68,7 +69,7 @@ object Downloads {
             val source = source(video, isSaving = true)
             // Each download has its own threads, so a large one never holds up a small one. They end when it does.
             val threads = ThreadPoolExecutor(CONNECTIONS, CONNECTIONS, 5, TimeUnit.SECONDS, LinkedBlockingQueue()).apply { allowCoreThreadTimeOut(true) }
-            WithRoom(if (video.kind == "file") PartsDownloader(request.toMediaItem(), source, threads) { Network.sizeInParts(video) } else DefaultDownloaderFactory(source, threads).createDownloader(request))
+            WithRoom(if (video.kind == "file") PartsDownloader(request.toMediaItem(), source, Network.source(video, isSaving = true), threads) { Network.sizeInParts(video) } else DefaultDownloaderFactory(source, threads).createDownloader(request))
         }.apply {
             maxParallelDownloads = 3
             minRetryCount = 5
@@ -94,11 +95,15 @@ object Downloads {
                 listener?.onProgress(length, bytes, percent)
                 if (bytes >= next) {
                     next = bytes + CHECK_EVERY
-                    if (freeSpace < SPACE_KEPT) context.mainExecutor.execute { manager.setStopReason(null, NO_SPACE) }
+                    if (freeSpace < SPACE_KEPT) context.mainExecutor.execute(::stopForSpace)
                 }
             }
         }
     }
+
+    /** Only what is running or waiting. What the user paused stays paused, also after there is room again. */
+    private fun stopForSpace() = manager.currentDownloads.filter { it.stopReason == Download.STOP_REASON_NONE && it.state != Download.STATE_REMOVING }
+        .forEach { manager.setStopReason(it.request.id, NO_SPACE) }
 
     /** Why a download failed, as far as that changes what the user can do about it. */
     enum class Trouble { NONE, LINK, SPACE, CONNECTION, OTHER }
@@ -138,9 +143,12 @@ object Downloads {
     /** The name of a download says nothing about where it is from. */
     private fun nameFor(url: String) = MessageDigest.getInstance("SHA-256").digest(url.toByteArray()).take(16).joinToString("") { "%02x".format(it) }
 
-    /** A download of the same video. Its link may be another one by now, but the page and the size to the last byte are the same. */
+    /**
+     * A download of the same video. Its link may be another one by now, but the page, the name of the file and the size to the last byte are the same.
+     * That is still a guess, so what is already saved is compared with what the website hands over before it goes on.
+     */
     fun known(video: Video, among: List<Download> = all()): Download? = among.firstOrNull { it.request.uri == Uri.parse(video.url) } ?: among.firstOrNull {
-        it.state != Download.STATE_COMPLETED && video.kind == "file" && video.size > 0 && Video.from(it.request.data).run { kind == "file" && size == video.size && page.isNotEmpty() && page == video.page }
+        it.state != Download.STATE_COMPLETED && video.kind == "file" && video.size > 0 && Video.from(it.request.data).run { kind == "file" && size == video.size && fileName == video.fileName && page.isNotEmpty() && page == video.page }
     }
 
     /** Starts a download with a picture of at most [height], where [ORIGINAL] is the best there is. No [languages] means all of them. [done] receives a sentence for the user. */
@@ -158,7 +166,7 @@ object Downloads {
             else -> Unit
         }
         val size = video.sizeIn(height) - (old?.bytesDownloaded ?: 0)
-        if (size > 0 && size > freeSpace - SPACE_KEPT) return done("There is not enough free space for ${readableSize(size)}.")
+        if (size > 0 && !fits(size)) return done("There is not enough free space for ${readableSize(size)}.")
         if (video.kind == "file") {
             // A fresh link goes on with what the old one began.
             val name = old?.request?.id ?: nameFor(video.url)
@@ -237,10 +245,15 @@ object Downloads {
 
     val freeSpace get() = StatFs(context.filesDir.path).availableBytes
     val hasRoom get() = freeSpace > SPACE_KEPT * 3 / 2
+    /** Whether [bytes] more leave enough free for everything else on the phone. */
+    fun fits(bytes: Long) = bytes <= freeSpace - SPACE_KEPT
 
     /** Picks up downloads that were interrupted when the phone closed the app, or because it was full. */
     fun continueUnfinished() = runCatching {
         DownloadService.start(context, DownloadsService::class.java)
+        // Android may have closed Visor between finishing a download and forgetting its sign-in.
+        val leftOver = all().filter { it.state == Download.STATE_COMPLETED && Video.from(it.request.data).run { this != withoutSecrets() } }
+        if (leftOver.isNotEmpty()) thread { leftOver.forEach(::forgetSecrets) }
         if (hasRoom) all().filter { it.state == Download.STATE_STOPPED && it.stopReason == NO_SPACE }.forEach { resume(it.request.id) }
     }
 

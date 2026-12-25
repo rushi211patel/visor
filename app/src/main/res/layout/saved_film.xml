@@ -11,5 +11,5 @@
         <TextView android:id="@+id/title" style="@style/Text.Item" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="2" android:ellipsize="end" />
         <TextView android:id="@+id/detail" style="@style/Text.Detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:textSize="13sp" android:maxLines="2" android:ellipsize="end" />
     </LinearLayout>
-    <ImageButton android:id="@+id/more" style="@style/Tool" android:background="@drawable/round_well_inset" android:src="@drawable/ic_menu" android:tint="@color/soft" />
+    <ImageButton android:id="@+id/more" android:contentDescription="@string/more" style="@style/Tool" android:background="@drawable/round_well_inset" android:src="@drawable/ic_menu" android:tint="@color/soft" />
 </LinearLayout>

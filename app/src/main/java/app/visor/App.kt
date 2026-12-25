@@ -153,6 +153,9 @@ object Memory {
 
     fun forgetFilm(key: String) { if (films.any { it.key == key }) films = films.filter { it.key != key } }
 
+    /** What the address field may offer. A private tab shows none of the history, as its start screen shows none. */
+    fun suggestions(isPrivate: Boolean): List<Visit> = if (isPrivate) emptyList() else visits
+
     fun visited(url: String, title: String) {
         if (!url.startsWith("http") || Address.isSearch(url)) return
         visits = (listOf(Visit(url, title.ifBlank { url }, System.currentTimeMillis())) + visits.filter { it.url != url && !Address.isSearch(it.url) }).take(VISITS_KEPT)

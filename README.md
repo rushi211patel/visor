@@ -70,14 +70,15 @@ Files are saved over six connections at once, or over as many as the website all
 
 ### Privacy
 
-Visor has no account and sends nothing about its user to anyone. Android gives it no access to photos, documents, contacts, messages, location, camera, microphone or other apps, and a test fails if a permission is ever added. "What Visor can see" under Protection lists what is left: internet, notifications, its own updates, and the videos on the phone if the user allows that.
+Visor has no account and sends nothing about its user to anyone. Android gives it no access to contacts, messages, location, camera, microphone or other apps, and a test fails if a permission is ever added. Photos and documents stay closed too: a website gets a file only when it is picked in Android's file chooser. One exception: up to Android 12, allowing the videos also lets Visor read photos and music, because Android has one permission for all of them. Visor opens the videos only. "What Visor can see" under Protection lists what is left: internet, notifications, its own updates, and the videos on the phone if the user allows that.
 
 - Visor asks for the videos only after a tap on "Show my videos". It lists and plays them on the phone itself. Websites cannot see them, and nothing about them is sent anywhere. Android's settings take the permission back at any time.
 - Searches go to DuckDuckGo. Pages with search results never appear in the history.
 - A private tab, under Tabs, has its own cookies, stays out of the history and forgets which film was watched. "Make every tab private" under Protection does that always. Videos saved from a private tab stay on the phone after the tab is closed, and Visor says so when it saves one. Their notifications do not show the title.
 - To play or save a video, Visor asks for it with the sign-in that the page used. A sign-in goes only to the website that it came from, also when that website leads on to another one, and is forgotten once the video is saved.
 - uBlock Origin blocks ads and trackers. On top of that the engine blocks known trackers, keeps the cookies of every website apart, makes the phone harder to recognise, removes tracking marks from links and asks websites not to share data. "Stop sites following you" switches this second part off, for a website that does not work with it.
-- Pages open encrypted wherever the website can. Their addresses are looked up encrypted at Cloudflare, or in the usual way when that does not answer. Playing, saving and updates use the same way, so a video can be reached wherever its page can.
+- Pages open encrypted wherever the website can. An address typed without "https://" that nothing answers is tried without encryption, and Visor says so; after a failed encrypted connection it is not. Their addresses are looked up encrypted at Cloudflare, or in the usual way when that does not answer. Playing, saving and updates use the same way, so a video can be reached wherever its page can.
+- Private pages and videos stay out of the list of open apps. Up to Android 12 that also turns screenshots off while something private is on the screen.
 - Nothing goes into an online backup or to a new phone.
 
 What remains visible: a website sees the phone's internet address, as with every browser without a VPN. The internet provider can often still see which websites are visited, but not which pages. The warning about dangerous sites uses Google's lists, which the phone downloads and compares itself. For a suspicious address it asks Google with a small part of a scrambled code.

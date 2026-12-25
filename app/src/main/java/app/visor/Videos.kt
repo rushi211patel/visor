@@ -110,7 +110,7 @@ class Videos(private val view: VideosBinding, private val activity: ComponentAct
         view.ask.isVisible = isPhone && !hasClips && (access == PhoneVideos.Access.NONE || isLoaded)
         if (access == PhoneVideos.Access.NONE) {
             view.askTitle.text = "Watch your own videos here"
-            view.askDetail.text = "From your camera, chats and downloads, with everything Visor's player can do. Android will ask you first. Visor then sees your videos only, no photos or other files. They never leave your phone, and websites cannot see them."
+            view.askDetail.text = Privacy.asking()
         } else {
             view.askTitle.text = "No videos yet"
             view.askDetail.text = if (access == PhoneVideos.Access.SOME) "You have not picked any videos for Visor." else "Videos from your camera, chats and downloads appear here."
@@ -251,6 +251,17 @@ class Videos(private val view: VideosBinding, private val activity: ComponentAct
 fun video(context: android.content.Context, uri: Uri): Video {
     val name = runCatching { context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull()
     return Video(uri.toString(), ON_PHONE, runCatching { context.contentResolver.getType(uri) }.getOrNull().orEmpty(), title = PhoneVideos.title(name.orEmpty()))
+}
+
+/** What Visor tells about what it can see. It differs, because Android did not always have a permission for videos alone. */
+object Privacy {
+    fun asking(version: Int = Build.VERSION.SDK_INT) = "From your camera, chats and downloads, with everything Visor's player can do. Android will ask you first. " +
+        (if (version >= 33) "Visor then sees your videos only, no photos or other files. " else "This Android can only allow photos, music and videos together; Visor opens the videos and nothing else. ") +
+        "They never leave your phone, and websites cannot see them."
+
+    fun closed(version: Int = Build.VERSION.SDK_INT) = "Contacts, messages, location, camera, microphone and other apps are closed to Visor, and to every website in it. " +
+        (if (version >= 33) "So are your photos and documents. A website gets a file only when you pick it yourself."
+        else "A website gets a file only when you pick it yourself. If you show Visor your videos, this Android also lets it read photos and music; Visor does not open them.")
 }
 
 /** Another app, such as the phone's files, opens a video with Visor. This hands it to the player and is gone. */

@@ -18,6 +18,7 @@ import okhttp3.Request
 import okhttp3.Response
 import org.json.JSONObject
 import java.io.DataInputStream
+import java.io.EOFException
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -25,6 +26,7 @@ import java.io.OutputStream
 import java.io.RandomAccessFile
 import java.security.MessageDigest
 import java.util.zip.GZIPInputStream
+import java.util.zip.ZipException
 import kotlin.concurrent.thread
 
 /**
@@ -43,6 +45,9 @@ object Updates {
 
     /** The pieces did not add up to the published app. */
     class Mismatch : Exception()
+
+    /** The website answered, but not with the file. */
+    class Refused(code: Int) : IOException("Answer $code")
 
     private const val UPDATE_CHANNEL = "updates"
     private const val PAUSE_BETWEEN_CHECKS = 15 * 60 * 1000L
@@ -101,7 +106,7 @@ object Updates {
         val next = Network.plain.newCall(Request.Builder().url("${BuildConfig.UPDATES}/$path").build())
         call = next
         val response = next.execute()
-        if (!response.isSuccessful) { response.close(); throw IOException("Answer ${response.code}") }
+        if (!response.isSuccessful) { response.close(); throw Refused(response.code) }
         return response
     }
 
@@ -115,11 +120,8 @@ object Updates {
         go(Step.GETTING)
         thread {
             val result = runCatching {
-                // The small one fits only the exact app it was made for. If this app is another, the whole one still fits.
-                val session = if (version.small == null) prepare(version, version.whole) else try { prepare(version, version.small) } catch (_: Mismatch) { prepare(version, version.whole) }
-                main.post { go(Step.INSTALLING) }
-                val receiver = PendingIntent.getBroadcast(context, session, Intent(context, UpdateReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
-                context.packageManager.packageInstaller.openSession(session).use { it.commit(receiver.intentSender) }
+                val session = smallOrWhole(version) { prepare(version, it) }
+                main.post { finish(session) }
             }
             result.exceptionOrNull()?.let { error ->
                 main.post { go(Step.REST, when {
@@ -133,6 +135,32 @@ object Updates {
     }
 
     fun cancel() { if (step == Step.GETTING) { isCanceled = true; call?.cancel() } }
+
+    /**
+     * The small update fits only the exact app it was made for, and it may be missing or damaged. The whole one fits every version.
+     * A lost connection is no reason to start the large download.
+     */
+    internal fun <T> smallOrWhole(version: Version, get: (Part) -> T): T {
+        val small = version.small ?: return get(version.whole)
+        return try { get(small) } catch (problem: Exception) {
+            if (isCanceled || problem !is Mismatch && problem !is Refused && problem !is EOFException && problem !is ZipException) throw problem
+            get(version.whole)
+        }
+    }
+
+    /** Hands the new app to Android, unless the user [isStopped] it meanwhile. On the main thread, as "Stop" is, so neither slips past the other. */
+    internal fun finish(session: Int, isStopped: Boolean = isCanceled) {
+        val installer = context.packageManager.packageInstaller
+        if (isStopped) {
+            runCatching { installer.abandonSession(session) }
+            return go(Step.REST)
+        }
+        go(Step.INSTALLING)
+        runCatching {
+            val receiver = PendingIntent.getBroadcast(context, session, Intent(context, UpdateReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+            installer.openSession(session).use { it.commit(receiver.intentSender) }
+        }.onFailure { go(Step.REST, "Android did not install the update. Try again.") }
+    }
 
     private fun go(step: Step, problem: String = "") { this.step = step; this.problem = problem; onChange() }
 

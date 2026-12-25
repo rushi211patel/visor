@@ -86,7 +86,7 @@ class TransferTest {
         val cache = SimpleCache(folder, NoOpCacheEvictor(), database)
         val threads = Executors.newFixedThreadPool(CONNECTIONS)
         private fun item(video: Video, name: String?) = MediaItem.Builder().setUri(video.url).setCustomCacheKey(name).build()
-        fun saver(video: Video, name: String? = null) = PartsDownloader(item(video, name), CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(Network.source(video, isSaving = true)), threads) { Network.sizeInParts(video) }
+        fun saver(video: Video, name: String? = null) = PartsDownloader(item(video, name), CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(Network.source(video, isSaving = true)), Network.source(video, isSaving = true), threads) { Network.sizeInParts(video) }
 
         /** Reads the saved file without any connection, as the player does in a plane. */
         fun offline(video: Video, name: String? = null) = DataSourceInputStream(CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(null).createDataSource(), DataSpec.Builder().setUri(video.url).setKey(name).build()).use { it.readBytes() }

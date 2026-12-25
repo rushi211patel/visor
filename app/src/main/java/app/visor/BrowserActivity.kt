@@ -1,5 +1,6 @@
 package app.visor
 
+import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
@@ -54,8 +55,11 @@ class BrowserActivity : ComponentActivity() {
     /** [WEB] is a page, or the start screen for a tab without one. */
     private enum class Screen { WEB, TABS, VIDEOS, PROTECTION }
 
+    private val generation = ++screens
+
     private companion object {
         var screen = Screen.WEB
+        var screens = 0
         // From the menu that opens when Visor's icon is held.
         const val NEW_TAB = "app.visor.NEW_TAB"
         const val PRIVATE_TAB = "app.visor.PRIVATE_TAB"
@@ -170,7 +174,16 @@ class BrowserActivity : ComponentActivity() {
     override fun onStart() { super.onStart(); if (!tab.isHome) tab.session.setActive(true); go(screen) }
     override fun onResume() { super.onResume(); Updates.check(); offerUpdate() }
     override fun onStop() { super.onStop(); hideMessage.run(); view.root.removeCallbacks(hideMessage); videos.stop(); Tabs.remember(); tab.session.setActive(false); controls.keep() }
-    override fun onDestroy() { super.onDestroy(); view.page.releaseSession() }
+    override fun onDestroy() {
+        super.onDestroy()
+        view.page.releaseSession()
+        // These outlive the screen, and would otherwise keep all of it in memory. A newer screen may be here already, and then they are its own.
+        if (generation != screens) return
+        Engine.onChange = {}
+        Found.onChange = {}
+        Updates.onChange = {}
+        Engine.runtime.orientationController.delegate = null
+    }
 
     override fun onConfigurationChanged(config: Configuration) { super.onConfigurationChanged(config); placeBar(); refresh() }
 
@@ -238,6 +251,8 @@ class BrowserActivity : ComponentActivity() {
     }
 
     /** The address: a tap to type, a slide to the next tab, and a hold to copy it. */
+    // The listener only watches for a slide. A tap goes on to the view, which clicks for itself and for a screen reader.
+    @SuppressLint("ClickableViewAccessibility")
     private fun connectPlace() {
         val slides = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onFling(first: MotionEvent?, last: MotionEvent, x: Float, y: Float): Boolean {
@@ -340,11 +355,11 @@ class BrowserActivity : ComponentActivity() {
         connect(new)
     }
 
-    private fun openBeside(url: String, isPrivate: Boolean = tab.isPrivate) = load(newTab(isPrivate, tab.takeIf { !it.isHome }), url)
+    private fun openBeside(url: String, isPrivate: Boolean = tab.isPrivate) = load(newTab(Tabs.isPrivate(isPrivate), tab.takeIf { !it.isHome }), url)
 
     /** The page on the screen stays, and the new one loads meanwhile. */
     private fun openBehind(url: String, title: String = "") {
-        val new = newTab(tab.isPrivate, tab.takeIf { !it.isHome })
+        val new = newTab(Tabs.isPrivate(tab.isPrivate), tab.takeIf { !it.isHome })
         new.url = url
         new.title = title
         new.progress = 5
@@ -361,7 +376,7 @@ class BrowserActivity : ComponentActivity() {
         tell("Opened in the background", "Show") { if (new in Tabs.all) { go(Screen.WEB); show(new) } }
     }
 
-    private fun homeTab(isPrivate: Boolean) = Tabs.all.firstOrNull { it.isHome && it.isPrivate == isPrivate } ?: newTab(isPrivate)
+    private fun homeTab(isPrivate: Boolean) = Tabs.isPrivate(isPrivate).let { private -> Tabs.all.firstOrNull { it.isHome && it.isPrivate == private } ?: newTab(private) }
 
     private fun show(next: Tab) {
         if (Tabs.all.any { it === next } && view.page.session !== next.session) {
@@ -509,6 +524,8 @@ class BrowserActivity : ComponentActivity() {
             override fun onProgressChange(session: GeckoSession, progress: Int) { tab.progress = progress; changed(tab) }
             override fun onPageStop(session: GeckoSession, success: Boolean) {
                 tab.progress = 100
+                // It opened, so a later failure must not lead to the page without encryption.
+                if (success) tab.guessed = null
                 if (success && !tab.isPrivate) Memory.visited(tab.url, tab.title)
                 changed(tab)
                 // For the screen with all tabs, once the page has drawn itself.
@@ -600,9 +617,9 @@ class BrowserActivity : ComponentActivity() {
 
     private fun explain(tab: Tab, url: String, error: WebRequestError): GeckoResult<String>? {
         tab.progress = 100
-        if (url == tab.guessed && (error.category == WebRequestError.ERROR_CATEGORY_NETWORK || error.code == WebRequestError.ERROR_SECURITY_SSL) && error.code != WebRequestError.ERROR_OFFLINE) {
+        Address.withoutEncryption(url, tab.guessed, error.category, error.code)?.let { plain ->
             tab.guessed = null
-            view.root.post { load(tab, "http://" + url.removePrefix("https://")) }
+            view.root.post { load(tab, plain); tell("No secure connection here. Trying without encryption.") }
             return null
         }
         val host = Uri.parse(url).host.orEmpty().removePrefix("www.").replace(Regex("[^A-Za-z0-9.:-]"), "")
@@ -610,6 +627,7 @@ class BrowserActivity : ComponentActivity() {
             error.code == WebRequestError.ERROR_OFFLINE -> "You are offline" to "Check your connection, then reload. Your saved videos still play."
             error.code == WebRequestError.ERROR_UNKNOWN_HOST -> "$host was not found" to "Check the address for a typing mistake. Your internet provider may also block this website."
             error.category == WebRequestError.ERROR_CATEGORY_SAFEBROWSING -> "$host is reported as dangerous" to "This website may try to steal passwords or install harmful software."
+            error.code == WebRequestError.ERROR_SECURITY_SSL -> "No secure connection to $host" to "An encrypted connection could not be made, so nothing was sent. If you know that the website has none, type http:// in front of its address."
             error.category == WebRequestError.ERROR_CATEGORY_SECURITY -> "The connection to $host is not safe" to "Its security certificate is wrong or out of date, so someone could read what you send."
             else -> "$host did not answer" to "The website may be down or very busy. Reload to try again."
         }
@@ -657,7 +675,7 @@ class BrowserActivity : ComponentActivity() {
         if (!isTyping) view.typingEmpty.root.isVisible = false
         // The list of open apps shows a picture of each. Private pages and their names stay out of it.
         val canBeSeen = !tab.isPrivate && (screen != Screen.TABS || Tabs.all.none { it.isPrivate })
-        if (Build.VERSION.SDK_INT >= 33 && canBeSeen != isInRecents) { isInRecents = canBeSeen; setRecentsScreenshotEnabled(canBeSeen) }
+        if (canBeSeen != isInRecents) { isInRecents = canBeSeen; keepOutOfRecents(!canBeSeen) }
         if (screen == Screen.PROTECTION) protection.show(Engine.shield, tab.host, blocked)
 
         val isLoading = tab.progress < 100 && !tab.isHome
@@ -829,7 +847,7 @@ class BrowserActivity : ComponentActivity() {
         val isUntouched = typed == tab.url
         fun fits(url: String, title: String) = isUntouched || typed.isEmpty() || url.contains(typed, true) || title.contains(typed, true)
         val open = if (typed.isEmpty() || isUntouched) emptyList() else Tabs.pages.filter { it !== tab && it.isPrivate == tab.isPrivate && fits(it.url, it.title) }.take(3)
-        val visits = Memory.visits.filter { page -> fits(page.url, page.title) && open.none { it.url == page.url } }.take(8)
+        val visits = Memory.suggestions(tab.isPrivate).filter { page -> fits(page.url, page.title) && open.none { it.url == page.url } }.take(8)
         val rows = buildList {
             if (typed.isNotEmpty() && !isUntouched) add(Row(typed, "Open or search", R.drawable.ic_search, onClick = { go(typed) }))
             open.forEach { add(Row(it.name, "Open tab · ${it.host}", R.drawable.ic_tabs, onClick = { stopTyping(); show(it) })) }
@@ -1158,7 +1176,7 @@ class BrowserActivity : ComponentActivity() {
     }
 
     private fun showAccess() {
-        val sheet = Sheet(this, "What Visor can see", "Your photos, documents, contacts, messages, location, camera, microphone and other apps are closed to Visor, and to every website in it. Android makes sure of that.")
+        val sheet = Sheet(this, "What Visor can see", Privacy.closed())
         sheet.show(listOf(
             Row("Internet", "To open websites and save videos", R.drawable.ic_globe),
             Row("Your videos", when (PhoneVideos.access(this)) { PhoneVideos.Access.NONE -> "No. Visor asks only when you tap Show my videos."; PhoneVideos.Access.SOME -> "Only the ones you picked, to play them"; PhoneVideos.Access.ALL -> "Yes, to list and play them. Websites cannot see them." }, R.drawable.ic_film),
@@ -1170,7 +1188,8 @@ class BrowserActivity : ComponentActivity() {
 
     private fun showBlockerSettings() {
         val page = Engine.blocker?.metaData?.optionsPageUrl?.ifEmpty { null } ?: return tell("The ad blocker is not ready yet.")
-        load(homeTab(false), page)
+        // uBlock's own page. It is no website, so nothing of it is ever kept, private tabs or not.
+        load(Tabs.all.firstOrNull { it.isHome && !it.isPrivate } ?: newTab(false), page)
     }
 
     // Ad blocking

@@ -2,6 +2,7 @@ package app.visor
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -48,6 +49,36 @@ class LogicTest {
         assertEquals(true, Address.read("old.example").isGuess)
         assertEquals(false, Address.read("https://safe.example").isGuess)
         assertEquals(false, Address.read("two words").isGuess)
+    }
+
+    @Test fun `a guessed address falls back only when nothing answers, never after a failed handshake`() {
+        val guess = "https://old.example/x"
+        fun plain(category: Int, code: Int, url: String = guess) = Address.withoutEncryption(url, guess, category, code)
+        val (network, security) = org.mozilla.geckoview.WebRequestError.ERROR_CATEGORY_NETWORK to org.mozilla.geckoview.WebRequestError.ERROR_CATEGORY_SECURITY
+        assertEquals("http://old.example/x", plain(network, org.mozilla.geckoview.WebRequestError.ERROR_CONNECTION_REFUSED))
+        assertNull(plain(security, org.mozilla.geckoview.WebRequestError.ERROR_SECURITY_SSL))
+        assertNull(plain(security, org.mozilla.geckoview.WebRequestError.ERROR_SECURITY_BAD_CERT))
+        assertNull(plain(network, org.mozilla.geckoview.WebRequestError.ERROR_OFFLINE))
+        assertNull(plain(network, org.mozilla.geckoview.WebRequestError.ERROR_CONNECTION_REFUSED, "https://safe.example/"))
+    }
+
+    @Test fun `what is said about photos fits the version of Android`() {
+        // Since Android 13 videos have a permission of their own.
+        assertTrue("your videos only" in Privacy.asking(33))
+        assertTrue("photos" in Privacy.closed(36))
+        // Before that, one permission covers photos, music and videos.
+        for (version in listOf(29, 32)) {
+            assertTrue("your videos only" !in Privacy.asking(version))
+            assertTrue("photos" in Privacy.asking(version))
+            assertTrue("photos and music" in Privacy.closed(version))
+        }
+        for (version in listOf(29, 36)) assertTrue("you pick" in Privacy.closed(version))
+    }
+
+    @Test fun `a private tab is offered nothing from history`() {
+        Memory.visited("https://a.example/private-suggestion", "Seen before")
+        assertTrue(Memory.suggestions(isPrivate = false).any { it.url.endsWith("private-suggestion") })
+        assertTrue(Memory.suggestions(isPrivate = true).isEmpty())
     }
 
     @Test fun `languages show as the user calls them`() {
@@ -297,6 +328,23 @@ class LogicTest {
     }
 
     private fun tell(text: String) = Found.receive(org.json.JSONObject(text))
+
+    @Test fun `two videos stay two when only their size is the same`() {
+        tell("""{"event":"page","tab":61,"url":"https://a.example/clips"}""")
+        tell("""{"event":"video","tab":61,"url":"https://a.example/first.mp4","kind":"file","size":3000000}""")
+        tell("""{"event":"video","tab":61,"url":"https://a.example/second.mp4","kind":"file","size":3000000}""")
+        assertEquals(2, Found.of(61).size)
+    }
+
+    @Test fun `with every tab private, no way of opening one gives an ordinary tab`() {
+        Memory.set(Memory.Rule.PRIVATE, false)
+        assertEquals(listOf(false, true), listOf(Tabs.isPrivate(false), Tabs.isPrivate(true)))
+        Memory.set(Memory.Rule.PRIVATE, true)
+        try {
+            assertEquals(listOf(true, true), listOf(Tabs.isPrivate(false), Tabs.isPrivate(true)))
+        } finally { Memory.set(Memory.Rule.PRIVATE, false) }
+    }
+
     private fun addresses(tab: Int) = Found.of(tab).map { it.url.substringAfterLast('/') }
 
     @Test fun `a page that changes without loading anew leaves its old video behind`() {

@@ -193,6 +193,10 @@ class Sheet(private val activity: Activity, title: String, note: String = "") {
     private val view = SheetBinding.inflate(activity.layoutInflater)
     private val rows = view.list.showRows()
     val isOpen get() = dialog.isShowing
+    private val screen = (activity as? ComponentActivity)?.lifecycle
+    /** The screen may be built anew, for example when the phone turns dark in the evening. */
+    private val goesWithScreen = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_DESTROY) dialog.dismiss() }
+    private var closed = {}
 
     init {
         view.title.text = title
@@ -207,8 +211,9 @@ class Sheet(private val activity: Activity, title: String, note: String = "") {
             setWindowAnimations(R.style.SheetMotion)
             setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         }
-        // The screen may be built anew, for example when the phone turns dark in the evening.
-        (activity as? ComponentActivity)?.lifecycle?.addObserver(LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_DESTROY) dialog.dismiss() })
+        // The screen keeps watch over a sheet only while it is open, or every sheet ever shown would stay in memory.
+        dialog.setOnShowListener { screen?.addObserver(goesWithScreen) }
+        dialog.setOnDismissListener { screen?.removeObserver(goesWithScreen); closed() }
         ViewCompat.setOnApplyWindowInsetsListener(view.root) { root, insets ->
             val edge = (8 * activity.resources.displayMetrics.density).toInt()
             root.setPadding(edge, edge, edge, edge + insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime()).bottom)
@@ -287,7 +292,7 @@ class Sheet(private val activity: Activity, title: String, note: String = "") {
         return this
     }
 
-    fun onClose(action: () -> Unit): Sheet { dialog.setOnDismissListener { action() }; return this }
+    fun onClose(action: () -> Unit): Sheet { closed = action; return this }
 
     fun close() = dialog.dismiss()
 }

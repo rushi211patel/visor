@@ -39,7 +39,7 @@
                 <ProgressBar android:id="@+id/hero_progress" style="@android:style/Widget.Material.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="6dp" android:layout_marginTop="12dp" android:max="100" android:progressDrawable="@drawable/progress_film" android:importantForAccessibility="no" />
             </LinearLayout>
             <ImageView android:id="@+id/hero_play" android:layout_width="64dp" android:layout_height="64dp" android:layout_gravity="bottom|end" android:layout_margin="18dp" android:padding="19dp" android:scaleType="fitCenter" android:background="@drawable/round_white" android:tint="@color/ground_dark" android:src="@drawable/ic_play" android:duplicateParentState="true" android:importantForAccessibility="no" />
-            <ImageButton android:id="@+id/remove" style="@style/Tool" android:layout_gravity="top|end" android:layout_margin="6dp" android:padding="15dp" android:scaleType="fitCenter" android:background="@drawable/close_card" android:src="@drawable/ic_close" android:tint="@color/ground_dark" />
+            <ImageButton android:id="@+id/remove" android:contentDescription="@string/remove" style="@style/Tool" android:layout_gravity="top|end" android:layout_margin="6dp" android:padding="15dp" android:scaleType="fitCenter" android:background="@drawable/close_card" android:src="@drawable/ic_close" android:tint="@color/ground_dark" />
         </FrameLayout>
 
         <HorizontalScrollView android:id="@+id/films_line" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:scrollbars="none" android:clipToPadding="false" android:paddingHorizontal="14dp">

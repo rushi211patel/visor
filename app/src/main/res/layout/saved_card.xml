@@ -11,7 +11,7 @@
             <TextView android:id="@+id/title" style="@style/Text.Item" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="17sp" android:textFontWeight="800" android:maxLines="2" android:ellipsize="end" />
             <TextView android:id="@+id/detail" style="@style/Text.Detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:textFontWeight="600" />
         </LinearLayout>
-        <ImageButton android:id="@+id/action" android:layout_width="52dp" android:layout_height="52dp" android:layout_marginStart="10dp" android:scaleType="center" android:stateListAnimator="@animator/press" />
+        <ImageButton android:id="@+id/action" android:contentDescription="@string/options" android:layout_width="52dp" android:layout_height="52dp" android:layout_marginStart="10dp" android:scaleType="center" android:stateListAnimator="@animator/press" />
     </LinearLayout>
     <ProgressBar android:id="@+id/progress" style="@android:style/Widget.Material.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="8dp" android:layout_marginTop="14dp" android:max="100" android:importantForAccessibility="no" />
 </LinearLayout>
