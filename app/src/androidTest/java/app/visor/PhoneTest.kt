@@ -415,7 +415,7 @@ class VisorTest : PhoneTest() {
         call("goHome", false)
         press(R.id.watching_clear)
         assertEquals(emptyList<String>(), titles())
-        waitFor("no films on the start screen") { activity<BrowserActivity>()?.takeIf { seen<View>(R.id.watching) == null && seen<View>(R.id.visor) != null } }
+        waitFor("no films on the start screen") { activity<BrowserActivity>()?.takeIf { seen<View>(R.id.watching) == null && seen<View>(R.id.invite) != null } }
         Thread.sleep(500)
         picture("films-cleared")
         press(R.id.message_action)

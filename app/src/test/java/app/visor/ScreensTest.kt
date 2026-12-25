@@ -100,6 +100,9 @@ abstract class ScreensTest(private val theme: String) {
         view.navHome.isActivated = true
         Home(view.home, object : Home.Actions {}).run { showPrivate(Memory.sites); showShield(Engine.Shield.ON) }
         draw(view.root, "home-private")
+        Home(view.home, object : Home.Actions {}).showShield(Engine.Shield.OFF)
+        draw(view.root, "home-unprotected")
+        assertEquals("Not protected", view.home.status.contentDescription)
 
         // After the first visits, without anything to continue: the picture is a narrow band, and the visits are in view.
         val used = browser()
@@ -111,10 +114,10 @@ abstract class ScreensTest(private val theme: String) {
         home.show(emptyList(), Memory.sites, visits)
         home.showShield(Engine.Shield.ON)
         draw(used.root, "home-used")
-        val small = used.home.visor.height
+        val small = used.home.invite.height
         home.show(emptyList(), Memory.sites, emptyList())
         draw(used.root, "home-new-again")
-        assertTrue("$small", used.home.visor.height > small * 2)
+        assertTrue("$small", used.home.invitePicture.isVisible && used.home.invite.height >= small + used.home.invitePicture.height)
     }
 
     @Test fun `each film on the start screen has a cross, and one word clears them all`() {
@@ -139,17 +142,19 @@ abstract class ScreensTest(private val theme: String) {
         draw(view.root, "home-one")
         assertEquals(listOf(true, true, false), listOf(view.remove, view.watching, view.filmsLine).map { it.isVisible })
         home.show(emptyList(), emptyList(), emptyList())
-        // The large card stays, and says what Visor does.
-        assertEquals(listOf(false, false, true), listOf(view.remove, view.watching, view.visor).map { it.isVisible })
+        // In place of the films comes the invitation, which opens the search.
+        assertEquals(listOf(false, false, true), listOf(view.visor, view.watching, view.invite).map { it.isVisible })
+        view.invite.performClick()
+        assertEquals("play null", done.last())
         // The question stands above the card, also on a phone that lies on its side.
-        fun isClear() = view.title.bottom <= view.visor.top
+        fun isClear() = (view.title.parent as View).bottom <= view.invite.top
         draw(view.root, "home-cleared")
         assertTrue("Above the card", isClear())
         val screen = activity.resources.displayMetrics
         draw(view.root, "home-sideways", width = (1000 * screen.density).toInt(), height = screen.widthPixels)
         assertTrue("Above the card when wide", isClear())
         home.showPrivate(emptyList())
-        assertEquals(listOf(false, false), listOf(view.remove, view.visor).map { it.isVisible })
+        assertEquals(listOf(false, false), listOf(view.visor, view.invite).map { it.isVisible })
     }
 
     @Test fun page() {

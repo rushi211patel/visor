@@ -5,23 +5,19 @@ import android.graphics.Bitmap
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.net.Uri
-import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.FrameLayout
 import android.widget.LinearLayout
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.core.view.setPadding
 import androidx.core.view.updateLayoutParams
-import androidx.core.view.updatePadding
 import app.visor.History.Companion.toRow
 import app.visor.databinding.HomeBinding
 import app.visor.databinding.HomeFilmBinding
 import app.visor.databinding.SiteBinding
 import app.visor.databinding.WebsitesBinding
-import java.time.LocalTime
 import java.util.Locale
 
 /** Up to four of the user's websites in one line, on screens that would be empty without them. Without any, the whole part goes. */
@@ -90,6 +86,8 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
         view.searchOpen.setOnClickListener { actions.play(null) }
         view.homePaste.setOnClickListener { actions.paste() }
         view.visor.clipToOutline = true
+        view.invite.clipToOutline = true
+        view.invite.setOnClickListener { actions.play(null) }
         view.visitedAll.setOnClickListener { actions.showHistory() }
         view.visitedClear.setOnClickListener { actions.clearVisits() }
         view.watchingClear.setOnClickListener { actions.clearFilms() }
@@ -99,13 +97,13 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
     fun show(films: List<Memory.Film>, sites: List<Memory.Visit>, visited: List<Memory.Visit>) {
         val context = view.root.context
         fitWidth()
-        val hour = LocalTime.now().hour
-        view.greeting.setText(if (hour < 12) R.string.good_morning else if (hour < 18) R.string.good_afternoon else R.string.good_evening)
+        // Where the words have little room they are a little smaller, so that no word is broken.
+        view.title.textSize = if (context.resources.configuration.isNarrow) 30f else 36f
         view.title.text = context.headline(context.getString(R.string.ask_light), context.getString(R.string.ask_heavy), "\n")
         view.note.isVisible = false
-        view.visor.isVisible = true
+        fillHero(films.firstOrNull())
         // Whoever has been to a page knows what Visor does. Then the pages visited lately matter more than the large picture.
-        fillHero(films.firstOrNull(), isUsed = visited.isNotEmpty())
+        fillInvite(isShown = films.isEmpty(), isSmall = visited.isNotEmpty())
         fillSites(sites)
         fillFilms(films.drop(1))
         view.visited.isVisible = visited.isNotEmpty()
@@ -116,21 +114,20 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
     fun showPrivate(sites: List<Memory.Visit>) {
         show(emptyList(), sites, emptyList())
         val context = view.root.context
-        view.greeting.setText(R.string.hello_private)
         view.title.text = context.headline(context.getString(R.string.private_light), context.getString(R.string.private_heavy), "\n")
         view.note.setText(R.string.private_note)
         view.note.isVisible = true
-        view.visor.isVisible = false
+        view.invite.isVisible = false
     }
 
+    /** A quiet shield while all is well. Without protection it turns orange, to be seen at once. */
     fun showShield(shield: Engine.Shield) = view.status.run {
-        val words = context.getString(when (shield) { Engine.Shield.ON -> R.string.protected_now; Engine.Shield.GETTING -> R.string.setting_up; else -> R.string.not_protected })
-        // Where the words would push the greeting away, the shield says it alone.
-        val isNarrow = resources.configuration.isNarrow
-        text = if (isNarrow) "" else words
-        contentDescription = words
-        compoundDrawablePadding = if (isNarrow) 0 else (6 * resources.displayMetrics.density).toInt()
-        setCompoundDrawablesRelativeWithIntrinsicBounds(if (shield == Engine.Shield.ON) R.drawable.ic_shield else R.drawable.ic_shield_off, 0, 0, 0)
+        val isOff = shield != Engine.Shield.ON && shield != Engine.Shield.GETTING
+        contentDescription = context.getString(when (shield) { Engine.Shield.ON -> R.string.protected_now; Engine.Shield.GETTING -> R.string.setting_up; else -> R.string.not_protected })
+        tooltipText = contentDescription
+        setImageResource(if (shield == Engine.Shield.ON) R.drawable.ic_shield else R.drawable.ic_shield_off)
+        setBackgroundResource(if (isOff) R.drawable.round_accent else R.drawable.round_card)
+        imageTintList = ColorStateList.valueOf(context.getColor(if (isOff) R.color.on_accent else R.color.text))
     }
 
     /** On a wide screen the page keeps the width of a hand, in the middle. */
@@ -140,41 +137,36 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
         if (view.content.layoutParams.width != width) view.content.updateLayoutParams { this.width = width }
     }
 
-    /** The film watched last. Without one, a word about what Visor does. */
-    private fun fillHero(film: Memory.Film?, isUsed: Boolean) {
-        val isSmall = film == null && isUsed
-        shapeHero(isSmall)
-        val context = view.root.context
-        val still = film?.let { Pictures.of(it.key) }
-        if (still != null) view.heroPicture.setImageBitmap(still) else view.heroPicture.setImageResource(R.drawable.scene)
-        view.heroTitle.text = film?.title ?: context.getString(R.string.first_title)
-        view.left.text = film?.left ?: if (isSmall) "" else context.getString(R.string.first_detail)
-        view.left.isVisible = view.left.text.isNotEmpty()
-        view.heroProgress.isVisible = film != null && film.part > 0
-        view.heroProgress.progress = ((film?.part ?: 0f) * 100).toInt()
-        view.heroPlay.setImageResource(if (film == null) R.drawable.ic_search else R.drawable.ic_play)
-        view.visor.contentDescription = if (film == null) "Search for something to watch" else listOf("Continue ${film.title}", film.left).filter { it.isNotEmpty() }.joinToString(", ")
-        view.visor.setOnClickListener { actions.play(film) }
-        view.visor.setOnLongClickListener(film?.let { View.OnLongClickListener { _ -> actions.hold(it); true } })
+    /** The film watched last. */
+    private fun fillHero(film: Memory.Film?) {
         view.watching.isVisible = film != null
-        view.remove.isVisible = film != null
-        view.remove.contentDescription = film?.let { "Remove ${it.title}" }
-        view.remove.setOnClickListener { film?.let(actions::forget) }
+        view.visor.isVisible = film != null
+        if (film == null) return
+        val still = Pictures.of(film.key)
+        if (still != null) view.heroPicture.setImageBitmap(still) else view.heroPicture.setImageDrawable(null)
+        view.heroTitle.text = film.title
+        view.left.text = film.left
+        view.left.isVisible = film.left.isNotEmpty()
+        view.heroProgress.isVisible = film.part > 0
+        view.heroProgress.progress = (film.part * 100).toInt()
+        view.visor.contentDescription = listOf("Continue ${film.title}", film.left).filter { it.isNotEmpty() }.joinToString(", ")
+        view.visor.setOnClickListener { actions.play(film) }
+        view.visor.setOnLongClickListener { actions.hold(film); true }
+        view.remove.contentDescription = "Remove ${film.title}"
+        view.remove.setOnClickListener { actions.forget(film) }
     }
 
-    /** As large as a poster, or a narrow band that still opens the search. */
-    private fun shapeHero(isSmall: Boolean) {
-        val density = view.root.resources.displayMetrics.density
-        fun dp(size: Int) = (size * density).toInt()
-        val height = dp(if (isSmall) 104 else 224)
-        if (view.visor.layoutParams.height == height) return
-        view.visor.updateLayoutParams { this.height = height }
-        val place = Gravity.END or if (isSmall) Gravity.CENTER_VERTICAL else Gravity.BOTTOM
-        view.heroPlay.updateLayoutParams<FrameLayout.LayoutParams> { width = dp(if (isSmall) 52 else 64); this.height = width; gravity = place; setMargins(dp(18), dp(18), dp(18), dp(18)) }
-        view.heroPlay.setPadding(dp(if (isSmall) 14 else 19))
-        view.heroWords.updateLayoutParams<FrameLayout.LayoutParams> { gravity = if (isSmall) Gravity.CENTER_VERTICAL else Gravity.BOTTOM }
-        view.heroWords.updatePadding(bottom = if (isSmall) 0 else dp(20))
-        view.heroTitle.textSize = if (isSmall) 19f else 25f
+    private fun fillInvite(isShown: Boolean, isSmall: Boolean) {
+        val context = view.root.context
+        view.invite.isVisible = isShown
+        view.invitePicture.isVisible = !isSmall
+        view.inviteDetail.isVisible = !isSmall
+        // A short screen gives the picture less room, and a narrow one the words all of the button.
+        val configuration = context.resources.configuration
+        val height = ((if (configuration.isShort) 128 else 184) * context.resources.displayMetrics.density).toInt()
+        if (view.invitePicture.layoutParams.height != height) view.invitePicture.updateLayoutParams { this.height = height }
+        view.inviteAction.setCompoundDrawablesRelativeWithIntrinsicBounds(if (configuration.isNarrow) 0 else R.drawable.ic_search, 0, 0, 0)
+        view.invite.contentDescription = listOf(context.getString(R.string.first_title), context.getString(R.string.first_action)).joinToString(". ")
     }
 
     private fun fillFilms(films: List<Memory.Film>) {

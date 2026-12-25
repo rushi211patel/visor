@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Two on a sofa before a lit screen. It stands on card_night. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="372dp" android:height="218dp" android:viewportWidth="372" android:viewportHeight="218">
+    <path android:pathData="M71 102a115 115 0 1 0 230 0a115 115 0 1 0 -230 0z"><aapt:attr name="android:fillColor"><gradient android:type="radial" android:centerX="186" android:centerY="102" android:gradientRadius="115" android:startColor="#73FF8A50" android:endColor="#00FF8A50" /></aapt:attr></path>
+    <path android:pathData="M38.4 34a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0zM90.8 76a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0zM316.6 30a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0 -2.8 0zM338.2 98a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0zM56.8 132a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0zM298.7 148a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0 -2.6 0zM184.9 14a1.1 1.1 0 1 0 2.2 0a1.1 1.1 0 1 0 -2.2 0z" android:fillColor="#A6FFFFFF" />
+    <path android:pathData="M100 36h172a20 20 0 0 1 20 20v86a20 20 0 0 1 -20 20h-172a20 20 0 0 1 -20 -20v-86a20 20 0 0 1 20 -20z"><aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="80" android:startY="36" android:endX="292" android:endY="162"><item android:offset="0" android:color="#FFFFE9C2" /><item android:offset="0.55" android:color="#FFFF9A62" /><item android:offset="1" android:color="#FFE4486B" /></gradient></aapt:attr></path>
+    <path android:pathData="M159 99a27 27 0 1 0 54 0a27 27 0 1 0 -54 0z" android:fillColor="#FFFFFFFF" />
+    <path android:pathData="M178 86l21 13l-21 13z" android:fillColor="#FFC2334F" android:strokeColor="#FFC2334F" android:strokeWidth="4" android:strokeLineJoin="round" />
+    <path android:pathData="M80 162h212l44 40H36z" android:fillColor="#1AFF9A62" />
+    <path android:pathData="M145 164a15 15 0 1 0 30 0a15 15 0 1 0 -30 0zM193 168a13 13 0 1 0 26 0a13 13 0 1 0 -26 0z" android:fillColor="#FF0E0914" />
+    <path android:pathData="M134 202c0-18 11-25 26-25s24 8 26 25z" android:fillColor="#FF0E0914" />
+    <path android:pathData="M185 202c0-15 8-20 21-20s23 7 23 20z" android:fillColor="#FF0E0914" />
+    <path android:pathData="M122 186h128a14 14 0 0 1 14 14v2a14 14 0 0 1 -14 14h-128a14 14 0 0 1 -14 -14v-2a14 14 0 0 1 14 -14z" android:fillColor="#FF0E0914" />
+    <path android:pathData="M147 158a15 15 0 0 1 26 0M195 163a13 13 0 0 1 22 0" android:strokeColor="#BFFF9A62" android:strokeWidth="1.5" />
+</vector>

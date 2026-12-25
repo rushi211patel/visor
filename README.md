@@ -12,7 +12,7 @@ A browser for Android with strong ad blocking that finds the videos on a page, p
 
 Scrolling down folds the orange card into a small button. Tap that to open it again.
 
-The large card on the start screen continues the film watched last, and "Continue watching" has up to nine more. The cross removes one, and "Clear" removes all of them, with the one at the top. Undo brings them back. "Add site" puts a website on the start screen. Hold one there to rename it, change its address or move it. Before anything is typed or visited, the open address field offers these websites and the link that was copied.
+The large card on the start screen continues the film watched last, and "Continue watching" has up to nine more. The cross removes one, and "Clear" removes all of them, with the one at the top. Undo brings them back. With nothing to continue, a card in its place leads into the search. The shield beside the question opens Protection, and turns orange when protection is off. "Add site" puts a website on the start screen. Hold one there to rename it, change its address or move it. Before anything is typed or visited, the open address field offers these websites and the link that was copied.
 
 ### Tabs
 

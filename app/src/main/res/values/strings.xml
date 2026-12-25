@@ -109,12 +109,9 @@
     <string name="private_light">This is a</string>
     <string name="private_heavy">private tab</string>
     <string name="private_note">Nothing here is kept: no history, cookies or sign-ins.</string>
-    <string name="good_morning">Good morning</string>
-    <string name="good_afternoon">Good afternoon</string>
-    <string name="good_evening">Good evening</string>
-    <string name="hello_private">Just this time</string>
-    <string name="first_title">Watch from any website</string>
-    <string name="first_detail">Play it, or save it for later.</string>
+    <string name="first_title">Your next favourite is waiting</string>
+    <string name="first_detail">Or search for anything you like.</string>
+    <string name="first_action">Find something to watch</string>
     <string name="your">Your</string>
     <string name="videos_word">videos</string>
     <string name="theme">Theme</string>
