@@ -13,7 +13,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
-import android.text.format.DateUtils
 import android.util.LruCache
 import android.util.Size
 import android.widget.ImageView
@@ -21,10 +20,10 @@ import androidx.core.view.isVisible
 import java.util.Locale
 import java.util.concurrent.Executors
 
-/** A video that is on the phone itself, from the camera or another app. [title] is the name of its file, [name] is what people read. */
-data class Clip(val uri: Uri, val title: String, val folder: String, val length: Long, val size: Long, val added: Long, val height: Int, val type: String, val name: String = title) {
+/** A video that is on the phone itself, from the camera or another app. [title] is the name of its file, without the ending. */
+data class Clip(val uri: Uri, val title: String, val folder: String, val length: Long, val size: Long, val added: Long, val height: Int, val type: String) {
     val key get() = uri.toString()
-    fun toVideo() = Video(key, ON_PHONE, type, size, name)
+    fun toVideo() = Video(key, ON_PHONE, type, size, title)
     fun describe() = listOfNotNull(if (height > 0) "${height}p" else null, if (size > 0) readableSize(size) else null, folder.ifEmpty { null }).joinToString(" · ")
 }
 
@@ -60,17 +59,14 @@ object PhoneVideos {
     private fun read(): List<Clip> {
         val place = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
         val columns = arrayOf(MediaStore.Video.Media._ID, MediaStore.Video.Media.DISPLAY_NAME, MediaStore.Video.Media.BUCKET_DISPLAY_NAME, MediaStore.Video.Media.DURATION,
-            MediaStore.Video.Media.SIZE, MediaStore.Video.Media.DATE_ADDED, MediaStore.Video.Media.WIDTH, MediaStore.Video.Media.HEIGHT, MediaStore.Video.Media.MIME_TYPE, MediaStore.Video.Media.DATE_TAKEN)
+            MediaStore.Video.Media.SIZE, MediaStore.Video.Media.DATE_ADDED, MediaStore.Video.Media.WIDTH, MediaStore.Video.Media.HEIGHT, MediaStore.Video.Media.MIME_TYPE)
         return App.context.contentResolver.query(place, columns, null, null, "${MediaStore.Video.Media.DATE_ADDED} DESC")?.use { row ->
             buildList {
                 while (row.moveToNext()) {
                     // Videos are named by their shorter side, also when the phone was held upright.
                     val lines = minOf(row.getInt(6), row.getInt(7))
                     val title = title(row.getString(1).orEmpty())
-                    val added = row.getLong(5) * 1000
-                    // The moment it was filmed, where the file says so. A video from a chat says only when it arrived.
-                    val name = readable(title, row.getLong(9).takeIf { it > 0 } ?: added)
-                    add(Clip(ContentUris.withAppendedId(place, row.getLong(0)), title, row.getString(2).orEmpty(), row.getLong(3), row.getLong(4), added, lines, row.getString(8).orEmpty(), name))
+                    add(Clip(ContentUris.withAppendedId(place, row.getLong(0)), title, row.getString(2).orEmpty(), row.getLong(3), row.getLong(4), row.getLong(5) * 1000, lines, row.getString(8).orEmpty()))
                 }
             }
         }.orEmpty()
@@ -99,34 +95,17 @@ object PhoneVideos {
         main.post { done(isDone) }
     }
 
-    /** "Holiday 2026" for "Holiday_2026.mp4". */
-    fun title(name: String) = name.replace(Regex("""\.\w{2,4}$"""), "").replace('_', ' ').trim().ifEmpty { "Video" }
-
-    private val screenName = Regex("""(?i)^(screen|screen ?recording|screenrecorder|record)[ -]?\d{4}[-.]?\d{2}[-.]?\d{2}.*""")
-    private val chatName = Regex("""(?i)^VID-\d{8}-WA\d+.*""")
-    /** A date and a time, and after them nothing that a person wrote. */
-    private val cameraName = Regex("""(?i)^((PXL|VID|MOV|video)[ -]?)?(\d{8}|\d{4}-\d{2}-\d{2})[ -]?\d{2}-?\d{2}-?\d{2}[\d .~()-]*(\.[a-z]{2,5})?|(IMG|MVI|MOV) \d{4,}""")
-
-    /** What a video is, when its name was made up by a camera or an app and says nothing to a person. Null where the name is a real one. */
-    fun kindOf(title: String): String? = when {
-        screenName.matches(title) -> "Screen recording"
-        chatName.matches(title) -> "WhatsApp video"
-        cameraName.matches(title) -> "Video"
-        else -> null
-    }
-
-    /** "Video, 24 Dec, 6:30 pm" for "VID 20261224 183000". The day and time are written as the phone writes them. */
-    fun readable(title: String, time: Long): String = kindOf(title)?.let { "$it, ${DateUtils.formatDateTime(App.context, time, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH)}" } ?: title
+    /** The file's name without its ending, letter for letter, as the Rename box and other apps show it. */
+    fun title(name: String) = name.replace(Regex("""\.\w{2,4}$"""), "").trim().ifEmpty { "Video" }
 
     /** The folders with the most videos first. */
     fun folders(clips: List<Clip>): List<String> = clips.filter { it.folder.isNotEmpty() }.groupingBy { it.folder }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
 
     fun pick(clips: List<Clip>, folder: String?, typed: String, order: Order): List<Clip> {
-        val found = clips.filter { (folder == null || it.folder == folder) && (typed.isBlank() || it.name.contains(typed.trim(), true) || it.title.contains(typed.trim(), true)) }
+        val found = clips.filter { (folder == null || it.folder == folder) && (typed.isBlank() || it.title.contains(typed.trim(), true)) }
         return when (order) {
             Order.NEWEST -> found.sortedByDescending { it.added }
-            // Videos without a name of their own stand together by what they are, in the order they were made.
-            Order.NAME -> found.sortedBy { inOrder(if (it.name == it.title) it.title else "${it.name.substringBefore(',')} ${it.added}") }
+            Order.NAME -> found.sortedBy { inOrder(it.title) }
             Order.LONGEST -> found.sortedByDescending { it.length }
             Order.LARGEST -> found.sortedByDescending { it.size }
         }

@@ -186,7 +186,7 @@ object Memory {
     }
 
     /** The same film under another name, in the same place. */
-    fun renameFilm(key: String, title: String) { if (films.any { it.key == key }) films = films.map { if (it.key == key) it.copy(title = title) else it } }
+    fun renameFilm(key: String, title: String) { if (films.any { it.key == key && it.title != title }) films = films.map { if (it.key == key) it.copy(title = title) else it } }
 
     fun forgetFilm(key: String) { if (films.any { it.key == key }) films = films.filter { it.key != key } }
 

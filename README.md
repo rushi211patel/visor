@@ -41,7 +41,7 @@ While a video is being saved, its card shows the speed and the time that is left
 - **The phone is almost full.** Visor stops while 200 MB are still free, and goes on once there is room.
 - **The website does not hand over this quality.** A tap on the card offers the next lower one. Visor never takes a lower one by itself.
 
-Both lists have a search and four ways to sort them. "On this phone" has the videos from the camera, chats and downloads, by folder. Android asks before it shows them to Visor. "Open a file" plays a single video without that, and other apps can open a video with Visor. A name that a camera or an app made up, such as VID_20261224_183000, is written as "Video", "WhatsApp video" or "Screen recording" with the day and time.
+Both lists have a search and four ways to sort them. "On this phone" has the videos from the camera, chats and downloads, by folder. Android asks before it shows them to Visor. "Open a file" plays a single video without that, and other apps can open a video with Visor. A video there goes by the name of its file, without the ending, so it is the same here as in other apps and is found by it.
 
 ### Player
 

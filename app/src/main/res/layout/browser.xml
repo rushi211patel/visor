@@ -44,7 +44,7 @@
                     <ImageView android:layout_width="48dp" android:layout_height="48dp" android:padding="12dp" android:background="@drawable/round_on_accent" android:src="@drawable/ic_settings" android:tint="@color/on_accent" android:contentDescription="@string/options" />
                 </LinearLayout>
                 <LinearLayout android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginTop="12dp" android:baselineAligned="false">
-                    <FrameLayout android:id="@+id/found_play" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.3" android:background="@drawable/pill_dark" android:stateListAnimator="@animator/press" android:contentDescription="@string/play">
+                    <FrameLayout android:id="@+id/found_play" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@drawable/pill_dark" android:stateListAnimator="@animator/press" android:contentDescription="@string/play">
                         <TextView style="@style/Label" android:drawableStart="@drawable/ic_play" android:drawableTint="@color/white" android:textColor="@color/white" android:text="@string/play" android:importantForAccessibility="no" />
                     </FrameLayout>
                     <FrameLayout android:id="@+id/found_save" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="10dp" android:background="@drawable/pill_white_save" android:stateListAnimator="@animator/press" android:contentDescription="@string/save">

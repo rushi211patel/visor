@@ -152,21 +152,15 @@ class LogicTest {
         assertEquals("birds", pick(order = PhoneVideos.Order.LARGEST).first())
         assertEquals(listOf("Movies", "Camera"), PhoneVideos.folders(clips))
         assertEquals("1080p · 1 MB · Camera", clip("x").describe())
-        assertEquals("Holiday 2026", PhoneVideos.title("Holiday_2026.mp4"))
+        assertEquals("Holiday_2026", PhoneVideos.title("Holiday_2026.mp4"))
+        assertEquals("PXL_20240714_114317262.TS", PhoneVideos.title("PXL_20240714_114317262.TS.mp4"))
         assertEquals("Mr. Bean", PhoneVideos.title("Mr. Bean"))
     }
 
-    @Test fun `a name that a camera made up says what the video is`() {
-        listOf("PXL 20261224 183000123", "PXL 20261224 183000123.TS", "VID 20261224 183000", "VID20261224183000", "20261224 183000 (1)", "video 2026-12-24 18-30-00", "IMG 1234").forEach { assertEquals(it, "Video", PhoneVideos.kindOf(it)) }
-        assertEquals("WhatsApp video", PhoneVideos.kindOf("VID-20261224-WA0003"))
-        listOf("Screen Recording 20261224 183000 YouTube", "screen-20261224-183000", "Screenrecorder-2026-12-24-18-30-00-123").forEach { assertEquals(it, "Screen recording", PhoneVideos.kindOf(it)) }
-        // What a person wrote stays as it is.
-        listOf("Birthday 2026", "20261224 183000 Goa", "Show S01E02", "1917", "Screen recording", "Sintel").forEach { assertEquals(it, null, PhoneVideos.kindOf(it)) }
-        assertEquals("Beach in Goa", PhoneVideos.readable("Beach in Goa", 0))
-        // Found by what is read and by the name of the file.
-        val filmed = clip("VID 20261224 183000").copy(name = PhoneVideos.readable("VID 20261224 183000", 1_798_000_000_000))
-        assertEquals(true, filmed.name.startsWith("Video, "))
-        for (typed in listOf("video", "20261224")) assertEquals(listOf(filmed), PhoneVideos.pick(listOf(filmed, clip("Birthday")), null, typed, PhoneVideos.Order.NEWEST))
+    @Test fun `a phone video goes by its file name and is found by it`() {
+        val filmed = clip(PhoneVideos.title("PXL_20240714_114317262.TS.mp4"))
+        assertEquals(filmed.title, filmed.toVideo().title)
+        for (typed in listOf("pxl_2024", "114317", ".TS")) assertEquals(listOf(filmed), PhoneVideos.pick(listOf(filmed, clip("Birthday")), null, typed, PhoneVideos.Order.NEWEST))
     }
 
     @Test fun `the next part is found by name, whatever order the list is in`() {

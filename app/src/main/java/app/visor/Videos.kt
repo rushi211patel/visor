@@ -237,6 +237,8 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
     fun show(list: List<Clip>) {
         clips = list
         isLoaded = true
+        // A film that was watched before is listed under Home by the same name, also after it was renamed elsewhere.
+        list.forEach { Memory.renameFilm(it.key, it.title) }
         if (list.none { it.folder == folder }) folder = null
         clipsPicked.keepOnly(list.map { it.key }.toSet())
         fillFolders()
@@ -304,9 +306,7 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
     }
 
     private fun more(clip: Clip) {
-        // A made-up name already says the day. The file's own name stays findable here.
-        val note = if (clip.name == clip.title) DateFormat.getMediumDateFormat(activity).format(Date(clip.added)) else clip.title
-        val sheet = Sheet(activity, clip.name, listOf(clip.describe(), note).joinToString(" · ")).setPicture(PhoneVideos.still(clip.uri))
+        val sheet = Sheet(activity, clip.title, listOf(clip.describe(), DateFormat.getMediumDateFormat(activity).format(Date(clip.added))).joinToString(" · ")).setPicture(PhoneVideos.still(clip.uri))
         sheet.show(listOfNotNull(
             Row("Play", icon = R.drawable.ic_play, onClick = { sheet.close(); play(clip) }),
             if (Memory.position(clip.key) > 0) Row("Play from the start", icon = R.drawable.ic_reload, onClick = { sheet.close(); Memory.setPosition(clip.key, 0); play(clip) }) else null,
@@ -379,16 +379,16 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
             val watched = if (clip.length > 0) (Memory.position(clip.key) * 100 / clip.length).toInt() else 0
             frame.clipToOutline = true
             PhoneVideos.paint(clip.uri, picture)
-            title.text = clip.name
+            title.text = clip.title
             detail.text = clip.describe()
             length.text = android.text.format.DateUtils.formatElapsedTime(clip.length / 1000).removePrefix("0")
             length.isVisible = clip.length > 0
             progress.progress = watched
             progress.isVisible = watched > 0
-            more.contentDescription = "More for ${clip.name}"
+            more.contentDescription = "More for ${clip.title}"
             more.setOnClickListener { more(clip) }
             more.showPick(root, clipsPicked.isOn, clip.key in clipsPicked)
-            root.contentDescription = listOf("${if (clipsPicked.isOn) "" else "Play "}${clip.name}", readableTime(clip.length), clip.describe()).joinToString(", ")
+            root.contentDescription = listOf("${if (clipsPicked.isOn) "" else "Play "}${clip.title}", readableTime(clip.length), clip.describe()).joinToString(", ")
             root.setOnClickListener { if (clipsPicked.isOn) clipsPicked.toggle(clip.key) else play(clip) }
             root.setOnLongClickListener { clipsPicked.toggle(clip.key); true }
             Unit
