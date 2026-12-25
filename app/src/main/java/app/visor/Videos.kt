@@ -24,6 +24,7 @@ import androidx.recyclerview.widget.RecyclerView
 import app.visor.databinding.ChipBinding
 import app.visor.databinding.ClipBinding
 import app.visor.databinding.PickedRowBinding
+import app.visor.databinding.RenameBinding
 import app.visor.databinding.StepBinding
 import app.visor.databinding.VideosBinding
 import java.util.Date
@@ -35,6 +36,8 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
         var isPhone = false
         /** Null for all folders. */
         private var folder: String? = null
+        /** A video and its new name, while Android asks about it. It stays when the screen is built anew, for example after the phone turns. */
+        private var renaming: Pair<Uri, String>? = null
     }
 
     private val items = Items()
@@ -49,7 +52,7 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
     private val clipsPicked = Picked { items.notifyItemRangeChanged(0, items.itemCount, Unit); lay() }
     private val picked get() = if (isPhone) clipsPicked else saved.picked
     /** What "All" picks: the films of the list that is on the screen. */
-    private val pickable get() = if (isPhone) shown.map { it.key } else saved.films.map { it.request.id }
+    private val pickable get() = if (isPhone) shown.map { it.key } else saved.shown.map { it.request.id }
     /** While videos are picked, their row takes the place of the bar at the bottom. */
     val isPicking get() = picked.isOn
     var onPicking: () -> Unit = {}
@@ -59,6 +62,18 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
     private val picker = activity.registerForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(::playFile) }
     private val bin = activity.registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         if (result.resultCode == android.app.Activity.RESULT_OK) { clipsPicked.clear(); tell("Moved to the phone's bin. Android empties it after 30 days."); load() }
+    }
+
+    private val edit = activity.registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        val (uri, name) = renaming ?: return@registerForActivityResult
+        renaming = null
+        if (result.resultCode == android.app.Activity.RESULT_OK) PhoneVideos.rename(uri, name) { isDone ->
+            if (activity.isDestroyed) return@rename
+            if (!isDone) return@rename tell("Android could not rename it. Another file may have that name.")
+            Memory.renameFilm(uri.toString(), PhoneVideos.title(name))
+            tell("Renamed")
+            load()
+        }
     }
 
     init {
@@ -88,7 +103,12 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
         view.sort.setOnClickListener { chooseOrder() }
         view.find.setOnClickListener { showSearch(!view.search.root.isVisible) }
         view.search.text.setHint(R.string.find_videos)
-        view.search.text.doAfterTextChanged { view.search.empty.isVisible = !it.isNullOrEmpty(); fill(fromTop = true) }
+        view.search.text.doAfterTextChanged {
+            view.search.empty.isVisible = !it.isNullOrEmpty()
+            saved.query = if (isPhone) "" else it.toString()
+            fill(fromTop = true)
+            lay()
+        }
         view.search.empty.setOnClickListener { view.search.text.text.clear() }
     }
 
@@ -98,17 +118,19 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
     /** True when the search was open, so "back" only closes that. */
     fun goBack(): Boolean {
         if (picked.isOn) { picked.clear(); return true }
-        return (isPhone && view.search.root.isVisible).also { if (it) showSearch(false) }
+        return view.search.root.isVisible.also { if (it) showSearch(false) }
     }
 
     private fun switchTo(phone: Boolean) {
-        if (phone != isPhone) { clipsPicked.clear(); saved.picked.clear() }
+        // Each list is searched for itself.
+        val isOther = phone != isPhone
+        if (isOther) { clipsPicked.clear(); saved.picked.clear(); showSearch(false) }
         isPhone = phone
-        if (!phone) showSearch(false)
         // The videos of the phone are read for either list, as their number stands on the button.
         if (phone) saved.stop() else saved.start()
         if (phone || PhoneVideos.access(activity) != PhoneVideos.Access.NONE) load()
         lay()
+        if (isOther) listOf(view.saved, view.savedEmpty.root, view.phone, view.ask).filter { it.isVisible }.forEach { it.appear() }
     }
 
     private fun lay() {
@@ -123,8 +145,13 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
         view.partSaved.text = part(R.string.saved, saving.size)
         view.partPhone.text = part(R.string.on_phone, if (access != PhoneVideos.Access.NONE && isLoaded) clips.size else 0)
         view.free.isVisible = !isPhone || hasClips
-        view.free.text = if (isPhone) if (shown.isEmpty()) "No videos found" else "${videosWord(shown.size)} · ${readableSize(shown.sumOf { it.size })}"
-            else listOfNotNull(saved.bytes.takeIf { it > 0 }?.let { "${readableSize(it)} used" }, readableSize(Downloads.freeSpace).replace(Regex("""\.\d"""), "") + " free").joinToString(" · ")
+        fun found(count: Int, size: Long) = "${videosWord(count)} · ${readableSize(size)}"
+        view.free.text = when {
+            isPhone -> if (shown.isEmpty()) "No videos found" else found(shown.size, shown.sumOf { it.size })
+            saved.isNothingFound -> "No videos found"
+            saved.query.isNotBlank() && saved.shown.isNotEmpty() -> found(saved.shown.size, saved.shown.sumOf { it.bytesDownloaded })
+            else -> listOfNotNull(saved.bytes.takeIf { it > 0 }?.let { "${readableSize(it)} used" }, readableSize(Downloads.freeSpace).replace(Regex("""\.\d"""), "") + " free").joinToString(" · ")
+        }
         val picking = picked.isOn
         view.pickedBar.isVisible = picking
         view.top.isVisible = !picking
@@ -144,15 +171,18 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
         }
         if (picking != wasPicking) {
             wasPicking = picking
+            (if (picking) view.pickedBar else view.top).appear(-8f)
             // The keyboard of the search would cover the row with what can be done.
             if (picking) activity.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.root.windowToken, 0)
             onPicking()
         }
-        view.find.isVisible = hasClips
-        view.sort.isVisible = hasClips
+        // Both lists can be searched and put in order, once there is something in them.
+        val isListed = if (isPhone) hasClips else saved.films.isNotEmpty()
+        view.find.isVisible = isListed
+        view.sort.isVisible = isListed
         view.file.isVisible = hasClips
-        // Beside three buttons on a small phone, the name of the screen is smaller, so it stays on one line.
-        view.heading.textSize = if (hasClips && activity.resources.configuration.isNarrow) 22f else 32f
+        // Beside the buttons on a small phone, the name of the screen is smaller, so it stays on one line.
+        view.heading.textSize = if (isListed && activity.resources.configuration.isNarrow) 22f else 32f
         view.saved.isVisible = !isPhone
         view.savedEmpty.root.isVisible = !isPhone && saved.isEmpty
         // On a short screen the next step matters more than the drawing.
@@ -219,7 +249,7 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
     private fun fill(fromTop: Boolean = false) {
         grid.spanCount = (activity.resources.configuration.screenWidthDp / 360).coerceAtLeast(1)
         val typed = view.search.text.text.toString()
-        shown = PhoneVideos.pick(clips, folder, typed, Memory.order)
+        shown = PhoneVideos.pick(clips, folder, if (isPhone) typed else "", Memory.order)
         items.submitList(shown) { if (fromTop) view.phone.scrollToPosition(0) }
         // Positions and stills may be new, also when the list is the same.
         items.notifyItemRangeChanged(0, items.itemCount, Unit)
@@ -230,15 +260,22 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
     private fun showSearch(on: Boolean) {
         if (view.search.root.isVisible == on) return
         view.search.root.isVisible = on
+        if (on) view.search.root.appear(-8f)
         val keyboard = activity.getSystemService(InputMethodManager::class.java)
         if (on) { view.search.text.requestFocus(); view.search.text.post { keyboard.showSoftInput(view.search.text, 0) } }
         else { view.search.text.text.clear(); view.search.text.clearFocus(); keyboard.hideSoftInputFromWindow(view.root.windowToken, 0) }
     }
 
     private fun chooseOrder() {
-        val sheet = Sheet(activity, "Sort", if (PhoneVideos.access(activity) == PhoneVideos.Access.SOME) "Visor sees only the videos you picked." else "")
-        sheet.show(PhoneVideos.Order.entries.map { order -> Row(order.title, isChosen = order == Memory.order, onClick = { sheet.close(); Memory.order = order; fill(fromTop = true) }) } +
-            if (PhoneVideos.access(activity) == PhoneVideos.Access.SOME) listOf(Row("Pick more videos", icon = R.drawable.ic_add, onClick = { sheet.close(); ask() })) else emptyList())
+        val isPicked = isPhone && PhoneVideos.access(activity) == PhoneVideos.Access.SOME
+        val sheet = Sheet(activity, "Sort", if (isPicked) "Visor sees only the videos you picked." else "")
+        val now = if (isPhone) Memory.order else Memory.savedOrder
+        fun choose(order: PhoneVideos.Order) {
+            sheet.close()
+            if (isPhone) { Memory.order = order; fill(fromTop = true) } else { Memory.savedOrder = order; saved.sortAgain() }
+        }
+        sheet.show(PhoneVideos.Order.entries.map { order -> Row(order.title, isChosen = order == now, onClick = { choose(order) }) } +
+            if (isPicked) listOf(Row("Pick more videos", icon = R.drawable.ic_add, onClick = { sheet.close(); ask() })) else emptyList())
     }
 
     // One video
@@ -263,10 +300,34 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
             Row("Play", icon = R.drawable.ic_play, onClick = { sheet.close(); play(clip) }),
             if (Memory.position(clip.key) > 0) Row("Play from the start", icon = R.drawable.ic_reload, onClick = { sheet.close(); Memory.setPosition(clip.key, 0); play(clip) }) else null,
             Row("Share", icon = R.drawable.ic_share, onClick = { sheet.close(); share(listOf(clip)) }),
+            // As with the bin, Android can ask about a single file from version 11.
+            if (Build.VERSION.SDK_INT >= 30) Row("Rename", icon = R.drawable.ic_text, onClick = { sheet.close(); rename(clip) }) else null,
             Row("Details", icon = R.drawable.ic_film, onClick = { sheet.close(); details(clip) }),
             Row("Select", "Pick several, to share or delete them together", R.drawable.ic_check, onClick = { sheet.close(); clipsPicked.toggle(clip.key) }),
             if (Build.VERSION.SDK_INT >= 30) Row("Move to the bin", "Android asks once more, and keeps it for 30 days", R.drawable.ic_delete, onClick = { sheet.close(); moveToBin(listOf(clip)) }) else null,
         ))
+    }
+
+    /** The file itself gets the new name, so that other apps show it too. */
+    private fun rename(clip: Clip) {
+        val file = PhoneVideos.fileName(clip.uri) ?: return tell("Android did not hand over the file's name.")
+        val sheet = Sheet(activity, "Rename", "Android asks once before it changes the file.")
+        val field = RenameBinding.inflate(activity.layoutInflater)
+        field.name.setText(file.substringBeforeLast('.').ifEmpty { file })
+        field.name.selectAll()
+        fun save() {
+            val name = PhoneVideos.renamed(field.name.text.toString(), file)
+            sheet.close()
+            if (name == null || Build.VERSION.SDK_INT < 30) return
+            renaming = clip.uri to name
+            runCatching { edit.launch(IntentSenderRequest.Builder(MediaStore.createWriteRequest(activity.contentResolver, listOf(clip.uri)).intentSender).build()) }
+                .onFailure { renaming = null; tell("Android did not allow that.") }
+        }
+        field.save.setOnClickListener { save() }
+        field.name.setOnEditorActionListener { _, _, _ -> save(); true }
+        sheet.add(field.root).show(emptyList())
+        field.name.requestFocus()
+        field.name.post { activity.getSystemService(InputMethodManager::class.java).showSoftInput(field.name, 0) }
     }
 
     private fun details(clip: Clip) = showDetails(activity,

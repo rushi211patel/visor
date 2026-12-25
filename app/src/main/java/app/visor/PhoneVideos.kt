@@ -4,6 +4,7 @@ import android.Manifest.permission.READ_EXTERNAL_STORAGE
 import android.Manifest.permission.READ_MEDIA_VIDEO
 import android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
 import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.graphics.Bitmap
@@ -73,6 +74,29 @@ object PhoneVideos {
                 }
             }
         }.orEmpty()
+    }
+
+    /** The name that the file has, with its ending, or null when Android does not say. */
+    fun fileName(uri: Uri): String? = runCatching { App.context.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull()?.ifEmpty { null }
+
+    /**
+     * What [file] is called after [typed] was written over its name. It keeps its ending, and loses the signs that no folder allows.
+     * Null where nothing would change, or nothing is left of the name.
+     */
+    fun renamed(typed: String, file: String): String? {
+        val ending = file.lastIndexOf('.').takeIf { it > 0 }?.let(file::substring).orEmpty()
+        var name = typed.replace(Regex("""[\\/:*?"<>|\p{Cntrl}]"""), " ").replace(Regex("""\s+"""), " ").trim()
+        // Typed with its ending, it is not written twice.
+        if (ending.isNotEmpty() && name.endsWith(ending, ignoreCase = true)) name = name.dropLast(ending.length)
+        // A name that begins with a dot would hide the file.
+        val bare = name.trim().trimStart('.').trim().take(120).trim()
+        return (bare + ending).takeIf { bare.isNotEmpty() && it != file }
+    }
+
+    /** For a video that Android has let Visor change. */
+    fun rename(uri: Uri, name: String, done: (Boolean) -> Unit) = worker.execute {
+        val isDone = runCatching { App.context.contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, name) }, null, null) > 0 }.getOrDefault(false)
+        main.post { done(isDone) }
     }
 
     /** "Holiday 2026" for "Holiday_2026.mp4". */

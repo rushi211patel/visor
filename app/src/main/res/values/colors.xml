@@ -6,6 +6,8 @@
     <color name="background_clear">#00F4F2EF</color>
     <!-- What lies on the background: cards, rows, sheets and round buttons. -->
     <color name="card">#FFFFFF</color>
+    <!-- Behind a website's own picture, light in both themes, as many of those are dark. -->
+    <color name="site_ground">#FFFFFF</color>
     <!-- What floats above everything: the bar at the bottom. -->
     <color name="float_bar">#FFFFFF</color>
     <!-- What is set into a card: a field, a button inside it. -->

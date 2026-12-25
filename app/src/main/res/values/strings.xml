@@ -94,6 +94,8 @@
     <string name="pick_more">Pick videos</string>
     <string name="updates">Updates</string>
     <string name="subtitle_file">Your file</string>
+    <string name="text_size">Text size</string>
+    <string name="repeat">Repeat</string>
     <string name="open_subtitles">Open a subtitle file</string>
     <string name="play_lower">Play in %1$dp</string>
     <string name="next_in">Next in %1$d: %2$s</string>
@@ -131,7 +133,7 @@
     <string name="no_tabs">No open tabs</string>
     <string name="no_tabs_detail">Start a new one, or hold a link on any page to open it in the background.</string>
     <string name="where_to">Where to?</string>
-    <string name="where_to_note">Searches go to DuckDuckGo. Result pages never stay in your history.</string>
+    <string name="where_to_note">Searches go to %1$s. Result pages never stay in your history.</string>
     <string name="where_to_private">A private tab. Nothing you type here is kept.</string>
     <string name="open_copied">Open the link you copied</string>
     <string name="video_name">Name</string>

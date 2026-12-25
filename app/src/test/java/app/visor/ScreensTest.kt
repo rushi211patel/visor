@@ -78,6 +78,9 @@ abstract class ScreensTest(private val theme: String) {
 
     @Test fun home() {
         Memory.clear()
+        // One website with a square picture of its own and one with a small dark mark, beside one that was not visited yet.
+        SiteIcons.keep("mxplayer.in", picture("sintel").let { Bitmap.createScaledBitmap(it, 180, 180, true) })
+        SiteIcons.keep("archive.org", Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888).also { Canvas(it).drawCircle(48f, 48f, 40f, android.graphics.Paint().apply { color = 0xFF000000.toInt() }) })
         listOf("Metropolis" to "metropolis", "A Trip to the Moon" to "moon", "Sintel" to "sintel", "Night" to "night").forEach { (key, file) -> Pictures.keep(key, picture(file)) }
         val others = listOf(Memory.Film("Metropolis", "Metropolis", true, 4_000_000, 8_880_000), Memory.Film("A Trip to the Moon", "A Trip to the Moon", true, 300_000, 840_000), Memory.Film("A film without a still", "none", false, 100_000, 900_000))
         for ((name, film) in listOf("home" to Memory.Film("Sintel", "Sintel", true, 510_000, 888_000), "home-long" to Memory.Film("Night of the Living Dead", "Night", true, 1_960_000, 5_760_000), "home-first" to null)) {
@@ -309,9 +312,16 @@ abstract class ScreensTest(private val theme: String) {
             view.navVideos.isActivated = true
             val saved = Saved(view.videos.saved, activity, {}) { _, _, _ -> }
             Videos.isPhone = false
-            Videos(view.videos, view.pickedRow, notStarted(), saved) {}
+            val screen = Videos(view.videos, view.pickedRow, notStarted(), saved) {}
             saved.fill(ready)
             draw(view.root, "saved-counted")
+            view.videos.find.performClick()
+            view.videos.search.text.setText("trip")
+            draw(view.root, "saved-search")
+            view.videos.sort.performClick()
+            drawSheet("saved-sort")
+            ShadowDialog.getLatestDialog().dismiss()
+            screen.goBack()
             saved.picked.set(ready.take(2).map { it.request.id })
             draw(view.root, "saved-picked")
             assertTrue(view.videos.pickedBar.isVisible && !view.videos.top.isVisible)
@@ -378,6 +388,9 @@ abstract class ScreensTest(private val theme: String) {
         val settings = Settings(activity, { "Original" }, {}, {})
         settings.show()
         drawSheet("settings")
+        ShadowDialog.getLatestDialog().window!!.decorView.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.list).run { findViewHolderForAdapterPosition(1)!!.itemView.performClick() }
+        drawSheet("search-engine")
+        ShadowDialog.getLatestDialog().dismiss()
         assertTrue(settings.isOpen)
         Sheet(activity, "Episode 4: The return", shortAddress("https://archive.org/details/episode-4")).show(listOf(Row("Open in the background", "What you see now stays", R.drawable.ic_behind, onClick = {}), Row("Open in a new tab", icon = R.drawable.ic_add, onClick = {}),
             Row("Open in a private tab", icon = R.drawable.ic_private, onClick = {}), Row("Copy the link", icon = R.drawable.ic_copy, onClick = {}), Row("Share", icon = R.drawable.ic_share, onClick = {}), Row("Save the picture", icon = R.drawable.ic_picture, onClick = {})))
@@ -467,10 +480,30 @@ abstract class ScreensTest(private val theme: String) {
                 assertEquals("No videos found", view.videos.free.text.toString())
                 view.videos.search.text.setText("goa")
                 assertTrue(view.videos.free.text.toString(), view.videos.free.text.startsWith("1 video · "))
+                // The menu of a video, and the sheet that gives its file another name.
+                draw(view.root, "phone-search")
+                view.videos.phone.findViewHolderForAdapterPosition(0)!!.itemView.findViewById<View>(R.id.more).performClick()
+                drawSheet("clip-more")
+                Robolectric.setupContentProvider(Names::class.java, clips[0].uri.authority!!)
+                val menu = ShadowDialog.getLatestDialog().window!!.decorView.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.list)
+                menu.findViewHolderForAdapterPosition(2)!!.itemView.performClick()
+                drawSheet("clip-rename")
+                assertEquals("Beach in Goa", ShadowDialog.getLatestDialog().window!!.decorView.findViewById<android.widget.EditText>(R.id.name).text.toString())
             }
             screen.stop()
         }
         Videos.isPhone = false
+    }
+
+    /** Stands for the phone's list of videos, as far as a file's own name. */
+    class Names : android.content.ContentProvider() {
+        override fun query(uri: android.net.Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?) =
+            android.database.MatrixCursor(arrayOf(android.provider.MediaStore.MediaColumns.DISPLAY_NAME)).apply { addRow(arrayOf("Beach in Goa.mp4")) }
+        override fun onCreate() = true
+        override fun getType(uri: android.net.Uri): String? = null
+        override fun insert(uri: android.net.Uri, values: android.content.ContentValues?): android.net.Uri? = null
+        override fun delete(uri: android.net.Uri, selection: String?, selectionArgs: Array<out String>?) = 0
+        override fun update(uri: android.net.Uri, values: android.content.ContentValues?, selection: String?, selectionArgs: Array<out String>?) = 0
     }
 
     private fun tile(view: android.widget.TextView, name: String, value: String) { view.text = nameAndValue(activity, name, value) }
@@ -547,6 +580,38 @@ abstract class ScreensTest(private val theme: String) {
         view.problemLower.isVisible = true
         view.problemLower.text = activity.getString(R.string.play_lower, 720)
         draw(view.root, "problem-lower", 1720, 822)
+    }
+
+    /** The small picture over the bar while sliding, and repeat switched on. */
+    @Test fun sliding() {
+        fun show(view: PlayerBinding, name: String, width: Int, height: Int) {
+            view.title.text = "Night of the Living Dead"
+            view.from?.text = "Saved · 1080p"
+            view.position.text = "32:40"; view.duration.text = "1:36:00"
+            view.time.max = 5_760_000; view.time.progress = 1_960_000
+            view.repeat.isActivated = true
+            activity.setContentView(view.root)
+            view.fitUpright(androidx.core.graphics.Insets.NONE)
+            draw(view.root, name, width, height)
+            view.preview.previewPicture.setImageBitmap(picture("night"))
+            view.preview.previewTime.text = "32:40"
+            view.preview.root.isVisible = true
+            draw(view.root, name, width, height)
+            view.placePreview(1_960_000f / 5_760_000)
+            draw(view.root, name, width, height)
+            val card = view.preview.root
+            val bar = IntArray(2).also(view.time::getLocationInWindow)
+            val at = IntArray(2).also(card::getLocationInWindow)
+            assertTrue("The picture stays above the bar", at[1] + card.height <= bar[1])
+            assertTrue("The picture stays on the screen", card.x >= 0 && card.x + card.width <= width)
+        }
+        show(PlayerBinding.inflate(activity.layoutInflater), "sliding", activity.resources.displayMetrics.widthPixels, activity.resources.displayMetrics.heightPixels)
+        val shape = android.content.res.Configuration(activity.resources.configuration).apply { orientation = android.content.res.Configuration.ORIENTATION_LANDSCAPE; uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES }
+        show(PlayerBinding.inflate(android.view.LayoutInflater.from(android.view.ContextThemeWrapper(activity.createConfigurationContext(shape), R.style.Theme_Visor))), "sliding-wide", 1720, 822)
+        val sizes = app.visor.databinding.SubtitleSizeBinding.inflate(activity.layoutInflater)
+        showChoiceLine(sizes.sizes, Memory.CaptionSize.entries, Memory.CaptionSize.NORMAL, { it.title }) {}
+        Sheet(activity, "Subtitles").add(sizes.root).show(listOf(Row("Off", isChosen = true, onClick = {}), Row("English", onClick = {}), Row("Open a subtitle file", "SRT, VTT, ASS or TTML", R.drawable.ic_folder, onClick = {})))
+        drawSheet("subtitles")
     }
 
     /** A silent phone's button over the film, and the Save button part of the way, upright, sideways and over a page. */

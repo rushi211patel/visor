@@ -4,6 +4,17 @@ import android.net.Uri
 import org.mozilla.geckoview.WebRequestError
 import java.net.URLEncoder
 
+/** Where what is typed goes, when it is not an address. The result pages of all of them stay out of the history. */
+enum class SearchEngine(val title: String, private val asks: String) {
+    DUCKDUCKGO("DuckDuckGo", "https://duckduckgo.com/?q="),
+    GOOGLE("Google", "https://www.google.com/search?q="),
+    BING("Bing", "https://www.bing.com/search?q="),
+    BRAVE("Brave", "https://search.brave.com/search?q="),
+    STARTPAGE("Startpage", "https://www.startpage.com/sp/search?query=");
+
+    fun search(words: String) = asks + URLEncoder.encode(words, "UTF-8")
+}
+
 /** What was typed in the address field, as an address to open. */
 class Address private constructor(val url: String, /** True when "https://" was added here, so the website may turn out not to have it. */ val isGuess: Boolean) {
     companion object {
@@ -55,8 +66,7 @@ class Address private constructor(val url: String, /** True when "https://" was 
             if (full.matches(typed)) return Address(typed, false)
             val host = typed.substringBefore('/').substringBefore('?').substringBefore('#').replace(Regex(""":\d{1,5}$"""), "")
             if (typed.none { it.isWhitespace() } && (number.matches(host) || name.matches(host))) return Address("https://$typed", true)
-            // It does not keep who searched for what.
-            return Address("https://duckduckgo.com/?q=" + URLEncoder.encode(typed, "UTF-8"), false)
+            return Address(Memory.searchEngine.search(typed), false)
         }
     }
 }

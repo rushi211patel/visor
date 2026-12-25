@@ -90,6 +90,12 @@ object Memory {
     fun mayUseData(of: String): Boolean = positions.getBoolean("data $of", false)
     fun setMayUseData(of: String, on: Boolean) = positions.edit { if (on) putBoolean("data $of", true) else remove("data $of") }
 
+    /** How large subtitles are drawn, against the size that the phone's own caption settings give. */
+    enum class CaptionSize(val title: String, val scale: Float) { SMALL("Small", 0.75f), NORMAL("Normal", 1f), LARGE("Large", 1.35f), HUGE("Huge", 1.75f) }
+    var captionSize: CaptionSize
+        get() = CaptionSize.entries.getOrElse(store.getInt("captions", CaptionSize.NORMAL.ordinal)) { CaptionSize.NORMAL }
+        set(value) = store.edit { putInt("captions", value.ordinal) }
+
     var audioLanguage: String?
         get() = store.getString("audio", null)
         set(value) = store.edit { putString("audio", value) }
@@ -108,6 +114,16 @@ object Memory {
     var order: PhoneVideos.Order
         get() = PhoneVideos.Order.entries.getOrElse(store.getInt("order", 0)) { PhoneVideos.Order.NEWEST }
         set(value) = store.edit { putInt("order", value.ordinal) }
+
+    /** The order of the saved videos, chosen apart from the one for the videos on the phone. */
+    var savedOrder: PhoneVideos.Order
+        get() = PhoneVideos.Order.entries.getOrElse(store.getInt("saved_order", 0)) { PhoneVideos.Order.NEWEST }
+        set(value) = store.edit { putInt("saved_order", value.ordinal) }
+
+    /** DuckDuckGo until another is chosen, as it does not keep who searched for what. */
+    var searchEngine: SearchEngine
+        get() = SearchEngine.entries.getOrElse(store.getInt("search", 0)) { SearchEngine.DUCKDUCKGO }
+        set(value) = store.edit { putInt("search", value.ordinal) }
 
     /** Whether every website opens as on a computer. */
     var allDesktop: Boolean

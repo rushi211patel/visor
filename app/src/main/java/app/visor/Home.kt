@@ -1,5 +1,9 @@
 package app.visor
 
+import android.content.res.ColorStateList
+import android.graphics.Bitmap
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -26,16 +30,35 @@ fun WebsitesBinding.showSites(sites: List<Memory.Visit>, open: (url: String) -> 
     line.removeAllViews()
     sites.take(4).forEach { site ->
         val tile = SiteBinding.inflate(LayoutInflater.from(line.context), line, true)
-        tile.letters.text = Home.letters(site.title)
-        tile.icon.isVisible = false
         tile.name.text = site.title
         tile.name.squeezeToFit()
-        tile.tile.background = SiteColour.circle(line.context, SiteColour.of(site.url))
+        tile.showSite(site)
         tile.tile.contentDescription = site.title
         tile.name.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         listOf(tile.tile, tile.root).forEach { it.setOnClickListener { open(site.url) } }
         tile.root.isFocusable = false
     }
+}
+
+/** A website's own picture on a light circle, once it has been visited. Until then its letters, on its colour. */
+fun SiteBinding.showSite(site: Memory.Visit) {
+    val context = root.context
+    val picture = SiteIcons.of(site.url)
+    letters.text = if (picture == null) Home.letters(site.title) else ""
+    letters.isVisible = picture == null
+    icon.isVisible = picture != null
+    if (picture == null) {
+        tile.background = SiteColour.circle(context, SiteColour.of(site.url))
+        return
+    }
+    val density = context.resources.displayMetrics.density
+    tile.background = RippleDrawable(ColorStateList.valueOf(context.getColor(R.color.ripple)), GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(context.getColor(R.color.site_ground)) }, null)
+    icon.updateLayoutParams { width = (32 * density).toInt(); height = width }
+    icon.imageTintList = null
+    icon.setImageBitmap(picture)
+    // Square pictures get soft corners, as the rest of the app has.
+    icon.background = GradientDrawable().apply { cornerRadius = 8 * density; setColor(0) }
+    icon.clipToOutline = true
 }
 
 /** The start screen: the films to continue, the user's websites and the pages visited lately. */
@@ -60,7 +83,7 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
     }
 
     private val visits = view.visits.showRows(asCards = true)
-    private var shownSites: Pair<List<Memory.Visit>, Int>? = null
+    private var shownSites: Triple<List<Memory.Visit>, Int, List<Bitmap?>>? = null
     private var shownFilms: List<Pair<Memory.Film, Boolean>>? = null
 
     init {
@@ -182,8 +205,10 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
     private fun fillSites(sites: List<Memory.Visit>) {
         val screen = minOf(view.root.resources.configuration.screenWidthDp, WIDEST)
         val inLine = if (screen >= 576) 8 else 5
-        if (shownSites == sites to inLine) return
-        shownSites = sites to inLine
+        // A website's picture may arrive later than the screen.
+        val next = Triple(sites, inLine, sites.map { SiteIcons.of(it.url) })
+        if (shownSites == next) return
+        shownSites = next
         view.sites.removeAllViews()
         // The first and the last tile stand on the same edges as everything else.
         val edge = ((20 + TILE / 2 - screen / (2f * inLine)) * inLine / (inLine - 1)).coerceAtLeast(0f) * view.root.resources.displayMetrics.density
@@ -196,12 +221,9 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
                 val tile = SiteBinding.inflate(inflater, line, true)
                 if (place >= part.size) { tile.root.isInvisible = true; return@repeat }
                 val site = part[place]
-                tile.letters.text = site?.let { letters(it.title) }
-                tile.icon.isVisible = site == null
                 tile.name.text = site?.title ?: "Add site"
                 tile.name.squeezeToFit()
-                if (site == null) tile.tile.setBackgroundResource(R.drawable.round_card)
-                else tile.tile.background = SiteColour.circle(view.root.context, SiteColour.of(site.url))
+                if (site == null) tile.tile.setBackgroundResource(R.drawable.round_card) else tile.showSite(site)
                 tile.tile.contentDescription = tile.name.text
                 tile.name.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 listOf(tile.tile, tile.root).forEach {

@@ -33,6 +33,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityManager
+import android.view.accessibility.CaptioningManager
 import android.widget.ImageButton
 import android.widget.SeekBar
 import android.widget.TextView
@@ -76,8 +77,10 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
 import app.visor.databinding.PlayerBinding
 import app.visor.databinding.SegmentBinding
+import app.visor.databinding.SubtitleSizeBinding
 import java.util.Formatter
 import java.util.Locale
 import kotlin.math.abs
@@ -208,6 +211,8 @@ class PlayerActivity : ComponentActivity() {
         view.glow?.isVisible = item.video.isAudio
         view.download.isVisible = canSave
         showSaving()
+        showRepeat()
+        showCaptionSize()
         view.previous.isVisible = item.list.size > 1
         view.next.isVisible = item.list.size > 1
         mark(view.previous, item.beside(-1))
@@ -309,6 +314,7 @@ class PlayerActivity : ComponentActivity() {
             .setWakeMode(if (item.download != null || item.video.isOnPhone) C.WAKE_MODE_LOCAL else C.WAKE_MODE_NETWORK).build()
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setPreferredAudioLanguages(*preferredLanguages()).build()
         player.setPlaybackSpeed(chosenSpeed)
+        applyRepeat()
         quality = item.wish.height ?: ORIGINAL
         stops = 0
         applyQuality()
@@ -326,7 +332,7 @@ class PlayerActivity : ComponentActivity() {
                 // Paused from the lock screen: the place is kept now, as nobody may come back to this screen.
                 if (!isPlaying && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) remember()
             }
-            override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) { if (reason == Player.DISCONTINUITY_REASON_SEEK) { isWaitExpected = true; if (player.playbackState != Player.STATE_ENDED) stayHere() } }
+            override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) { if (reason == Player.DISCONTINUITY_REASON_SEEK) { isWaitExpected = true; applyRepeat(); if (player.playbackState != Player.STATE_ENDED) stayHere() } }
             override fun onTracksChanged(tracks: Tracks) {
                 showChoices()
                 val sound = groups(C.TRACK_TYPE_AUDIO)
@@ -456,6 +462,7 @@ class PlayerActivity : ComponentActivity() {
         // A question about the video that is being left.
         asking?.close()
         closeSession()
+        closeFrames()
         player.release()
         item = to
         next = to
@@ -587,6 +594,20 @@ class PlayerActivity : ComponentActivity() {
         view.upNext.isVisible = false
     }
 
+    // Playing it again and again
+
+    /** Stays on for the next video too, like the speed. */
+    private var isRepeating = false
+
+    /** "At the end of this video" of the sleep timer comes first, or a repeated video would never end. */
+    private fun applyRepeat() { player.repeatMode = if (isRepeating && !isTimerAtEnd) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF }
+
+    private fun showRepeat() {
+        view.repeat.isVisible = !item.video.live
+        view.repeat.isActivated = isRepeating
+        ViewCompat.setStateDescription(view.repeat, if (isRepeating) "On" else "Off")
+    }
+
     // The sleep timer
 
     /** When to stop, on the clock that also runs while the phone rests. 0 is never. */
@@ -611,6 +632,7 @@ class PlayerActivity : ComponentActivity() {
             close()
             isTimerAtEnd = atEnd
             stopAt = if (minutes > 0) SystemClock.elapsedRealtime() + minutes * 60_000L else 0
+            applyRepeat()
             showChoices()
         })
         listOf(row("Off", !isTimerAtEnd && stopAt == 0L, 0), row("At the end of this video", isTimerAtEnd, 0, atEnd = true)) + listOf(15, 30, 45, 60).map { row("$it minutes", false, it) }
@@ -735,6 +757,8 @@ class PlayerActivity : ComponentActivity() {
         if (!::player.isInitialized) return
         stayHere()
         remember()
+        // A second decoder is not kept while nobody can slide.
+        closeFrames()
         if (!playsOn) return player.pause()
         // Only the sound is needed now. A picture that nobody sees would empty the battery, and on the internet use data.
         hearOnly(true)
@@ -759,6 +783,7 @@ class PlayerActivity : ComponentActivity() {
         if (isFollowing) Downloads.manager.removeListener(saving)
         hand.disable()
         closeSession()
+        closeFrames()
         player.release()
         // Unless another video has been handed over meanwhile.
         if (isFinishing && next === item) next = null
@@ -794,6 +819,7 @@ class PlayerActivity : ComponentActivity() {
         timer.setOnClickListener { chooseTimer() }
         pip.setOnClickListener { shrink() }
         full?.setOnClickListener { enterFull() }
+        repeat.setOnClickListener { isRepeating = !isRepeating; applyRepeat(); showRepeat(); hint(if (isRepeating) "Repeat is on" else "Repeat is off"); hideSoon() }
         lock?.setOnClickListener { lock(true); showControls(false); hint("Locked") }
         unlock?.setOnClickListener { lock(false); showControls(true) }
         fit?.setOnClickListener { switchFit() }
@@ -809,10 +835,11 @@ class PlayerActivity : ComponentActivity() {
             override fun onProgressChanged(bar: SeekBar, position: Int, isByUser: Boolean) {
                 if (!isByUser) return
                 view.position.text = clock(position.toLong())
+                if (isScrubbing) preview(position.toLong())
                 // The keyboard and a screen reader move the bar without touching it.
                 if (!isScrubbing) { player.seekTo(position.toLong()); hideSoon() }
             }
-            override fun onStopTrackingTouch(bar: SeekBar) { isScrubbing = false; player.seekTo(bar.progress.toLong()); hideSoon() }
+            override fun onStopTrackingTouch(bar: SeekBar) { isScrubbing = false; endPreview(); player.seekTo(bar.progress.toLong()); hideSoon() }
         })
     }
 
@@ -862,6 +889,7 @@ class PlayerActivity : ComponentActivity() {
                     val by = ((event.x - first.x) / view.touch.width * 90_000).toLong()
                     target = (player.currentPosition + by).coerceIn(0, player.duration)
                     hint((if (by < 0) "−" else "+") + clock(abs(by)) + "  ·  " + clock(target))
+                    preview(target)
                     return true
                 }
                 // In the small picture of the upright layout, slides up and down would mostly happen by accident.
@@ -883,6 +911,7 @@ class PlayerActivity : ComponentActivity() {
             if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
                 if (isAdjusting) levels.keep()
                 isAdjusting = false
+                if (target >= 0) endPreview()
                 if (target >= 0 && event.actionMasked == MotionEvent.ACTION_UP) player.seekTo(target)
                 target = -1
                 if (isFast) { isFast = false; player.setPlaybackSpeed(chosenSpeed); hideHint.run() }
@@ -904,6 +933,47 @@ class PlayerActivity : ComponentActivity() {
         isLocked -> showControls(true)
         else -> showControls(!view.controls.isVisible)
     }
+
+    // A small picture of the place, while sliding
+
+    private var frames: Frames? = null
+    /** Where the slide is, or -1 while there is none. */
+    private var previewAt = -1L
+    /** Only of a film that is on the phone. A picture of one on the internet would use data. */
+    private val canPreview get() = (item.download != null || item.video.isOnPhone) && !item.video.isAudio && !item.video.live
+
+    private fun preview(position: Long) {
+        if (!canPreview || isInPictureInPictureMode || player.duration <= 0) return
+        val pictures = frames ?: runCatching { openFrames() }.getOrNull()?.also { frames = it } ?: return
+        previewAt = position
+        view.preview.previewTime.text = clock(position)
+        if (view.preview.root.isVisible) view.placePreview(position.toFloat() / player.duration)
+        pictures.want(position)
+    }
+
+    private fun openFrames(): Frames {
+        val download = item.download
+        val sources = DefaultMediaSourceFactory(this)
+        // What was saved is read from the phone only.
+        if (download != null) sources.setDataSourceFactory(Downloads.source(item.video).setUpstreamDataSourceFactory(null))
+        return Frames(this, download?.toMediaItem() ?: MediaItem.fromUri(item.video.url), sources, ::showFrame)
+    }
+
+    private fun showFrame(picture: Bitmap) {
+        if (previewAt < 0 || player.duration <= 0) return
+        view.preview.previewPicture.setImageBitmap(picture)
+        if (!view.preview.root.isVisible) view.preview.root.appear(6f)
+        view.preview.root.isVisible = true
+        view.placePreview(previewAt.toFloat() / player.duration)
+    }
+
+    private fun endPreview() {
+        previewAt = -1
+        view.preview.root.isVisible = false
+        view.preview.previewPicture.setImageDrawable(null)
+    }
+
+    private fun closeFrames() { frames?.close(); frames = null; if (::view.isInitialized) endPreview() }
 
     private fun togglePlay() {
         stayHere()
@@ -1045,9 +1115,10 @@ class PlayerActivity : ComponentActivity() {
     private fun showTimer() = timerName().let { label(view.timer, "Timer", it, true, short = if (isTimerAtEnd || stopAt > 0) it else "Timer") }
 
     /** Keeps the controls and the full screen steady while a list is open. */
-    private fun choose(title: String, note: String = "", rows: (close: () -> Unit) -> List<Row>) {
+    private fun choose(title: String, note: String = "", above: View? = null, rows: (close: () -> Unit) -> List<Row>) {
         keepControls()
         val sheet = Sheet(this, title, note)
+        above?.let(sheet::add)
         sheet.onClose { showBars(!isFull || view.controls.isVisible); hideSoon() }.show(rows(sheet::close))
     }
 
@@ -1068,7 +1139,24 @@ class PlayerActivity : ComponentActivity() {
             .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, if (quality == AUTO) (0 until group.length).toList() else listOf(best(group)))).build()
     }
 
-    private fun chooseCaptions() = choose("Subtitles") { close ->
+    private fun showCaptionSize() {
+        val shown = view.video.subtitleView ?: return
+        val size = Memory.captionSize
+        // "Normal" is what the phone's own caption settings say, and keeps the sizes that a subtitle file brings.
+        shown.setApplyEmbeddedFontSizes(size == Memory.CaptionSize.NORMAL)
+        if (size == Memory.CaptionSize.NORMAL) shown.setUserDefaultTextSize()
+        else shown.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * size.scale * (getSystemService(CaptioningManager::class.java)?.fontScale ?: 1f))
+    }
+
+    /** The sizes, once there are subtitles to give a size to. */
+    private fun captionSizes(): View? {
+        if (groups(C.TRACK_TYPE_TEXT).isEmpty()) return null
+        val sizes = SubtitleSizeBinding.inflate(layoutInflater)
+        showChoiceLine(sizes.sizes, Memory.CaptionSize.entries, Memory.captionSize, { it.title }) { Memory.captionSize = it; showCaptionSize() }
+        return sizes.root
+    }
+
+    private fun chooseCaptions() = choose("Subtitles", above = captionSizes()) { close ->
         val list = groups(C.TRACK_TYPE_TEXT)
         listOf(Row("Off", isChosen = list.none { it.isSelected }, onClick = {
             close()
@@ -1178,6 +1266,25 @@ fun PlayerBinding.fitUpright(space: Insets) {
     download?.updateLayoutParams<ViewGroup.MarginLayoutParams> { height = dp(if (isShort) 50 else 58); topMargin = dp(if (isShort) 8 else 12) }
     // The panel reaches down to the edge of the screen, its content stays above the phone's own bar.
     panel?.updatePadding(top = dp(if (isShort) 6 else 8), bottom = space.bottom + dp(if (isShort) 8 else 14))
+}
+
+/** Above the bar, over the place that [part] of it stands for. Without the bar in view, in the lower middle of the film. */
+fun PlayerBinding.placePreview(part: Float) {
+    val card = preview.root
+    if (card.width == 0) card.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+    val width = card.width.takeIf { it > 0 } ?: card.measuredWidth
+    val height = card.height.takeIf { it > 0 } ?: card.measuredHeight
+    val edge = 8 * root.resources.displayMetrics.density
+    if (!time.isShown) {
+        card.x = (root.width - width) / 2f
+        card.y = root.height * 0.72f - height
+        return
+    }
+    val bar = IntArray(2).also(time::getLocationInWindow)
+    val all = IntArray(2).also(root::getLocationInWindow)
+    val thumb = bar[0] - all[0] + time.paddingLeft + (time.width - time.paddingLeft - time.paddingRight) * part.coerceIn(0f, 1f)
+    card.x = (thumb - width / 2f).coerceIn(edge, maxOf(edge, root.width - width - edge))
+    card.y = maxOf(edge, bar[1] - all[1] - height - edge / 2)
 }
 
 /**

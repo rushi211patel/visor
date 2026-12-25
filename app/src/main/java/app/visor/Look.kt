@@ -15,6 +15,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.withStyledAttributes
@@ -129,4 +130,12 @@ class PlayerColumn(context: Context, attributes: AttributeSet?) : ScrollView(con
 
     /** A slide on the film sets brightness, volume or the place in it, so it never scrolls the screen. */
     override fun onInterceptTouchEvent(event: MotionEvent) = event.y > film.bottom - scrollY && super.onInterceptTouchEvent(event)
+}
+
+/** Comes in softly, from [from] dp below. With animations turned off in Android, it is simply there. */
+fun View.appear(from: Float = 8f) {
+    animate().cancel()
+    alpha = 0f
+    translationY = from * resources.displayMetrics.density
+    animate().alpha(1f).translationY(0f).setStartDelay(0).setDuration(180).setInterpolator(DecelerateInterpolator(1.5f)).withEndAction(null)
 }

@@ -46,6 +46,17 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
     var films = emptyList<Download>()
         private set
     val bytes get() = films.sumOf { it.bytesDownloaded }
+    /** The films on the screen: the ones that are ready, as the search and the order leave them. */
+    var shown = emptyList<Download>()
+        private set
+    /** Nothing that is saved or being saved has what was typed in its name. */
+    var isNothingFound = false
+        private set
+    /** What was typed into the search. */
+    var query = ""
+        set(value) { if (field != value) { field = value; fill(listed, toTop = true) } }
+    /** Everything that [fill] was last told. */
+    private var listed = emptyList<Download>()
     /** The number or the size of the films has changed. */
     var onListed: () -> Unit = {}
     private val grid = GridLayoutManager(activity, 1)
@@ -104,7 +115,8 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         list.post(reload)
     }
 
-    fun fill(all: List<Download>) {
+    fun fill(all: List<Download>, /** After a new order or search, what is first now has to be seen. */ toTop: Boolean = false) {
+        listed = all
         val downloads = all.filter { it.request.id !in leaving }
         grid.spanCount = (activity.resources.configuration.screenWidthDp / 360).coerceAtLeast(1)
         val (ready, unfinished) = downloads.partition { it.state == Download.STATE_COMPLETED }
@@ -121,13 +133,32 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         val now = unfinished.map { it.request.id }.toSet()
         val isNew = waiting?.let { before -> (now - before).isNotEmpty() } == true
         waiting = now
+        shown = arrange(ready, query)
+        val coming = unfinished.filter { matches(it, query) }
+        isNothingFound = query.isNotBlank() && shown.isEmpty() && coming.isEmpty()
         items.submitList(buildList {
-            unfinished.forEach { add(unfinished(it)) }
-            if (ready.isNotEmpty()) add(Item(Kind.HEADING, "Ready offline"))
-            ready.forEach { add(film(it)) }
-        }) { if (isNew) list.scrollToPosition(0) }
+            coming.forEach { add(unfinished(it)) }
+            if (shown.isNotEmpty()) add(Item(Kind.HEADING, "Ready offline"))
+            shown.forEach { add(film(it)) }
+        }) { if (isNew || toTop) list.scrollToPosition(0) }
         // A still or a length that has just been found: the pictures are drawn again, and the words read again.
         ready.forEach { Pictures.prepare(it) { if (list.isAttachedToWindow) { items.notifyItemRangeChanged(0, items.itemCount, Unit); reloadSoon() } } }
+    }
+
+    /** A new order, chosen for this list. */
+    fun sortAgain() = fill(listed, toTop = true)
+
+    private fun matches(download: Download, typed: String) = typed.isBlank() || Downloads.video(download.request).title.contains(typed.trim(), true)
+
+    private fun arrange(ready: List<Download>, typed: String): List<Download> {
+        val found = ready.filter { matches(it, typed) }
+        return when (Memory.savedOrder) {
+            // They come from the list in the order they were saved, the newest first.
+            PhoneVideos.Order.NEWEST -> found
+            PhoneVideos.Order.NAME -> found.map { it to PhoneVideos.inOrder(Downloads.video(it.request).title) }.sortedBy { it.second }.map { it.first }
+            PhoneVideos.Order.LONGEST -> found.sortedByDescending { Memory.length(it.request.id) }
+            PhoneVideos.Order.LARGEST -> found.sortedByDescending { it.bytesDownloaded }
+        }
     }
 
     private fun unfinished(download: Download): Item {
@@ -178,8 +209,11 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
 
     /** The other films that are ready come with it, in the order of the screen, for the player's previous and next. */
     fun play(download: Download, /** From "Continue watching", which goes on where the film was. */ continues: Boolean = false) {
+        val ready = Downloads.all().filter { it.state == Download.STATE_COMPLETED && it.request.id !in leaving }
+        // Only what the search shows, from the list itself. From elsewhere, all of them.
+        val asShown = arrange(ready, if (continues) "" else query).takeIf { found -> found.any { it.request.id == download.request.id } } ?: arrange(ready, "")
         // "Continue watching" is on the start screen, where private videos stay out of sight, also as the next one.
-        val list = Downloads.all().filter { it.state == Download.STATE_COMPLETED && it.request.id !in leaving }.map { PlayerActivity.Item(Downloads.video(it.request), it.request) }.filter { !continues || !it.isPrivate }
+        val list = asShown.map { PlayerActivity.Item(Downloads.video(it.request), it.request) }.filter { !continues || !it.isPrivate }
         val item = list.firstOrNull { it.key == download.request.id } ?: PlayerActivity.Item(Downloads.video(download.request), download.request)
         item.continues = continues
         PlayerActivity.open(activity, item.apply { list.forEach { it.list = list } })

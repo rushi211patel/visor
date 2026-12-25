@@ -16,6 +16,7 @@ The large card on the start screen continues the film watched last, and "Continu
 
 ### Tabs
 
+- A website on the start screen shows its own picture once it has been visited in an ordinary tab. It comes from the website itself, never from an icon service.
 - "Desktop site" under More shows a website as on a computer. Visor remembers that for the website. In a private tab, it is forgotten when the tab closes. A switch in Settings does it for all websites.
 - Hold a link to open it in the background, in a new tab or in a private tab. In the background, the page on the screen stays as it is.
 - Tabs shows a picture of every page. Close one with its cross or slide it away. "Close all" closes them together. With none open and none closed lately, it offers a new tab and the websites of the start screen.
@@ -28,7 +29,7 @@ The large card on the start screen continues the film watched last, and "Continu
 
 ### Videos
 
-Both buttons show how many videos they have. Hold a video to pick several, or tick "All". The button at the bottom says how many it will delete, and those on the phone can also be shared. The three dots have "Details": length, size, quality, format and where it is from.
+Both buttons show how many videos they have. Hold a video to pick several, or tick "All". The button at the bottom says how many it will delete, and those on the phone can also be shared. The three dots have "Details": length, size, quality, format and where it is from. From Android 11, a video on the phone can also be renamed there: Android asks once, the file itself gets the new name, and other apps show it too.
 
 "Saved" has the videos from websites. They play without internet and keep every audio language that was chosen. Their three dots have "Copy to phone", which puts one in the gallery, and "Delete". Until the first one is saved, the screen shows how a video gets there, with a button to find one. A video with a copy in the gallery goes at once, with Undo. Before one that is only in Visor goes, it asks, and offers to copy it first.
 
@@ -40,7 +41,7 @@ While a video is being saved, its card shows the speed and the time that is left
 - **The phone is almost full.** Visor stops while 200 MB are still free, and goes on once there is room.
 - **The website does not hand over this quality.** A tap on the card offers the next lower one. Visor never takes a lower one by itself.
 
-"On this phone" has the videos from the camera, chats and downloads, by folder, with a search and four ways to sort them. Android asks before it shows them to Visor. "Open a file" plays a single video without that, and other apps can open a video with Visor. A name that a camera or an app made up, such as VID_20261224_183000, is written as "Video", "WhatsApp video" or "Screen recording" with the day and time.
+Both lists have a search and four ways to sort them. "On this phone" has the videos from the camera, chats and downloads, by folder. Android asks before it shows them to Visor. "Open a file" plays a single video without that, and other apps can open a video with Visor. A name that a camera or an app made up, such as VID_20261224_183000, is written as "Video", "WhatsApp video" or "Screen recording" with the day and time.
 
 ### Player
 
@@ -49,7 +50,9 @@ While a video is being saved, its card shows the speed and the time that is left
 - Double-tap the left or right side to skip 10 seconds, or slide sideways to go further. Hold to play at double speed.
 - In full screen, slide up or down on the left for brightness and on the right for volume. Move two fingers apart to fill the screen.
 - The next episode of a series starts by itself after five seconds. A tap on the film stops that.
-- The timer stops the film after a while or at its end. Subtitles can also come from a file on the phone.
+- The timer stops the film after a while or at its end. The repeat button plays the same video again and again.
+- Subtitles can also come from a file on the phone. Their size can be set where they are chosen, and is remembered.
+- Sliding along the time bar shows a small picture of that moment, for saved videos and those on the phone. Online videos show none, as it would use data.
 - With the screen off, a video goes on as sound, with controls on the lock screen and among the notifications. Headphone buttons work too. Audio also goes on in other apps. The lock screen shows the video's name and picture; a private video shows only as "Private video". A switch in Settings turns this off.
 - The lock keeps the screen from reacting to touches.
 - A video that was stopped partway goes on from there, and "Start over" is offered for a moment. Settings can make it start at the beginning or ask instead. "Continue watching" always goes on.
@@ -61,7 +64,7 @@ Some videos only play on their own page. Put one in full screen with the website
 
 ### Settings
 
-"Settings", under More, has the theme (the phone's, light or dark), what happens when a video opens, remembering brightness and volume, the quality for saving, the text size of websites and the desktop site.
+"Settings", under More, has the theme (the phone's, light or dark), the search engine, what happens when a video opens, remembering brightness and volume, the quality for saving, the text size of websites and the desktop site.
 
 ### Quality
 
@@ -78,7 +81,7 @@ Files are saved over six connections at once, or over as many as the website all
 Visor has no account and sends nothing about its user to anyone. Android gives it no access to contacts, messages, location, camera, microphone or other apps, and a test fails if a permission is ever added. Photos and documents stay closed too: a website gets a file only when it is picked in Android's file chooser. One exception: up to Android 12, allowing the videos also lets Visor read photos and music, because Android has one permission for all of them. Visor opens the videos only. "What Visor can see" under Protection lists what is left: internet, notifications, its own updates, and the videos on the phone if the user allows that.
 
 - Visor asks for the videos only after a tap on "Show my videos". It lists and plays them on the phone itself. Websites cannot see them, and nothing about them is sent anywhere. Android's settings take the permission back at any time.
-- Searches go to DuckDuckGo. Pages with search results never appear in the history.
+- Searches go to DuckDuckGo, or to Google, Bing, Brave or Startpage if chosen in Settings. Pages with search results never appear in the history.
 - A private tab, under Tabs, has its own cookies, stays out of the history and forgets which film was watched. "Make every tab private" under Protection does that always. Videos saved from a private tab stay on the phone after the tab is closed, and Visor says so when it saves one. Their notifications do not show the title. Under Videos they are marked "Private": they keep the place where you stopped, but never show on the start screen and do not move to the small window by themselves.
 - To play or save a video, Visor asks for it with the sign-in that the page used. A sign-in goes only to the website that it came from, also when that website leads on to another one, and is forgotten once the video is saved.
 - uBlock Origin blocks ads and trackers. On top of that the engine blocks known trackers, keeps the cookies of every website apart, makes the phone harder to recognise, removes tracking marks from links and asks websites not to share data. "Stop sites following you" switches this second part off, for a website that does not work with it.

@@ -41,6 +41,7 @@
                         <TextView android:id="@+id/quality" style="@style/FilmChoice" android:drawableStart="@drawable/ic_settings" />
                         <TextView android:id="@+id/speed" style="@style/FilmChoice" android:drawableStart="@drawable/ic_speed" />
                         <TextView android:id="@+id/timer" style="@style/FilmChoice" android:drawableStart="@drawable/ic_timer" />
+                        <TextView android:id="@+id/repeat" style="@style/FilmChoice" android:drawableStart="@drawable/ic_repeat" android:drawableTint="@color/film_tool" android:textColor="@color/film_tool" android:text="@string/repeat" />
                     </LinearLayout>
                 </HorizontalScrollView>
             </LinearLayout>
@@ -54,6 +55,7 @@
     <TextView android:id="@+id/up_next" style="@style/Button" android:layout_height="48dp" android:layout_gravity="bottom|end" android:layout_marginBottom="112dp" android:layout_marginEnd="24dp" android:maxWidth="360dp" android:drawableStart="@drawable/ic_next" android:ellipsize="end" android:visibility="gone" />
     <TextView android:id="@+id/unlock" style="@style/Button" android:layout_height="52dp" android:layout_gravity="bottom|center_horizontal" android:layout_marginBottom="24dp"
         android:drawableStart="@drawable/ic_secure" android:text="@string/unlock" android:visibility="gone" />
+    <include android:id="@+id/preview" layout="@layout/preview" android:layout_width="wrap_content" android:layout_height="wrap_content" android:visibility="gone" />
     <LinearLayout android:id="@+id/problem" android:clickable="true" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center" android:padding="28dp" android:background="@color/background" android:visibility="gone">
         <TextView android:id="@+id/problem_title" style="@style/Text.Headline" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:accessibilityLiveRegion="polite" />
         <TextView android:id="@+id/problem_detail" style="@style/Text.Detail" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxWidth="420dp" android:layout_marginTop="10dp" android:gravity="center" android:textSize="15sp" android:lineSpacingExtra="3dp" />

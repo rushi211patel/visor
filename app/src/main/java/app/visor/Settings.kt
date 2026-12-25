@@ -4,6 +4,7 @@ import android.app.UiModeManager
 import android.content.res.Configuration
 import android.os.Build
 import android.view.ContextThemeWrapper
+import android.view.LayoutInflater
 import android.widget.LinearLayout
 import androidx.activity.ComponentActivity
 import app.visor.databinding.ChoiceBinding
@@ -58,6 +59,7 @@ class Settings(
         explain()
         fun fill() {
             sheet.show(listOf(
+                Row("Search engine", Memory.searchEngine.title, R.drawable.ic_search, onClick = { chooseSearch { fill() } }),
                 Row("Brightness and volume", "Kept for the next video. Speaker and headphones apart.", R.drawable.ic_sun, isOn = Memory.keepsLevels,
                     onClick = { Memory.keepsLevels = !Memory.keepsLevels; fill() }),
                 Row("Play with the screen off", "The sound goes on, with controls on the lock screen", R.drawable.ic_sound, isOn = Memory.playsScreenOff,
@@ -72,20 +74,29 @@ class Settings(
         fill()
     }
 
+    private fun chooseSearch(done: () -> Unit) {
+        val sheet = Sheet(activity, "Search engine", "For what you type that is not an address.")
+        sheet.show(SearchEngine.entries.map { engine ->
+            Row(engine.title, isChosen = engine == Memory.searchEngine, onClick = { Memory.searchEngine = engine; sheet.close(); done() })
+        })
+    }
+
     private fun themeName(theme: Memory.Theme) = when (theme) { Memory.Theme.SYSTEM -> "System"; Memory.Theme.LIGHT -> "Light"; Memory.Theme.DARK -> "Dark" }
 
     private fun startName(start: Memory.Start) = when (start) { Memory.Start.RESUME -> "Resume"; Memory.Start.BEGINNING -> "Start over"; Memory.Start.ASK -> "Ask me" }
 
-    /** One line of choices, with the one in use in orange. */
-    private fun <T> choices(into: LinearLayout, all: List<T>, chosen: T, name: (T) -> String, choose: (T) -> Unit) {
-        val buttons = all.map { value -> value to ChoiceBinding.inflate(activity.layoutInflater, into, true).root }
-        // Selected as well, which a screen reader says aloud.
-        fun mark(on: T) = buttons.forEach { (value, button) -> button.isActivated = value == on; button.isSelected = value == on }
-        buttons.forEach { (value, button) ->
-            button.squeezeToFit()
-            button.text = name(value)
-            button.setOnClickListener { mark(value); choose(value) }
-        }
-        mark(chosen)
+    private fun <T> choices(into: LinearLayout, all: List<T>, chosen: T, name: (T) -> String, choose: (T) -> Unit) = showChoiceLine(into, all, chosen, name, choose)
+}
+
+/** One line of choices, with the one in use in orange. */
+fun <T> showChoiceLine(into: LinearLayout, all: List<T>, chosen: T, name: (T) -> String, choose: (T) -> Unit) {
+    val buttons = all.map { value -> value to ChoiceBinding.inflate(LayoutInflater.from(into.context), into, true).root }
+    // Selected as well, which a screen reader says aloud.
+    fun mark(on: T) = buttons.forEach { (value, button) -> button.isActivated = value == on; button.isSelected = value == on }
+    buttons.forEach { (value, button) ->
+        button.squeezeToFit()
+        button.text = name(value)
+        button.setOnClickListener { mark(value); choose(value) }
     }
+    mark(chosen)
 }

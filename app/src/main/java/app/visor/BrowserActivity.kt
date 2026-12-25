@@ -72,6 +72,8 @@ class BrowserActivity : ComponentActivity() {
     private enum class Screen { WEB, TABS, VIDEOS, PROTECTION }
 
     private var generation = 0
+    /** Which of Visor's own screens was in view last. */
+    private var shownPlace: View? = null
 
     private companion object {
         var screen = Screen.WEB
@@ -134,6 +136,8 @@ class BrowserActivity : ComponentActivity() {
         videos = Videos(view.videos, view.pickedRow, this, saved) { tell(it) }
         videos.onPicking = ::layBar
         videos.findVideo = { goHome() }
+        SiteIcons.keepOnly(Memory.sites)
+        SiteIcons.onChange = { if (!isDestroyed) refresh() }
         openTabs = TabsScreen(view.openTabs, view.tabsEmpty, tabActions)
         view.typingEmpty.copied.setOnClickListener { pasteLink() }
         view.typingEmpty.root.stayAtEnd()
@@ -622,6 +626,8 @@ class BrowserActivity : ComponentActivity() {
                     if (!sender.isTopLevel || message !is JSONObject) return null
                     tab.number = message.optInt("id", -1)
                     message.optString("returned").ifEmpty { null }?.let { Found.returnTo(tab.number, it) }
+                    // Nothing that is seen in a private tab is kept.
+                    if (!tab.isPrivate) message.optString("icon").ifEmpty { null }?.let { SiteIcons.seen(message.optString("page"), it) }
                     refresh()
                     return null
                 }
@@ -759,6 +765,9 @@ class BrowserActivity : ComponentActivity() {
         view.openTabs.isVisible = screen == Screen.TABS
         view.videos.root.isVisible = screen == Screen.VIDEOS
         view.protection.root.isVisible = screen == Screen.PROTECTION
+        // Another place comes in softly. A website's page is left alone, as it draws itself.
+        val place = listOf(view.home.root, view.openTabs, view.videos.root, view.protection.root).firstOrNull { it.isVisible }
+        if (place !== shownPlace) { shownPlace = place; place?.appear() }
         view.suggestions.isVisible = isTyping
         val blocked = tab.blocker?.badgeText.orEmpty()
         val isAllowed = !tab.isHome && tab.isAdsAllowed
@@ -797,7 +806,9 @@ class BrowserActivity : ComponentActivity() {
         val hasBar = !isFullScreen && (isTyping || isFinding || !isKeyboardOpen)
         val isPicking = screen == Screen.VIDEOS && videos.isPicking
         view.bar.isVisible = hasBar && !isPicking
+        val isRowNew = hasBar && isPicking && !view.pickedRow.root.isVisible
         view.pickedRow.root.isVisible = hasBar && isPicking
+        if (isRowNew) view.pickedRow.root.appear(24f)
         view.pageRow.isVisible = isPage && !isTyping && !isFinding
         view.findRow.isVisible = isPage && !isTyping && isFinding
         view.tabsRow.isVisible = screen == Screen.TABS && !isTyping
@@ -958,7 +969,7 @@ class BrowserActivity : ComponentActivity() {
         fill()
     }
 
-    private fun keepSites(sites: List<Memory.Visit>) { Memory.sites = sites; refresh() }
+    private fun keepSites(sites: List<Memory.Visit>) { Memory.sites = sites; SiteIcons.gather(); refresh() }
 
     /** The name, the address and the place of a website on the start screen. */
     private fun editSite(site: Memory.Visit, remove: (Memory.Visit) -> Unit = ::removeSite, done: () -> Unit = {}) {
@@ -1010,7 +1021,7 @@ class BrowserActivity : ComponentActivity() {
     private fun offerStart(isNothing: Boolean) = view.typingEmpty.run {
         root.isVisible = isNothing
         if (!isNothing) return@run
-        note.setText(if (tab.isPrivate) R.string.where_to_private else R.string.where_to_note)
+        note.text = if (tab.isPrivate) getString(R.string.where_to_private) else getString(R.string.where_to_note, Memory.searchEngine.title)
         art.isVisible = !resources.configuration.isShort
         websites.showSites(Memory.sites) { go(it) }
         copied.isVisible = hasCopiedLink()
