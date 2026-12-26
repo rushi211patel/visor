@@ -1,0 +1,31 @@
+uBlock Origin 1.78.2 runs, also in private tabs
+The first page after installing had its video after 31220 ms
+Asked for a named film with: {user-agent=Mozilla/5.0 (Android 16; Mobile; rv:162.0) Gecko/162.0 Firefox/162.0, range=bytes=0-65535, referer=http://127.0.0.1:34165/named}
+Found: named by the page, named in a script, hidden behind another name, without a name, and in a private tab
+Followed a page that changes without loading, and explained a protected one
+The film ran after 2406 ms, at 360 lines
+Saved a stream and a file
+Copied Test file to the gallery: 360 lines, sound: yes
+Copied Test film to the gallery: 360 lines, sound: yes
+A page learned: {"asksNotToTrack":true,"connection":"hidden","place":"refused","camera":"refused","website":"reached","another":"reached","adnxs":"stopped","popads":"stopped","propeller":"stopped","criteo":"stopped","doubleclick":"reached","bing":"stopped"}
+Private tabs start without cookies and stay out of the history
+A link opened in the background, and closed tabs came back with their earlier pages
+Listed and played videos from the phone, and the next episode started by itself
+Light and dark can be chosen, the settings stay open, and System follows the phone again
+Over a page in full screen: volume from 5 to 12, brightness 1%, picture enlarged 1.25 times, locked and unlocked
+Cleared the films to continue all at once, brought them back, and removed one
+Desktop site: the page saw a window 414 wide on the phone and 980 as on a computer, remembered for the website and forgotten in a private tab
+The player looked up archive.org encrypted: 1 addresses after 207 ms
+sni=encrypted: true
+sni=plaintext: false
+duckduckgo.com: 3157 ms, "sintel at DuckDuckGo", 27 blocked, 0 videos
+archive.org: 2987 ms, "Sintel : Blender Foundation : Free Download, Borrow, and Streaming : Internet Archive", 8 blocked, 1 videos
+mxplayer.in: 1887 ms, "MX Player", 0 blocked, 0 videos
+m.youtube.com: 2141 ms, "YouTube", 4 blocked, 0 videos
+nasa.gov: 3153 ms, "NASA", 5 blocked, 0 videos
+dailymotion.com: 3692 ms, "Dailymotion – Social video", 10 blocked, 0 videos
+bbc.com: 6998 ms, "BBC News - Breaking news, video and the latest top stories from the U.S. and around the world", 14 blocked, 0 videos
+timesofindia.indiatimes.com: 5749 ms, "US News: US News, Top News in India, US election news, Business news, Sports & International News | Times of India", 15 blocked, 0 videos
+Start 1: TotalTime: 2064
+Start 2: TotalTime: 2364
+Start 3: TotalTime: 2064
