@@ -19,6 +19,12 @@ data class Session(val cookie: String = "", val authorization: String = "") {
 /** One file of a film that a website has in several qualities. */
 data class Version(val url: String, val height: Int, val size: Long = 0, val type: String = "")
 
+/** The sound of a video that a website has in a file apart from the picture. */
+data class Sound(val url: String, val size: Long = 0, val type: String = "")
+
+/** A named part of a video, and where it starts, in milliseconds. */
+data class Chapter(val at: Long, val title: String)
+
 /** A video that a page has loaded, with what a website needs to hand it over again. */
 data class Video(
     val url: String,
@@ -51,6 +57,14 @@ data class Video(
     val isSilent: Boolean = false,
     /** Found in a private tab. */
     val isPrivate: Boolean = false,
+    /** Subtitles that the website has in files of their own. */
+    val subtitles: List<Subtitle> = emptyList(),
+    /** Where the page's picture for this video is. */
+    val poster: String = "",
+    /** The file with the sound, where the picture's file has none. */
+    val sound: Sound? = null,
+    /** The parts that the website names in it, in order. */
+    val chapters: List<Chapter> = emptyList(),
 ) {
     val host get() = Uri.parse(url).host.orEmpty()
     /** The last part of the address, without what follows the question mark. */
@@ -68,12 +82,15 @@ data class Video(
 
     /** About how large this film is in one of its qualities, or 0 when nobody knows. */
     fun sizeIn(height: Int): Long {
-        if (kind == "file") return if (versions.isEmpty()) size else inQuality(height).size
+        if (kind == "file") return (if (versions.isEmpty()) size else inQuality(height).size).let { if (it > 0) it + (sound?.size ?: 0) else 0 }
         val index = if (height > 0) heights.indexOfFirst { it <= height } else 0
         return (rates.getOrNull(index) ?: 0) * duration / 8000
     }
     val isAudio get() = type.startsWith("audio/")
     val isOnPhone get() = kind == ON_PHONE
+
+    /** The sound alone as a video of its own, where the website has it in a file apart. Null where picture and sound are together. */
+    fun soundAlone(): Video? = sound?.let { Video(it.url, "file", it.type.ifEmpty { "audio/mp4" }, it.size, title = title, page = page, referer = referer, origin = origin, sessions = sessions, agent = agent, duration = duration, poster = poster, isPrivate = isPrivate) }
 
     /** For example "Up to 1080p, Hindi, English" or "MP4, 120 MB". */
     fun describe(): String {
@@ -81,8 +98,8 @@ data class Video(
         if (live) parts += "Live"
         val best = offered.firstOrNull() ?: 0
         if (height > 0) parts += "${height}p" else if (best > 0) parts += if (offered.size > 1) "Up to ${best}p" else "${best}p"
-        if (kind == "file") parts += (type.substringAfter('/').takeIf { it.length in 2..5 } ?: extension()).uppercase(Locale.ROOT)
-        val bytes = if (height > 0 && kind == "file") size else sizeIn(ORIGINAL)
+        if (kind == "file") parts += extension().uppercase(Locale.ROOT)
+        val bytes = sizeIn(if (kind == "file") height else ORIGINAL)
         // A stream says how much it needs in a second, so its size is a good guess and no more.
         if (bytes > 0) parts += (if (kind == "file") "" else "about ") + readableSize(bytes)
         if (isSilent) parts += "no sound"
@@ -91,22 +108,24 @@ data class Video(
         return parts.ifEmpty { listOf("Stream") }.joinToString(" · ")
     }
 
-    fun extension(): String = when {
-        type.contains("webm") -> "webm"
-        type.contains("matroska") -> "mkv"
-        type == "audio/mpeg" -> "mp3"
-        type == "audio/mp4" -> "m4a"
-        else -> Regex("""\.(mp4|webm|m4v|mkv|mov|mp3|m4a|ogg|wav|flac)(?:$|[?#])""", RegexOption.IGNORE_CASE).find(url)?.groupValues?.get(1)?.lowercase(Locale.ROOT) ?: "mp4"
-    }
+    fun extension(): String = TYPES.entries.firstOrNull { it.value == type }?.key
+        ?: EXTENSION.find(url)?.groupValues?.get(1)?.lowercase(Locale.ROOT)
+        ?: if (type.contains("webm")) "webm" else if (type.contains("matroska")) "mkv" else "mp4"
+
+    /** The kind of file as Android knows it. Many websites call a film "a file of some kind", which the gallery refuses. */
+    val mimeType get() = type.takeIf { it.startsWith("video/") || it.startsWith("audio/") } ?: TYPES[extension()] ?: "video/mp4"
 
     fun toBytes(): ByteArray = JSONObject().put("url", url).put("kind", kind).put("type", type).put("size", size).put("title", title).put("page", page)
-        .put("referer", referer).put("origin", origin).put("agent", agent).put("asked", asked).put("duration", duration).put("height", height).put("isPrivate", isPrivate).put("isSilent", isSilent)
+        .put("referer", referer).put("origin", origin).put("agent", agent).put("asked", asked).put("duration", duration).put("height", height).put("isPrivate", isPrivate).put("isSilent", isSilent).put("live", live).put("poster", poster)
         .put("sessions", JSONObject().also { all -> sessions.forEach { (website, session) -> all.put(website, JSONObject().put("cookie", session.cookie).put("authorization", session.authorization)) } })
         .put("versions", JSONArray(versions.map { JSONObject().put("url", it.url).put("height", it.height).put("size", it.size).put("type", it.type) }))
-        .put("heights", JSONArray(heights)).put("rates", JSONArray(rates)).put("languages", JSONArray(languages)).toString().toByteArray()
+        .put("sound", sound?.let { JSONObject().put("url", it.url).put("size", it.size).put("type", it.type) })
+        .put("heights", JSONArray(heights)).put("rates", JSONArray(rates)).put("languages", JSONArray(languages))
+        .put("subtitles", JSONArray(subtitles.map { JSONObject().put("url", it.url).put("language", it.language).put("label", it.label) }))
+        .put("chapters", JSONArray(chapters.map { JSONObject().put("at", it.at).put("title", it.title) })).toString().toByteArray()
 
     /** What is left of a video once it is on the phone. It needs no sign-in any more, and one from a private tab forgets its page. */
-    fun withoutSecrets() = copy(sessions = emptyMap(), referer = "", origin = "", asked = "", versions = emptyList(), page = if (isPrivate) "" else page)
+    fun withoutSecrets() = copy(sessions = emptyMap(), referer = "", origin = "", asked = "", versions = emptyList(), poster = "", page = if (isPrivate) "" else page)
 
     companion object {
         fun from(data: ByteArray) = from(JSONObject(String(data)))
@@ -116,7 +135,7 @@ data class Video(
             title = json.optString("title"), page = json.optString("page"), referer = json.optString("referer"), origin = json.optString("origin"),
             agent = json.optString("agent"), live = json.optBoolean("live"), isProtected = json.optBoolean("isProtected"),
             heights = json.list("heights").mapNotNull { it.toIntOrNull() }, languages = json.list("languages"), rates = json.list("rates").mapNotNull { it.toLongOrNull() },
-            versions = versions(json), duration = json.optLong("duration"), asked = json.optString("asked"), height = json.optInt("height"), isSilent = json.optBoolean("isSilent"), isPrivate = json.optBoolean("isPrivate"),
+            versions = versions(json), sound = json.optJSONObject("sound")?.run { Sound(getString("url"), optLong("size"), optString("type")) }, subtitles = subtitles(json), chapters = chapters(json), poster = json.optString("poster"), duration = json.optLong("duration"), asked = json.optString("asked"), height = json.optInt("height"), isSilent = json.optBoolean("isSilent"), isPrivate = json.optBoolean("isPrivate"),
             sessions = buildMap {
                 // The finder and older versions of Visor name a cookie without its website, which is the one of the address.
                 fun add(address: String, cookie: String, authorization: String = "") { if (cookie.isNotEmpty() || authorization.isNotEmpty()) Network.website(address)?.let { put(it, Session(cookie, authorization)) } }
@@ -126,11 +145,27 @@ data class Video(
             },
         )
 
+        fun subtitles(json: JSONObject, name: String = "subtitles"): List<Subtitle> = json.optJSONArray(name)?.let { list ->
+            List(list.length()) { list.getJSONObject(it).run { Subtitle(getString("url"), optString("language"), optString("label")) } }
+        }.orEmpty()
+
+        fun chapters(json: JSONObject): List<Chapter> = json.optJSONArray("chapters")?.let { list ->
+            List(list.length()) { list.getJSONObject(it).run { Chapter(getLong("at"), optString("title")) } }
+        }.orEmpty()
+
         fun versions(json: JSONObject): List<Version> = json.optJSONArray("versions")?.let { list ->
             List(list.length()) { list.getJSONObject(it).run { Version(getString("url"), getInt("height"), optLong("size"), optString("type")) } }.sortedByDescending { it.height }
         }.orEmpty()
     }
 }
+
+/** The usual types of video and music files, each under the ending that goes with it. */
+private val TYPES = mapOf(
+    "mp4" to "video/mp4", "webm" to "video/webm", "mkv" to "video/x-matroska", "mov" to "video/quicktime", "avi" to "video/x-msvideo", "3gp" to "video/3gpp", "3g2" to "video/3gpp2",
+    "ogv" to "video/ogg", "wmv" to "video/x-ms-wmv", "flv" to "video/x-flv", "mpg" to "video/mpeg", "ts" to "video/mp2t", "mp3" to "audio/mpeg", "m4a" to "audio/mp4", "aac" to "audio/aac",
+    "ogg" to "audio/ogg", "opus" to "audio/opus", "wav" to "audio/wav", "flac" to "audio/flac",
+)
+private val EXTENSION = Regex("""\.(mp4|webm|m4v|mkv|mov|avi|3gp|3g2|ogv|wmv|flv|mpg|mpeg|asf|ts|m2ts|mts|mp3|m4a|aac|ogg|opus|wav|flac)(?:$|[?#])""", RegexOption.IGNORE_CASE)
 
 private val BETWEEN = Regex("""\s+(?:\||-|–|—|·|::|:)\s+""")
 /** Words of which a part of a title is made when it only sells the website. */
@@ -176,4 +211,31 @@ fun readableSize(bytes: Long): String = when {
 fun readableTime(time: Long): String {
     val minutes = (time + 30_000) / 60_000
     return if (minutes >= 60) "${minutes / 60} h" + (if (minutes % 60 > 0) " ${minutes % 60} min" else "") else if (minutes > 0) "$minutes min" else "${time / 1000} s"
+}
+
+/** How long a video is: to the second while that still tells two apart, so that it agrees with the time on its picture. */
+fun readableLength(time: Long): String {
+    val seconds = time / 1000
+    if (seconds >= 600) return readableTime(seconds / 60 * 60_000)
+    if (seconds < 60) return "$seconds s"
+    return "${seconds / 60} min" + if (seconds % 60 > 0) " ${seconds % 60} s" else ""
+}
+
+/**
+ * What tells one video of a page from another: the end of its address, without what may change from visit to visit,
+ * such as the question after it, a passing key or the size. In doubt it says less, never something that is new each time.
+ */
+fun videoMark(address: String): String = Uri.parse(address).pathSegments.takeLast(2)
+    .map { it.replace(SIZE_IN_NAME, "") }
+    .filterNot { isPassingKey(it.substringBeforeLast('.')) }
+    .joinToString("/")
+
+private val SIZE_IN_NAME = Regex("""(?<![0-9])(?:2160|1440|1080|720|576|540|480|360|240|144)p(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+
+/** A time, or letters and digits thrown together. */
+private fun isPassingKey(part: String): Boolean {
+    if (part.length < 8) return false
+    if (part.all(Char::isDigit)) return part.length >= 9
+    val turns = part.zipWithNext().count { (one, two) -> one.isLetter() && two.isDigit() || one.isDigit() && two.isLetter() }
+    return turns >= 3 || part.length >= 24 && part.any(Char::isDigit)
 }

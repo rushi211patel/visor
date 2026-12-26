@@ -7,3 +7,4 @@ local.properties
 *.password
 .kotlin/
 .idea/
+__pycache__/

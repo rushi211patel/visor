@@ -103,6 +103,37 @@ class PlayerTest {
         assertNull(Pictures.of("a film"))
     }
 
+    @Test fun `a place kept by page alone goes to the video that is opened, but never from a private tab`() {
+        fun openAt(isPrivate: Boolean): PlayerActivity.Item {
+            val item = PlayerActivity.Item(video, null, isPrivate = isPrivate)
+            PlayerActivity.open(Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).get(), item)
+            Robolectric.buildActivity(PlayerActivity::class.java).create().get()
+            return item
+        }
+        Memory.clear()
+        Memory.setPosition(video.page, 120_000)
+        val private = openAt(true)
+        assertEquals(0L, Memory.position(private.place))
+        val open = openAt(false)
+        assertEquals(120_000L, Memory.position(open.place))
+        assertEquals(0L, Memory.position(open.key))
+        Memory.clear()
+    }
+
+    @Test fun `the clean-up at the start keeps the pictures of what is kept for later`() {
+        val picture = android.graphics.Bitmap.createBitmap(16, 9, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.GRAY) }
+        Memory.clear()
+        Memory.later = listOf(Memory.Visit("https://a.example/later", "Later"))
+        val kept = listOf("saved", Later.pictureKey("https://a.example/later"))
+        (kept + "of nothing").forEach { Pictures.keep(it, picture) }
+        Pictures.clearUnused(listOf("saved"))
+        // The files are removed beside this thread, and this is asked behind it. Not while they are: Windows keeps a file that is being read.
+        (Pictures::class.java.getDeclaredField("disk").apply { isAccessible = true }.get(null) as java.util.concurrent.ExecutorService).submit {}.get(10, java.util.concurrent.TimeUnit.SECONDS)
+        assertNull(Pictures.bytes("of nothing"))
+        kept.forEach { assertNotNull(it, Pictures.bytes(it)) }
+        Memory.clear()
+    }
+
     @Test fun `a closed sheet leaves nothing behind on the screen it was on`() {
         val screen = open()
         val activity = screen.get()
@@ -165,6 +196,65 @@ class PlayerTest {
         val inMemory = Pictures.javaClass.getDeclaredField("loaded").apply { isAccessible = true }.get(null) as android.util.LruCache<String, android.graphics.Bitmap>
         assertNull("The still was read, only to see that it is there", inMemory.get("with a still"))
         assertNotNull(Pictures.of("with a still"))
+    }
+
+    @Test fun `a locked private video is covered until its owner is back, and the list passes over the others`() {
+        val usual = PrivateLock.prompt
+        var answer: ((Boolean) -> Unit)? = null
+        PrivateLock.prompt = { _, _, done -> answer = done }
+        shadowOf(RuntimeEnvironment.getApplication().getSystemService(android.app.KeyguardManager::class.java)).setIsDeviceSecure(true)
+        Memory.locksPrivate = true
+        fun saved(title: String, isPrivate: Boolean) = video.copy(title = title, isPrivate = isPrivate).let {
+            PlayerActivity.Item(it, androidx.media3.exoplayer.offline.DownloadRequest.Builder(title, android.net.Uri.parse(it.url)).setData(it.toBytes()).build())
+        }
+        val list = listOf(saved("Secret", true), saved("Open", false), saved("Hidden", true), saved("Last", false))
+        list.forEach { it.list = list }
+        // Opens the video at [index] with the lock open, leaves Visor, and comes back to it.
+        fun away(index: Int): org.robolectric.android.controller.ActivityController<PlayerActivity> {
+            val from = Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).get()
+            PrivateLock.unlock(from) {}
+            answer!!(true)
+            PlayerActivity.open(from, list[index])
+            val screen = Robolectric.buildActivity(PlayerActivity::class.java).setup()
+            answer = null
+            screen.pause().stop()
+            shadowOf(screen.get().mainLooper).idle()
+            screen.restart().start().resume()
+            return screen
+        }
+        fun PlayerActivity.isCovered() = findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0).visibility != View.VISIBLE
+        fun title(screen: PlayerActivity) = screen.findViewById<android.widget.TextView>(R.id.title).text.toString()
+        try {
+            val refused = away(0)
+            assertTrue("Nothing of it shows while the owner is asked", refused.get().isCovered())
+            // Also when the phone is turned meanwhile.
+            refused.turn("w860dp-h411dp-land")
+            assertTrue(refused.get().isCovered())
+            answer!!(false)
+            assertTrue(refused.get().isFinishing)
+            refused.pause().stop().destroy()
+            RuntimeEnvironment.setQualifiers("w411dp-h860dp-port")
+
+            val owner = away(0)
+            answer!!(true)
+            assertEquals(false, owner.get().isCovered())
+            assertEquals("Secret", title(owner.get()))
+            owner.get().finish()
+            owner.pause().stop().destroy()
+
+            val open = away(1)
+            assertEquals("An open video asks for nothing", null, answer)
+            assertEquals(false, open.get().isCovered())
+            assertEquals("The locked one before it is not offered", false, open.get().has(R.id.previous)!!.isEnabled)
+            open.get().has(R.id.next)!!.performClick()
+            assertEquals("Last", title(open.get()))
+            open.get().finish()
+            open.pause().stop().destroy()
+        } finally {
+            PrivateLock.prompt = usual
+            PrivateLock.lock()
+            Memory.locksPrivate = false
+        }
     }
 
     @Test fun `a locked screen has only its unlock button and does not turn`() {

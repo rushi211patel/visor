@@ -41,6 +41,11 @@
         <item name="android:textColorPrimary">@color/text</item>
         <item name="android:textColorHighlight">@color/glow</item>
     </style>
+    <!-- The panel of full screen comes in from the side, where it stands. -->
+    <style name="SideMotion">
+        <item name="android:windowEnterAnimation">@anim/side_in</item>
+        <item name="android:windowExitAnimation">@anim/side_out</item>
+    </style>
     <style name="SheetMotion">
         <item name="android:windowEnterAnimation">@anim/sheet_in</item>
         <item name="android:windowExitAnimation">@anim/sheet_out</item>
@@ -179,6 +184,24 @@
         <item name="android:textAppearance">@style/Text.Item</item>
         <item name="android:accessibilityHeading">true</item>
     </style>
+    <!-- The name of a group of settings, and the card under it. -->
+    <style name="Group.Name" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginHorizontal">8dp</item>
+        <item name="android:layout_marginTop">20dp</item>
+        <item name="android:layout_marginBottom">8dp</item>
+        <item name="android:textAppearance">@style/Text.Detail</item>
+        <item name="android:textFontWeight">700</item>
+        <item name="android:accessibilityHeading">true</item>
+    </style>
+    <style name="Group" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:paddingVertical">6dp</item>
+        <item name="android:background">@drawable/group</item>
+    </style>
     <style name="Rule">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
@@ -223,9 +246,59 @@
         <item name="android:background">@drawable/round_film</item>
         <item name="android:layout_marginHorizontal">2dp</item>
     </style>
+    <!-- A video that has not been played yet, on its picture. -->
+    <style name="NewMark">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_gravity">top|start</item>
+        <item name="android:layout_margin">6dp</item>
+        <item name="android:paddingHorizontal">7dp</item>
+        <item name="android:paddingVertical">3dp</item>
+        <item name="android:background">@drawable/new_mark</item>
+        <item name="android:fontFamily">@font/urbanist</item>
+        <item name="android:textFontWeight">800</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:textColor">@color/on_accent</item>
+        <item name="android:text">@string/new_mark</item>
+        <item name="android:importantForAccessibility">no</item>
+        <item name="android:visibility">gone</item>
+    </style>
+    <!-- Hours, minutes or seconds of a place in a video. -->
+    <style name="TimeBox">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_marginEnd">8dp</item>
+        <item name="android:orientation">vertical</item>
+    </style>
+    <style name="TimeName" parent="Text.Detail">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">6dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:maxLines">1</item>
+    </style>
+    <style name="TimeField">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">52dp</item>
+        <item name="android:background">@drawable/field</item>
+        <item name="android:gravity">center</item>
+        <item name="android:fontFamily">@font/urbanist</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:textColor">@color/text</item>
+        <item name="android:textColorHint">@color/soft</item>
+        <item name="android:inputType">number</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:importantForAutofill">no</item>
+        <item name="android:imeOptions">actionNext|flagNoExtractUi|flagNoPersonalizedLearning</item>
+    </style>
+
     <style name="FilmChoice">
         <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">44dp</item>
+        <item name="android:layout_height">48dp</item>
         <item name="android:layout_marginEnd">6dp</item>
         <item name="android:gravity">center_vertical</item>
         <item name="android:paddingHorizontal">13dp</item>

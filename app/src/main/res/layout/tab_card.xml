@@ -10,7 +10,7 @@
             <TextView android:id="@+id/title" style="@style/Text.Item" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="14sp" android:textFontWeight="800" android:ellipsize="end" />
             <TextView android:id="@+id/host" style="@style/Text.Detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:textSize="13sp" android:singleLine="true" android:ellipsize="start" />
         </LinearLayout>
-        <ImageButton android:id="@+id/close" android:contentDescription="@string/close" style="@style/Tool" android:layout_width="44dp" android:layout_height="48dp" android:padding="13dp" android:scaleType="fitCenter" android:src="@drawable/ic_close" android:tint="@color/text" />
+        <ImageButton android:id="@+id/close" android:contentDescription="@string/close" style="@style/Tool" android:layout_width="48dp" android:layout_height="48dp" android:padding="15dp" android:scaleType="fitCenter" android:src="@drawable/ic_close" android:tint="@color/text" />
     </LinearLayout>
     <FrameLayout android:id="@+id/frame" android:layout_width="match_parent" android:layout_height="180dp">
         <TextView android:id="@+id/letter" tools:ignore="SpUsage" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:fontFamily="@font/urbanist" android:textFontWeight="800" android:textSize="44dp" android:textAllCaps="true" android:textColor="@color/white" android:includeFontPadding="false" android:importantForAccessibility="no" />

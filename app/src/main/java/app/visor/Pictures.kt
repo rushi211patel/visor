@@ -1,8 +1,12 @@
 package app.visor
 
+import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.net.Uri
+import android.os.Environment
+import android.provider.MediaStore
 import android.util.LruCache
 import androidx.core.graphics.scale
 import androidx.media3.common.C
@@ -31,6 +35,11 @@ object Pictures {
     /** The file's name says nothing about the film. */
     private fun file(of: String) = File(folder, MessageDigest.getInstance("SHA-256").digest(of.toByteArray()).take(16).joinToString("") { "%02x".format(it) } + ".jpg")
 
+    private const val SHELF = "shelf "
+
+    /** The picture of a film in the library: one that stays, where there is one, not the last frame that was watched. */
+    fun shelf(key: String): Bitmap? = of(SHELF + key) ?: of(key)
+
     fun of(key: String): Bitmap? = loaded[key] ?: if (key in missing) null else {
         val picture = BitmapFactory.decodeFile(file(key).path, BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 })
         if (picture == null) missing += key else loaded.put(key, picture)
@@ -57,13 +66,43 @@ object Pictures {
         missing -= of
     }
 
+    /** A picture that the user asked to keep, as a photo in Pictures/Visor. [done] hears on the screen's thread whether it was written. */
+    fun keepInGallery(picture: Bitmap, title: String, done: (Boolean) -> Unit) = disk.execute {
+        val resolver = App.context.contentResolver
+        var made: Uri? = null
+        val isDone = runCatching {
+            val entry = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, galleryName(title))
+                put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Visor/")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val place = resolver.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), entry)!!
+            made = place
+            resolver.openOutputStream(place)!!.use { check(picture.compress(Bitmap.CompressFormat.JPEG, 97, it)) }
+            resolver.update(place, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+        }.isSuccess
+        // Nothing half written stays in the gallery.
+        if (!isDone) made?.let { runCatching { resolver.delete(it, null, null) } }
+        App.context.mainExecutor.execute { done(isDone) }
+    }
+
+    /** Without the signs that no file name allows, and short enough for any of them. */
+    fun galleryName(title: String) = title.replace(Regex("""[\\/:*?"<>|\p{Cntrl}]"""), " ").replace(Regex("""\s+"""), " ").trim().trimStart('.').take(80).trim().ifEmpty { "Video" } + ".jpg"
+
     fun isDark(picture: Bitmap): Boolean {
         val dots = picture.scale(16, 9)
         val light = (0 until 16 * 9).map { Color.luminance(dots.getPixel(it % 16, it / 16)) }
         return light.average() < 0.004
     }
 
-    fun forget(key: String) { disk.execute { file(key).delete() }; loaded.remove(key); missing += key; seen -= key }
+    fun forget(key: String) {
+        listOf(key, SHELF + key).forEach { one -> disk.execute { file(one).delete() }; loaded.remove(one); missing += one }
+        seen -= key
+    }
+
+    /** Removes the stills that nothing shows any more. [saved] are the numbers of the downloads. */
+    fun clearUnused(saved: List<String>) = clear(saved + saved.map { SHELF + it } + Memory.films.map { it.key } + Memory.later.map { Later.pictureKey(it.url) })
 
     /** Leaves only the stills of the films in [kept]. */
     fun clear(kept: Collection<String>) {
@@ -78,8 +117,13 @@ object Pictures {
         // Once for each film since the app started. The list asks again and again.
         if (!seen.add(id)) return
         val video = Video.from(download.request.data)
+        if (video.isAudio) return
         // Whether there is a still is enough to know. Reading them all would slow a long list down, as they do not all fit in memory.
-        if (video.isAudio || Memory.length(id) > 0 && file(id).exists()) return
+        if (Memory.length(id) > 0) {
+            if (file(SHELF + id).exists()) return
+            // The picture that it has now stays its picture, and nothing needs to be read from the film.
+            if (file(id).exists()) return disk.execute { if (runCatching { file(id).copyTo(file(SHELF + id), overwrite = true) }.isSuccess) App.context.mainExecutor.execute { changed(SHELF + id) } }
+        }
         val item = download.request.toMediaItem()
         val sources = DefaultMediaSourceFactory(App.context).setDataSourceFactory(Downloads.source(video).setUpstreamDataSourceFactory(null))
         val reader = MetadataRetriever.Builder(App.context, item).setMediaSourceFactory(sources).build()
@@ -87,10 +131,13 @@ object Pictures {
             reader.close()
             val length = found?.takeIf { it != C.TIME_UNSET }?.div(1000) ?: 0
             if (length > 0) { Memory.setLength(id, length); done() }
-            if (of(id) != null) return@then
+            if (of(SHELF + id) != null) return@then
             val stills = FrameExtractor.Builder(App.context, item).setMediaSourceFactory(sources).build()
             // Far enough in to be past titles, not so far that it gives the ending away.
-            stills.getFrame(length / 5).then { still -> stills.close(); still?.let { keepLater(id, it.bitmap, done) } }
+            stills.getFrame(length / 5).then { still ->
+                stills.close()
+                still?.let { frame -> if (of(id) == null) keepLater(id, frame.bitmap); keepLater(SHELF + id, frame.bitmap, done) }
+            }
         }
     }
 

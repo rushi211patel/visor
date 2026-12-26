@@ -123,6 +123,7 @@ class UpdateSheet(private val activity: Activity, private var version: Updates.V
                 !isAllowed -> "$size. Android asks once whether Visor may install its own updates. Switch that on, then come back."
                 else -> "$size. Your tabs and saved videos stay."
             }, isRead = step != Updates.Step.GETTING)
+            if (!isBusy) detail.setTextColor(activity.getColor(if (problem.isNotEmpty()) R.color.bad else R.color.soft))
             buttons.isVisible = step != Updates.Step.INSTALLING
             install.isVisible = step == Updates.Step.REST
             install.setText(if (problem.isEmpty()) R.string.update else R.string.retry)

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A place in a video, typed as a time. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingHorizontal="16dp" android:paddingTop="8dp" android:paddingBottom="6dp" android:baselineAligned="false">
+    <LinearLayout android:id="@+id/hours_box" style="@style/TimeBox">
+        <EditText android:id="@+id/hours" style="@style/TimeField" android:hint="0" android:maxLength="2" />
+        <TextView style="@style/TimeName" android:labelFor="@id/hours" android:text="Hours" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/minutes_box" style="@style/TimeBox">
+        <EditText android:id="@+id/minutes" style="@style/TimeField" android:hint="0" android:maxLength="3" />
+        <TextView style="@style/TimeName" android:labelFor="@id/minutes" android:text="Minutes" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/seconds_box" style="@style/TimeBox">
+        <EditText android:id="@+id/seconds" style="@style/TimeField" android:hint="0" android:maxLength="2" android:imeOptions="actionGo|flagNoExtractUi|flagNoPersonalizedLearning" />
+        <TextView style="@style/TimeName" android:labelFor="@id/seconds" android:text="Seconds" />
+    </LinearLayout>
+    <TextView android:id="@+id/go" style="@style/Button" android:layout_height="52dp" android:layout_gravity="top" android:text="Go" />
+</LinearLayout>

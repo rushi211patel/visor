@@ -21,7 +21,8 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 /** A video that is on the phone itself, from the camera or another app. [title] is the name of its file, without the ending. */
-data class Clip(val uri: Uri, val title: String, val folder: String, val length: Long, val size: Long, val added: Long, val height: Int, val type: String) {
+data class Clip(val uri: Uri, val title: String, val folder: String, val length: Long, val size: Long, val added: Long, val height: Int, val type: String,
+    /** Where it lies, such as "Movies/Trips/". */ val path: String = "") {
     val key get() = uri.toString()
     fun toVideo() = Video(key, ON_PHONE, type, size, title)
     fun describe() = listOfNotNull(if (height > 0) "${height}p" else null, if (size > 0) readableSize(size) else null, folder.ifEmpty { null }).joinToString(" · ")
@@ -51,7 +52,10 @@ object PhoneVideos {
         else -> Access.NONE
     }
 
-    fun load(done: (List<Clip>) -> Unit) = worker.execute {
+    fun load(done: (List<Clip>) -> Unit) = worker.also {
+        // A picture that could not be made the last time, such as of a video that was still being written, is tried again.
+        missing.clear()
+    }.execute {
         val list = runCatching { read() }.getOrDefault(emptyList())
         main.post { done(list) }
     }
@@ -59,14 +63,14 @@ object PhoneVideos {
     private fun read(): List<Clip> {
         val place = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
         val columns = arrayOf(MediaStore.Video.Media._ID, MediaStore.Video.Media.DISPLAY_NAME, MediaStore.Video.Media.BUCKET_DISPLAY_NAME, MediaStore.Video.Media.DURATION,
-            MediaStore.Video.Media.SIZE, MediaStore.Video.Media.DATE_ADDED, MediaStore.Video.Media.WIDTH, MediaStore.Video.Media.HEIGHT, MediaStore.Video.Media.MIME_TYPE)
+            MediaStore.Video.Media.SIZE, MediaStore.Video.Media.DATE_ADDED, MediaStore.Video.Media.WIDTH, MediaStore.Video.Media.HEIGHT, MediaStore.Video.Media.MIME_TYPE, MediaStore.Video.Media.RELATIVE_PATH)
         return App.context.contentResolver.query(place, columns, null, null, "${MediaStore.Video.Media.DATE_ADDED} DESC")?.use { row ->
             buildList {
                 while (row.moveToNext()) {
                     // Videos are named by their shorter side, also when the phone was held upright.
                     val lines = minOf(row.getInt(6), row.getInt(7))
                     val title = title(row.getString(1).orEmpty())
-                    add(Clip(ContentUris.withAppendedId(place, row.getLong(0)), title, row.getString(2).orEmpty(), row.getLong(3), row.getLong(4), row.getLong(5) * 1000, lines, row.getString(8).orEmpty()))
+                    add(Clip(ContentUris.withAppendedId(place, row.getLong(0)), title, row.getString(2).orEmpty(), row.getLong(3), row.getLong(4), row.getLong(5) * 1000, lines, row.getString(8).orEmpty(), row.getString(9).orEmpty()))
                 }
             }
         }.orEmpty()
@@ -95,6 +99,43 @@ object PhoneVideos {
         main.post { done(isDone) }
     }
 
+    /** Android lets videos lie in these only. */
+    private val VIDEO_PLACES = listOf("DCIM/", "Movies/", "Pictures/")
+
+    /** The folders that a video can be moved or copied to: those that have videos, and Movies. */
+    fun places(clips: List<Clip>): List<String> = (clips.map { it.path }.filter { path -> VIDEO_PLACES.any(path::startsWith) } + "Movies/").distinct().sortedBy { it.lowercase(Locale.getDefault()) }
+
+    /** A new folder in Movies, or null where nothing is left of the name. */
+    fun newPlace(typed: String): String? = typed.replace(Regex("""[\\/:*?"<>|\p{Cntrl}]"""), " ").replace(Regex("""\s+"""), " ").trim().trimStart('.').trim().take(60).trim()
+        .ifEmpty { null }?.let { "Movies/$it/" }
+
+    /** For a video that Android has let Visor change. */
+    fun move(uri: Uri, path: String, done: (Boolean) -> Unit) = worker.execute {
+        val isDone = runCatching { App.context.contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.RELATIVE_PATH, path) }, null, null) > 0 }.getOrDefault(false)
+        main.post { done(isDone) }
+    }
+
+    /** A second file with the same content in [path]. It is seen only once it is whole, and nothing is left of one that failed. */
+    fun copy(clip: Clip, path: String, done: (Boolean) -> Unit) = painters.execute {
+        val resolver = App.context.contentResolver
+        var made: Uri? = null
+        val isDone = runCatching {
+            val name = fileName(clip.uri) ?: "${clip.title}.mp4"
+            val entry = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, clip.type.ifEmpty { "video/mp4" })
+                put(MediaStore.MediaColumns.RELATIVE_PATH, path)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val place = resolver.insert(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), entry)!!
+            made = place
+            resolver.openInputStream(clip.uri)!!.use { from -> resolver.openOutputStream(place)!!.use { to -> from.copyTo(to, 1 shl 20) } }
+            resolver.update(place, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+        }.isSuccess
+        if (!isDone) made?.let { runCatching { resolver.delete(it, null, null) } }
+        main.post { done(isDone) }
+    }
+
     /** The file's name without its ending, letter for letter, as the Rename box and other apps show it. */
     fun title(name: String) = name.replace(Regex("""\.\w{2,4}$"""), "").trim().ifEmpty { "Video" }
 
@@ -105,14 +146,16 @@ object PhoneVideos {
         val found = clips.filter { (folder == null || it.folder == folder) && (typed.isBlank() || it.title.contains(typed.trim(), true)) }
         return when (order) {
             Order.NEWEST -> found.sortedByDescending { it.added }
-            Order.NAME -> found.sortedBy { inOrder(it.title) }
+            // Worked out once for each, not at every comparison.
+            Order.NAME -> found.map { it to inOrder(it.title) }.sortedBy { it.second }.map { it.first }
             Order.LONGEST -> found.sortedByDescending { it.length }
             Order.LARGEST -> found.sortedByDescending { it.size }
         }
     }
 
     /** For sorting by name, with episode 2 before episode 10. */
-    fun inOrder(title: String) = Regex("""\d+""").replace(title.lowercase(Locale.getDefault())) { it.value.padStart(12, '0') }
+    fun inOrder(title: String) = NUMBER.replace(title.lowercase(Locale.getDefault())) { it.value.padStart(12, '0') }
+    private val NUMBER = Regex("""\d+""")
 
     /** Two parts of one series have the same name up to a number, such as "Show S01E02" and "Show S01E03". A year or a date, as cameras write it, is no such number. */
     fun isSeries(one: String, other: String): Boolean {

@@ -22,6 +22,8 @@ class History(private val activity: Activity, private val actions: Actions) {
         /** Also tabs, cookies and what was watched. */
         fun clearEverything()
         fun changed()
+        /** Pages were cleared, so no tab may lead back to them. */
+        fun cleared()
     }
 
     fun show() {
@@ -74,12 +76,13 @@ class History(private val activity: Activity, private val actions: Actions) {
 
     fun clear(which: (Memory.Visit) -> Boolean) {
         val gone = Memory.forgetVisits(which)
+        actions.cleared()
         actions.changed()
         if (gone.isNotEmpty()) actions.offerUndo("Cleared ${count(gone.size)}") { Memory.returnVisits(gone); actions.changed() }
     }
 
     private fun confirmEverything() {
-        val sheet = Sheet(activity, "Clear everything?", "Your tabs close, websites forget you, and Visor forgets what you watched and your Watch later list. This cannot be undone. Saved videos stay.")
+        val sheet = Sheet(activity, "Clear everything?", "Your tabs close, websites forget you, and Visor forgets what you watched and your Watch later list. This cannot be undone. Saved videos and bookmarks stay.")
         sheet.show(listOf(Row("Clear everything", icon = R.drawable.ic_delete, onClick = { sheet.close(); actions.clearEverything() })))
     }
 

@@ -4,7 +4,9 @@
     android:focusableInTouchMode="true" android:descendantFocusability="beforeDescendants" android:clipChildren="false">
 
     <app.visor.PageFrame android:id="@+id/page_frame" android:layout_width="match_parent" android:layout_height="match_parent" android:layout_marginBottom="@dimen/page_bar">
-        <org.mozilla.geckoview.GeckoView android:id="@+id/page" android:layout_width="match_parent" android:layout_height="match_parent" />
+        <app.visor.PageView android:id="@+id/page" android:layout_width="match_parent" android:layout_height="match_parent" />
+        <ImageView android:id="@+id/pull" android:layout_width="40dp" android:layout_height="40dp" android:layout_gravity="top|center_horizontal" android:layout_marginTop="-40dp" android:padding="9dp"
+            android:background="@drawable/round_card" android:src="@drawable/ic_reload" android:elevation="4dp" android:visibility="gone" android:importantForAccessibility="no" />
     </app.visor.PageFrame>
     <include android:id="@+id/home" layout="@layout/home" />
     <androidx.recyclerview.widget.RecyclerView android:id="@+id/open_tabs" android:layout_width="match_parent" android:layout_height="match_parent"
@@ -33,18 +35,18 @@
 
         <!-- The found video: one orange card above the address, with what can be done with it. -->
         <FrameLayout android:id="@+id/drawer" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="8dp" android:visibility="gone">
-            <LinearLayout android:id="@+id/found" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="14dp"
+            <LinearLayout android:id="@+id/found" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="10dp"
                 android:background="@drawable/card_accent" android:clickable="true">
-                <LinearLayout android:id="@+id/found_options" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp" android:gravity="center_vertical" android:background="@drawable/press">
-                    <ImageView android:id="@+id/found_sign" android:layout_width="52dp" android:layout_height="52dp" android:padding="13dp" android:background="@drawable/round_on_accent" android:src="@drawable/ic_film" android:tint="@color/on_accent" android:importantForAccessibility="no" />
+                <LinearLayout android:id="@+id/found_options" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:gravity="center_vertical" android:background="@drawable/press">
+                    <ImageView android:id="@+id/found_sign" android:layout_width="44dp" android:layout_height="44dp" android:padding="11dp" android:background="@drawable/round_on_accent" android:src="@drawable/ic_film" android:tint="@color/on_accent" android:importantForAccessibility="no" />
                     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingStart="12dp" android:paddingEnd="8dp">
-                        <TextView android:id="@+id/found_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="20sp" android:textFontWeight="800" android:includeFontPadding="false" android:textColor="@color/on_accent" android:maxLines="1" android:ellipsize="end" android:accessibilityLiveRegion="polite" />
+                        <TextView android:id="@+id/found_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="18sp" android:textFontWeight="800" android:includeFontPadding="false" android:textColor="@color/on_accent" android:maxLines="1" android:ellipsize="end" android:accessibilityLiveRegion="polite" />
                         <TextView android:id="@+id/found_detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:textSize="14sp" android:textFontWeight="600" android:textColor="@color/on_accent" android:maxLines="2" android:ellipsize="end" />
                     </LinearLayout>
                     <ImageButton android:id="@+id/found_later" android:layout_width="48dp" android:layout_height="48dp" android:layout_marginEnd="8dp" android:padding="12dp" android:scaleType="fitCenter" android:background="@drawable/round_on_accent_picked" android:stateListAnimator="@animator/press" android:src="@drawable/ic_later" android:tint="@color/on_accent" android:contentDescription="@string/later_add" />
                     <ImageView android:layout_width="48dp" android:layout_height="48dp" android:padding="12dp" android:background="@drawable/round_on_accent" android:src="@drawable/ic_settings" android:tint="@color/on_accent" android:contentDescription="@string/options" />
                 </LinearLayout>
-                <LinearLayout android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginTop="12dp" android:baselineAligned="false">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="8dp" android:baselineAligned="false">
                     <FrameLayout android:id="@+id/found_play" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@drawable/pill_dark" android:stateListAnimator="@animator/press" android:contentDescription="@string/play">
                         <TextView style="@style/Label" android:drawableStart="@drawable/ic_play" android:drawableTint="@color/white" android:textColor="@color/white" android:text="@string/play" android:importantForAccessibility="no" />
                     </FrameLayout>

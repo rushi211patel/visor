@@ -5,14 +5,34 @@ import org.mozilla.geckoview.WebRequestError
 import java.net.URLEncoder
 
 /** Where what is typed goes, when it is not an address. The result pages of all of them stay out of the history. */
-enum class SearchEngine(val title: String, private val asks: String) {
-    DUCKDUCKGO("DuckDuckGo", "https://duckduckgo.com/?q="),
-    GOOGLE("Google", "https://www.google.com/search?q="),
-    BING("Bing", "https://www.bing.com/search?q="),
-    BRAVE("Brave", "https://search.brave.com/search?q="),
-    STARTPAGE("Startpage", "https://www.startpage.com/sp/search?query=");
+enum class SearchEngine(val title: String, private val asks: String, private val proposes: String) {
+    DUCKDUCKGO("DuckDuckGo", "https://duckduckgo.com/?q=", "https://duckduckgo.com/ac/?type=list&q="),
+    GOOGLE("Google", "https://www.google.com/search?q=", "https://suggestqueries.google.com/complete/search?client=firefox&ie=utf-8&oe=utf-8&q="),
+    BING("Bing", "https://www.bing.com/search?q=", "https://api.bing.com/osjson.aspx?query="),
+    BRAVE("Brave", "https://search.brave.com/search?q=", "https://search.brave.com/api/suggest?q="),
+    STARTPAGE("Startpage", "https://www.startpage.com/sp/search?query=", "https://www.startpage.com/suggestions?format=opensearch&q="),
+    /** The user's own, written as an address with %s where the words go. See [Memory.ownSearch]. */
+    OWN("Your own", "", "");
 
-    fun search(words: String) = asks + URLEncoder.encode(words, "UTF-8")
+    fun search(words: String): String {
+        val encoded = URLEncoder.encode(words, "UTF-8")
+        if (this != OWN) return asks + encoded
+        return Memory.ownSearch.takeIf(::isOwn)?.replace("%s", encoded) ?: DUCKDUCKGO.search(words)
+    }
+
+    /** Where the engine proposes words, or null where it does not, as a search of the user's own. */
+    fun proposals(words: String): String? = proposes.ifEmpty { null }?.let { it + URLEncoder.encode(words, "UTF-8") }
+
+    companion object {
+        /** Only an encrypted address with one place for the words. */
+        fun isOwn(address: String): Boolean {
+            if (!address.startsWith("https://") || address.any { it.isWhitespace() }) return false
+            // The website's name stands first and is fixed, so the words can only go after it.
+            val after = address.removePrefix("https://")
+            val name = after.takeWhile { it != '/' && it != '?' && it != '#' }
+            return '.' in name && "%" !in name && "@" !in name && after.indexOf("%s") >= name.length && after.indexOf("%s") == after.lastIndexOf("%s")
+        }
+    }
 }
 
 /** What was typed in the address field, as an address to open. */
@@ -59,7 +79,7 @@ class Address private constructor(val url: String, /** True when "https://" was 
         }
 
         /** Whether this page shows what someone searched for. Visor never keeps those. */
-        fun isSearch(url: String) = search.matches(url)
+        fun isSearch(url: String) = search.matches(url) || Memory.ownSearch.takeIf(SearchEngine::isOwn)?.let { url.startsWith(it.substringBefore("%s")) } == true
 
         fun read(text: String): Address {
             val typed = text.trim()

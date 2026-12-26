@@ -1,5 +1,7 @@
 package app.visor
 
+import androidx.core.graphics.ColorUtils
+import android.content.res.ColorStateList
 import android.animation.ValueAnimator
 import android.graphics.Canvas
 import android.graphics.Color
@@ -17,6 +19,8 @@ import android.view.View
 import android.view.animation.OvershootInterpolator
 import android.widget.ImageButton
 import android.widget.TextView
+import androidx.media3.common.util.Util
+import java.util.Formatter
 import androidx.core.graphics.withTranslation
 import androidx.media3.exoplayer.offline.Download
 import kotlin.math.PI
@@ -29,6 +33,24 @@ import kotlin.math.sin
  * [label] is the button's words with their sign, or null where [button] is a sign alone. While it saves, only the number
  * is written: the movement says the rest. A screen reader hears [spoken].
  */
+/** On the card of a live stream: "Record", and while it records, the way to stop with the time so far. */
+fun showRecording(button: View, label: TextView, video: Video) {
+    val now = Recording.now.takeIf { Recording.isRecording(video) }
+    val time = now?.let { Util.getStringForTime(StringBuilder(), Formatter(), it.seconds * 1000) }
+    val words = when { now == null -> button.context.getString(R.string.record); now.isStopped -> button.context.getString(R.string.save_starting); else -> button.context.getString(R.string.stop_at, time) }
+    button.water(R.color.white_fill)?.isMoving = false
+    button.background.level = 0
+    val spoken = if (now == null) button.context.getString(R.string.record_live) else if (now.isStopped) words else button.context.getString(R.string.stop_recording, time)
+    if (button.contentDescription != spoken) button.contentDescription = spoken
+    if (label.text.toString() != words) label.text = words
+    label.compoundDrawablePadding = (8 * label.resources.displayMetrics.density).toInt()
+    val sign = if (now == null) R.drawable.ic_record else R.drawable.ic_stop
+    if (button.getTag(R.id.water) != sign) {
+        button.setTag(R.id.water, sign)
+        label.setCompoundDrawablesRelativeWithIntrinsicBounds(sign, 0, 0, 0)
+    }
+}
+
 fun showSaveState(button: View, label: TextView?, fill: Int, state: Int?, isStarting: Boolean, percent: Int, words: String, spoken: String) {
     val isRunning = !isStarting && (state == Download.STATE_DOWNLOADING || state == Download.STATE_RESTARTING)
     val isBusy = isStarting || isRunning
@@ -54,7 +76,13 @@ fun showSaveState(button: View, label: TextView?, fill: Int, state: Int?, isStar
     val isNew = button.getTag(R.id.water) != sign
     if (isNew) {
         button.setTag(R.id.water, sign)
-        if (label != null) label.setCompoundDrawablesRelativeWithIntrinsicBounds(sign, 0, 0, 0) else (button as ImageButton).setImageResource(sign)
+        if (label != null) {
+            label.setCompoundDrawablesRelativeWithIntrinsicBounds(sign, 0, 0, 0)
+            // A video that is all here gets a green sign, deep or pale by what the button is made of.
+            val done = sign == R.drawable.ic_check || sign == R.drawable.ic_saved
+            val ink = if (!done) label.currentTextColor else label.context.getColor(if (ColorUtils.calculateLuminance(label.currentTextColor) < 0.4) R.color.good_deep else R.color.good_pale)
+            label.compoundDrawableTintList = ColorStateList.valueOf(ink)
+        } else (button as ImageButton).setImageResource(sign)
     }
     // Where the user has turned animations off, the signs stand still.
     if (!ValueAnimator.areAnimatorsEnabled()) return

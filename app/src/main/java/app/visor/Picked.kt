@@ -24,7 +24,9 @@ fun videosWord(count: Int) = if (count == 1) "1 video" else "$count videos"
 /** The end of a video's row: its menu, or while picking a disc that is ticked for the ones picked. A picked row is tinted, and its picture steps back. */
 fun ImageButton.showPick(card: View, isPicking: Boolean, isPicked: Boolean) {
     setImageResource(if (!isPicking) R.drawable.ic_menu else if (isPicked) R.drawable.ic_check else 0)
-    setBackgroundResource(if (!isPicking) R.drawable.round_well_inset else if (isPicked) R.drawable.round_picked else R.drawable.round_unpicked)
+    // In the grid the button lies on the picture, so it is a little disc of its own there.
+    val rest = if (card.findViewById<View>(R.id.frame) is WideFrame) R.drawable.round_over else R.drawable.round_well_inset
+    setBackgroundResource(if (!isPicking) rest else if (isPicked) R.drawable.round_picked else R.drawable.round_unpicked)
     imageTintList = ColorStateList.valueOf(context.getColor(if (isPicking && isPicked) R.color.on_accent else R.color.soft))
     isClickable = !isPicking
     isFocusable = !isPicking

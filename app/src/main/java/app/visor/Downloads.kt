@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.drawable.Icon
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
@@ -20,7 +21,6 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.NoOpCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
-import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.dash.manifest.DashManifest
 import androidx.media3.exoplayer.hls.HlsManifest
 import androidx.media3.exoplayer.offline.DefaultDownloadIndex
@@ -34,6 +34,7 @@ import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.DownloadService
 import androidx.media3.exoplayer.offline.Downloader
 import androidx.media3.exoplayer.offline.WritableDownloadIndex
+import androidx.media3.exoplayer.scheduler.Requirements
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -58,6 +59,7 @@ val IN_LIST = listOf(SAVING, SAVING_PRIVATE, SAVING_LATER, "This video is alread
 private const val RETRIES = 3
 /** How many connections one download uses. More of them gain little, and some websites refuse them. */
 const val CONNECTIONS = 6
+private const val PAUSE_ALL = "app.visor.PAUSE_ALL"
 /** Opens the app at the saved videos. */
 const val SHOW_SAVED = "app.visor.SAVED"
 
@@ -78,21 +80,50 @@ object Downloads {
             val source = source(video, isSaving = true)
             // Each download has its own threads, so a large one never holds up a small one. They end when it does.
             val threads = ThreadPoolExecutor(CONNECTIONS, CONNECTIONS, 5, TimeUnit.SECONDS, LinkedBlockingQueue()).apply { allowCoreThreadTimeOut(true) }
-            WithRoom(if (video.kind == "file") PartsDownloader(request.toMediaItem(), source, Network.source(video, isSaving = true), threads) { Network.sizeInParts(video) }.apply { onStartedAgain = { startedAgain += request.id } }
-                else DefaultDownloaderFactory(source, threads).createDownloader(request))
+            fun inParts(item: MediaItem, measure: () -> Long) = PartsDownloader(item, source, Network.source(video, isSaving = true), threads, measure).apply { onStartedAgain = { startedAgain += request.id } }
+            val sound = video.sound
+            WithRoom(if (video.kind != "file") DefaultDownloaderFactory(source, threads).createDownloader(request) else {
+                val picture = inParts(request.toMediaItem()) { Network.sizeInParts(video) }
+                if (sound == null) picture else {
+                    val item = MediaItem.Builder().setUri(sound.url).setCustomCacheKey(soundKey(request.customCacheKey ?: request.uri.toString())).build()
+                    BothDownloader(picture, inParts(item) { Network.sizeInParts(video.copy(url = sound.url, asked = "")) }, sound.size)
+                }
+            })
         }.apply {
-            maxParallelDownloads = 3
+            maxParallelDownloads = Memory.parallelSaves
+            requirements = requirementsFor(Memory.savesOnlyCharging)
             minRetryCount = 5
             addListener(object : DownloadManager.Listener {
                 override fun onDownloadChanged(manager: DownloadManager, download: Download, finalException: Exception?) {
                     if (download.state == Download.STATE_FAILED) Memory.setTrouble(download.request.id, troubleOf(finalException))
                     if (download.state == Download.STATE_COMPLETED) forgetSecrets(download)
                     announce(download)
+                    planResume(manager)
                 }
-                override fun onDownloadRemoved(manager: DownloadManager, download: Download) { afterRemoval.remove(download.request.id)?.invoke() }
+                override fun onDownloadRemoved(manager: DownloadManager, download: Download) { afterRemoval.remove(download.request.id)?.invoke(); planResume(manager) }
             })
         }
     }
+
+    private fun requirementsFor(charging: Boolean) = Requirements(Requirements.NETWORK or if (charging) Requirements.DEVICE_CHARGING else 0)
+
+    /** After the choice of saving only while charging changed. */
+    fun chargingChanged() {
+        manager.requirements = requirementsFor(Memory.savesOnlyCharging)
+        planResume(manager)
+    }
+
+    fun parallelChanged() { manager.maxParallelDownloads = Memory.parallelSaves }
+
+    private fun planResume(manager: DownloadManager) = ResumeService.plan(context, ResumeService.isNeeded(manager.currentDownloads), manager.requirements)
+
+    /** What a video that waits is waiting for. */
+    fun waitingFor(): String = manager.notMetRequirements.let {
+        if (it and Requirements.NETWORK != 0) "Waiting for the internet" else if (it and Requirements.DEVICE_CHARGING != 0) "Waiting for the charger" else "Waiting for its turn"
+    }
+
+    /** From the notification. Each can go on again from its card. */
+    fun pauseAll() = manager.currentDownloads.filter { it.stopReason == Download.STOP_REASON_NONE && it.state != Download.STATE_REMOVING }.forEach { manager.setStopReason(it.request.id, PAUSED_BY_USER) }
 
     /** Downloads that had to begin again, because the website changed the file. Said on their card while they run. */
     val startedAgain: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
@@ -132,11 +163,22 @@ object Downloads {
         }
     }
 
+    /** How long an unfinished download keeps the sign-in that it needs to go on. */
+    private const val SIGN_IN_KEPT = 7 * 24 * 60 * 60 * 1000L
+
+    /** One that has not moved for a week gives it up. Saving it from its page again signs it in anew. */
+    fun expireSignIns(now: Long = System.currentTimeMillis()) = all().filter {
+        (it.state == Download.STATE_FAILED || it.state == Download.STATE_STOPPED) && now - it.updateTimeMs > SIGN_IN_KEPT && Video.from(it.request.data).sessions.isNotEmpty()
+    }.forEach { rewrite(it, Video.from(it.request.data).copy(sessions = emptyMap())) }
+
     /** A saved video plays without the website, so nothing of its sign-in stays on the phone. */
-    private fun forgetSecrets(download: Download) = runCatching {
+    private fun forgetSecrets(download: Download) = rewrite(download, Video.from(download.request.data).withoutSecrets())
+
+    /** Writes what is remembered about a download that is not running, and leaves the rest as it is. */
+    private fun rewrite(download: Download, video: Video) = runCatching {
         val request = download.request
         val clean = DownloadRequest.Builder(request.id, request.uri).setMimeType(request.mimeType).setStreamKeys(request.streamKeys).setKeySetId(request.keySetId).setCustomCacheKey(request.customCacheKey)
-            .setData(Video.from(request.data).withoutSecrets().toBytes()).build()
+            .setData(video.toBytes()).build()
         val progress = DownloadProgress().apply { bytesDownloaded = download.bytesDownloaded; percentDownloaded = download.percentDownloaded }
         (manager.downloadIndex as WritableDownloadIndex).putDownload(Download(clean, download.state, download.startTimeMs, download.updateTimeMs, download.contentLength, download.stopReason, download.failureReason, progress))
     }
@@ -191,6 +233,15 @@ object Downloads {
         heldAlready(video, old, height)?.let { return done(it) }
         val size = video.sizeIn(height) - (old?.bytesDownloaded ?: 0)
         if (size > 0 && !fits(size)) return done("There is not enough free space for ${readableSize(size)}.")
+        // Subtitles that the website has apart are fetched first, so that they are on the phone with their video.
+        if (video.subtitles.any { !it.url.startsWith("file:") }) {
+            val id = old?.request?.id ?: nameFor(video.url)
+            thread {
+                val words = SubtitleFiles.keep(video, id)
+                context.mainExecutor.execute { add(video.copy(subtitles = words), height, languages, waitsForWifi, done) }
+            }
+            return
+        }
         if (video.kind == "file") {
             // A fresh link goes on with what the old one began.
             val name = old?.request?.id ?: nameFor(video.url)
@@ -200,7 +251,7 @@ object Downloads {
         }
         val choice = DownloadHelper.DEFAULT_TRACK_SELECTOR_PARAMETERS.buildUpon().setQuality(height)
             .setPreferredAudioLanguages(*video.languages.filter { languageName(it) in languages }.toTypedArray()).build()
-        val helper = DownloadHelper.Factory().setDataSourceFactory(Network.source(video)).setRenderersFactory(DefaultRenderersFactory(context))
+        val helper = DownloadHelper.Factory().setDataSourceFactory(Network.source(video)).setRenderersFactory(renderers(context))
             .setTrackSelectionParameters(choice).create(mediaItem(video))
         helper.prepare(object : DownloadHelper.Callback {
             override fun onPrepared(helper: DownloadHelper, tracksInfoAvailable: Boolean) {
@@ -237,8 +288,9 @@ object Downloads {
     fun mediaItem(video: Video): MediaItem = MediaItem.Builder().setUri(video.url).setMimeType(when (video.kind) {
         "hls" -> MimeTypes.APPLICATION_M3U8
         "dash" -> MimeTypes.APPLICATION_MPD
-        else -> null
-    }).build()
+        // A file of the phone that describes a stream has no name that would say so.
+        else -> video.type.takeIf { it == MimeTypes.APPLICATION_M3U8 || it == MimeTypes.APPLICATION_MPD }
+    }).build().withSound(video)
 
     fun start(request: DownloadRequest, waitsForWifi: Boolean = false) {
         // Saving on mobile data, or choosing "now", is a yes to it for this video.
@@ -279,10 +331,12 @@ object Downloads {
         val video = Video.from(download.request.data)
         val height = lowerThan(video)
         afterRemoval[download.request.id] = { add(video.copy(height = 0), height, video.languages.map(::languageName).toSet(), done = done) }
-        remove(download.request.id)
+        // The same video keeps the same name, so its subtitles are the next one's too.
+        remove(download.request.id, keepsSubtitles = true)
     }
 
-    fun remove(id: String) {
+    fun remove(id: String, keepsSubtitles: Boolean = false) {
+        if (!keepsSubtitles) SubtitleFiles.of(id).deleteRecursively()
         DownloadService.sendRemoveDownload(context, DownloadsService::class.java, id, false)
         Pictures.forget(id)
         Memory.setLength(id, 0)
@@ -292,6 +346,8 @@ object Downloads {
         startedAgain -= id
         Memory.setCopy(id, null)
         Memory.setName(id, null)
+        Memory.setMarks(id, emptyList())
+        if (!keepsSubtitles) Library.forget(id)
     }
 
     /** What is saved, under the name that the user gave it, if any. */
@@ -339,9 +395,12 @@ object Downloads {
         DownloadService.start(context, DownloadsService::class.java)
         watchConnection()
         val saved = all().filter { it.state == Download.STATE_COMPLETED }
+        SubtitleFiles.clearUnused(all().map { it.request.id })
+        Recording.recover()
         // Android may have closed Visor between finishing a download and forgetting its sign-in.
         val leftOver = saved.filter { Video.from(it.request.data).run { this != withoutSecrets() } }
-        if (leftOver.isNotEmpty()) thread { leftOver.forEach(::forgetSecrets) }
+        // Both write to the list of downloads, which is never done while the screen waits.
+        thread { expireSignIns(); leftOver.forEach(::forgetSecrets) }
         // Saved from a private tab: not on the start screen, also when an earlier version put it there.
         saved.filter { Video.from(it.request.data).isPrivate }.forEach { Memory.forgetFilm(it.request.id) }
         if (hasRoom) all().filter { it.state == Download.STATE_STOPPED && it.stopReason == NO_SPACE }.forEach { goOn(it.request.id) }
@@ -370,7 +429,18 @@ class DownloadsService : DownloadService(1, DEFAULT_FOREGROUND_NOTIFICATION_UPDA
     override fun getScheduler() = null
     override fun getForegroundNotification(downloads: MutableList<Download>, notMetRequirements: Int): Notification {
         val name = downloads.singleOrNull { it.state == Download.STATE_DOWNLOADING }?.let { Downloads.video(it.request).publicTitle }
-        return notifications.buildProgressNotification(this, R.drawable.notification, Downloads.openList(), name, downloads, notMetRequirements)
+        val notification = notifications.buildProgressNotification(this, R.drawable.notification, Downloads.openList(), name, downloads, notMetRequirements)
+        if (downloads.none { it.state == Download.STATE_DOWNLOADING }) return notification
+        val pause = PendingIntent.getService(this, 0, Intent(this, DownloadsService::class.java).setAction(PAUSE_ALL), PendingIntent.FLAG_IMMUTABLE)
+        // Set, never added: the helper builds on the same notification every time, and added buttons would pile up.
+        notification.actions = arrayOf(Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_pause), if (downloads.size > 1) "Pause all" else "Pause", pause).build())
+        return notification
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Media3 knows nothing of this one, and only keeps the service as it is.
+        if (intent?.action == PAUSE_ALL) Downloads.pauseAll()
+        return super.onStartCommand(intent, flags, startId)
     }
 
     /** Android limits how long an app may work in the background. The rest continues when Visor is opened again. */

@@ -116,13 +116,22 @@ class Prompts(private val activity: ComponentActivity) : PromptDelegate, Permiss
         val allow = PermissionDelegate.ContentPermission.VALUE_ALLOW
         val deny = PermissionDelegate.ContentPermission.VALUE_DENY
         val site = Uri.parse(request.uri).host.orEmpty().removePrefix("www.")
-        fun permission(title: String, message: String): GeckoResult<Int> = ask(title, { deny }) { answer ->
-            question(activity, message, "Allow", "Don't allow") { answer { allow } }
+        fun permission(title: String, message: String, onAllow: () -> Unit = {}): GeckoResult<Int> = ask(title, { deny }) { answer ->
+            question(activity, message, "Allow", "Don't allow") { onAllow(); answer { allow } }
+        }
+        /** A protected film would otherwise be asked about on every page of its service. A private tab keeps nothing, so it is asked there each time. */
+        fun protectedVideo(): GeckoResult<Int> {
+            val tab = Tabs.all.firstOrNull { it.session === session }
+            val home = tab?.takeUnless { it.isPrivate }?.host.orEmpty().removePrefix("www.")
+            val words = "Allow $site to play protected video on its page?"
+            if (home.isEmpty()) return permission("Play protected video?", words)
+            if (Memory.allowsProtected(home, site)) return GeckoResult.fromValue(allow)
+            return permission("Play protected video?", "$words Visor remembers your yes. You can take it back in the menu.") { Memory.allowProtected(home, site) }
         }
         return when (request.permission) {
             PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE -> GeckoResult.fromValue(allow)
             // The service's own, licensed player needs this to show protected films on its page.
-            PermissionDelegate.PERMISSION_MEDIA_KEY_SYSTEM_ACCESS -> permission("Play protected video?", "Allow $site to play protected video on its page?")
+            PermissionDelegate.PERMISSION_MEDIA_KEY_SYSTEM_ACCESS -> protectedVideo()
             PermissionDelegate.PERMISSION_STORAGE_ACCESS -> permission("Allow cookies?", "Allow ${Uri.parse(request.thirdPartyOrigin.orEmpty()).host ?: "another website"} to use its cookies on $site?")
             // Location, notifications, and other devices at home: Visor has no access to them or gives none.
             else -> GeckoResult.fromValue(deny)

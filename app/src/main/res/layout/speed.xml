@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The speed: a fine step to either side above, the usual speeds below. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingBottom="8dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:paddingVertical="4dp">
+        <ImageButton android:id="@+id/slower" style="@style/Round" android:layout_width="56dp" android:layout_height="56dp" android:background="@drawable/round_well" android:src="@drawable/ic_minus" android:contentDescription="@string/slower" />
+        <TextView android:id="@+id/value" style="@style/Text.Headline" android:layout_width="120dp" android:layout_height="wrap_content" android:gravity="center" android:textSize="30sp" android:fontFeatureSettings="tnum" android:accessibilityLiveRegion="polite" />
+        <ImageButton android:id="@+id/faster" style="@style/Round" android:layout_width="56dp" android:layout_height="56dp" android:background="@drawable/round_well" android:src="@drawable/ic_add" android:contentDescription="@string/faster" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/slow" android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingHorizontal="12dp" android:baselineAligned="false" />
+    <LinearLayout android:id="@+id/fast" android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingHorizontal="12dp" android:baselineAligned="false" />
+</LinearLayout>

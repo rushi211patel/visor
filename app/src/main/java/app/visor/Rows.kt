@@ -2,22 +2,28 @@ package app.visor
 
 import android.app.Activity
 import android.app.Dialog
+import android.content.Context
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
 import android.text.Layout
 import android.text.TextUtils
+import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.LinearLayout
 import android.view.accessibility.AccessibilityManager
 import android.widget.TextView
 import androidx.activity.ComponentActivity
+import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.widget.doAfterTextChanged
@@ -197,9 +203,17 @@ fun RecyclerView.showRows(fromBottom: Boolean = false, asCards: Boolean = false)
 }
 
 /** Slides up from the bottom, within reach of the thumb: a title, then a panel of its own or a list, or both. */
-class Sheet(private val activity: Activity, title: String, note: String = "") {
-    private val dialog = Dialog(activity, R.style.Theme_Visor_Sheet)
-    private val view = SheetBinding.inflate(activity.layoutInflater)
+class Sheet(private val activity: Activity, title: String, note: String = "", /** Dark whatever the phone's theme, as full screen is. */ isDark: Boolean = false,
+    /** A panel at the side, which leaves the video beside it in view. */ private val isSide: Boolean = false,
+    /** A page of its own, over all of the screen, with a way back at the top. For what has more than a panel should hold. */ private val isWhole: Boolean = false) {
+    /** What everything on this sheet is made with, so that it all has the same colours. */
+    val context: Context = if (!isDark) activity else ContextThemeWrapper(activity, R.style.Theme_Visor).apply {
+        // Only dark. A size of the text of 0 leaves that as the phone has it.
+        applyOverrideConfiguration(Configuration().apply { fontScale = 0f; uiMode = Configuration.UI_MODE_NIGHT_YES })
+    }
+    val inflater: LayoutInflater = if (isDark) LayoutInflater.from(context) else activity.layoutInflater
+    private val dialog = Dialog(context, if (isWhole) R.style.Theme_Visor else R.style.Theme_Visor_Sheet)
+    private val view = SheetBinding.inflate(inflater)
     private val rows = view.list.showRows()
     val isOpen get() = dialog.isShowing
     private val screen = (activity as? ComponentActivity)?.lifecycle
@@ -216,20 +230,58 @@ class Sheet(private val activity: Activity, title: String, note: String = "") {
         dialog.setContentView(view.root)
         dialog.setCanceledOnTouchOutside(true)
         dialog.window!!.run {
-            setGravity(Gravity.BOTTOM)
+            setGravity(if (isSide) Gravity.END else Gravity.BOTTOM)
             val screen = activity.resources.displayMetrics
-            setLayout(minOf(screen.widthPixels, (576 * screen.density).toInt()), WindowManager.LayoutParams.WRAP_CONTENT)
-            setWindowAnimations(R.style.SheetMotion)
+            if (isSide) {
+                // Wide enough to read, and never more than half of a small screen leaves.
+                val width = (screen.widthPixels * 45 / 100).coerceIn((300 * screen.density).toInt(), (400 * screen.density).toInt())
+                setLayout(minOf(width, screen.widthPixels), WindowManager.LayoutParams.MATCH_PARENT)
+                // The video beside it stays as bright as it was, nearly.
+                setDimAmount(0.2f)
+                attributes = attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
+                view.panel.layoutParams = view.panel.layoutParams.apply { height = ViewGroup.LayoutParams.MATCH_PARENT }
+                view.list.layoutParams = (view.list.layoutParams as LinearLayout.LayoutParams).apply { height = 0; weight = 1f }
+            } else if (isWhole) {
+                setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
+                becomePage()
+            } else setLayout(minOf(screen.widthPixels, (576 * screen.density).toInt()), WindowManager.LayoutParams.WRAP_CONTENT)
+            setWindowAnimations(if (isSide) R.style.SideMotion else R.style.SheetMotion)
             setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         }
         // The screen keeps watch over a sheet only while it is open, or every sheet ever shown would stay in memory.
         dialog.setOnShowListener { screen?.addObserver(goesWithScreen) }
         dialog.setOnDismissListener { screen?.removeObserver(goesWithScreen); closed() }
         ViewCompat.setOnApplyWindowInsetsListener(view.root) { root, insets ->
-            val edge = (8 * activity.resources.displayMetrics.density).toInt()
-            root.setPadding(edge, edge, edge, edge + insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime()).bottom)
+            val edge = if (isWhole) 0 else (8 * activity.resources.displayMetrics.density).toInt()
+            val taken = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
+            // At the side, and as a page, it also keeps clear of the camera.
+            val camera = if (isSide || isWhole) insets.getInsets(WindowInsetsCompat.Type.displayCutout()) else Insets.NONE
+            if (isWhole) root.setPadding(maxOf(taken.left, camera.left), maxOf(taken.top, camera.top), maxOf(taken.right, camera.right), taken.bottom)
+            else root.setPadding(edge, edge + if (isSide) maxOf(taken.top, camera.top) else 0, edge + maxOf(camera.right, if (isSide) taken.right else 0), edge + taken.bottom)
             insets
         }
+    }
+
+    /** Turns the panel into a page: no card around it, a large name, and the way back where every Android page has it. */
+    private fun becomePage() {
+        val density = activity.resources.displayMetrics.density
+        view.root.setPadding(0, 0, 0, 0)
+        view.panel.background = null
+        // On a wide screen the page keeps a width that can be read, in the middle.
+        view.panel.layoutParams = (view.panel.layoutParams as android.widget.FrameLayout.LayoutParams).apply {
+            width = if (activity.resources.configuration.screenWidthDp > 640) (640 * density).toInt() else ViewGroup.LayoutParams.MATCH_PARENT
+            height = ViewGroup.LayoutParams.MATCH_PARENT
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        view.list.layoutParams = (view.list.layoutParams as LinearLayout.LayoutParams).apply { height = 0; weight = 1f }
+        view.title.setTextAppearance(R.style.Text_Screen)
+        val header = view.close.parent as LinearLayout
+        header.setPaddingRelative((14 * density).toInt(), (8 * density).toInt(), (14 * density).toInt(), header.paddingBottom)
+        header.removeView(view.close)
+        header.addView(view.close, 0, (view.close.layoutParams as LinearLayout.LayoutParams).apply { gravity = Gravity.CENTER_VERTICAL; marginEnd = (12 * density).toInt() })
+        view.close.setImageResource(R.drawable.ic_back)
+        view.close.setBackgroundResource(R.drawable.round_card)
+        view.close.contentDescription = activity.getString(R.string.back)
     }
 
     private val withdraw = Runnable { view.removed.isVisible = false }
@@ -263,7 +315,7 @@ class Sheet(private val activity: Activity, title: String, note: String = "") {
     fun setTools(vararg tools: Tool): Sheet {
         view.tools.isVisible = true
         tools.forEach { tool ->
-            ToolBinding.inflate(activity.layoutInflater, view.tools, true).root.run {
+            ToolBinding.inflate(inflater, view.tools, true).root.run {
                 text = tool.name
                 setCompoundDrawablesWithIntrinsicBounds(0, tool.icon, 0, 0)
                 contentDescription = tool.name
@@ -272,10 +324,12 @@ class Sheet(private val activity: Activity, title: String, note: String = "") {
                 setOnClickListener { close(); tool.onClick() }
             }
         }
+        // A panel at the side is low, so there they scroll away with the rows and leave them the room.
+        if (isSide) { (view.tools.parent as ViewGroup).removeView(view.tools); addAbove(view.tools) }
         return this
     }
 
-    class Tool(val name: String, val icon: Int, val isOn: Boolean = true, val onClick: () -> Unit)
+    class Tool(val name: CharSequence, val icon: Int, val isOn: Boolean = true, val onClick: () -> Unit)
 
     fun setPicture(picture: Bitmap?): Sheet {
         view.frame.isVisible = picture != null
@@ -300,13 +354,20 @@ class Sheet(private val activity: Activity, title: String, note: String = "") {
 
     fun show(list: List<Row>): Sheet {
         rows.submitList(list)
-        // A long list scrolls inside the sheet, so its title and close button always stay in view.
-        view.list.post {
+        // A long list scrolls inside the sheet, so its title and close button always stay in view. A side panel has its height already.
+        if (!isSide && !isWhole) view.list.post {
             val limit = (activity.resources.displayMetrics.heightPixels * 7 / 10 - view.content.height).coerceAtLeast((72 * activity.resources.displayMetrics.density).toInt())
             if (view.list.height > limit) view.list.layoutParams = view.list.layoutParams.apply { height = limit }
         }
         // Not on a screen that is being taken down, for example while it is built anew in another theme.
-        if (!dialog.isShowing && !activity.isFinishing && (activity as? ComponentActivity)?.lifecycle?.currentState != Lifecycle.State.DESTROYED) dialog.show()
+        if (!dialog.isShowing && !activity.isFinishing && (activity as? ComponentActivity)?.lifecycle?.currentState != Lifecycle.State.DESTROYED) {
+            dialog.show()
+            // A window of its own would bring the phone's bars back over the film.
+            if (isSide) dialog.window!!.let { WindowInsetsControllerCompat(it, it.decorView) }.run {
+                systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                hide(WindowInsetsCompat.Type.systemBars())
+            }
+        }
         return this
     }
 

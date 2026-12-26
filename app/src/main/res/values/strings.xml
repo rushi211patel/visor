@@ -51,6 +51,15 @@
     <string name="whole_picture">Show the whole picture</string>
     <string name="speed">Speed</string>
     <string name="speed_is">Speed: %1$s</string>
+    <string name="slower">Slower</string>
+    <string name="faster">Faster</string>
+    <string name="look_harder">Look harder</string>
+    <string name="get_video">Get video</string>
+    <string name="get_videos">Get videos</string>
+    <string name="record">Record</string>
+    <string name="record_live">Record this live stream from now on</string>
+    <string name="stop_at">Stop · %1$s</string>
+    <string name="stop_recording">Recording, %1$s so far. Stop and save it</string>
     <string name="show_controls">Show controls</string>
     <string name="protected_now">Protected</string>
     <string name="rule_ads">Block ads and trackers</string>
@@ -98,6 +107,11 @@
     <string name="subtitle_file">Your file</string>
     <string name="text_size">Text size</string>
     <string name="repeat">Repeat</string>
+    <string name="earlier">Earlier</string>
+    <string name="caption_look">Look</string>
+    <string name="skip_length">Skip length</string>
+    <string name="audio">Audio</string>
+    <string name="subtitles">Subtitles</string>
     <string name="open_subtitles">Open a subtitle file</string>
     <string name="play_lower">Play in %1$dp</string>
     <string name="next_in">Next in %1$d: %2$s</string>
@@ -149,4 +163,19 @@
     <string name="rule_lock">Lock private videos</string>
     <string name="lock_about">Their names and pictures show only after your fingerprint or screen lock. Visor locks them again when you leave it. They are hidden inside Visor, not encrypted.</string>
     <string name="unlock_private">Unlock private videos</string>
+    <string name="search_bookmarks">Search bookmarks</string>
+    <string name="folder_hint">Folder, or leave empty</string>
+    <string name="find_tabs">Find a tab</string>
+    <string name="playlist_name">Name of the playlist</string>
+    <string name="show_which">Show</string>
+    <string name="view_as">View</string>
+    <string name="up_next">Up next</string>
+    <string name="start_over">Start over</string>
+    <string name="group_look">Appearance</string>
+    <string name="group_videos">Videos</string>
+    <string name="group_websites">Websites</string>
+    <string name="group_saving">Saving</string>
+    <string name="group_data">Your data</string>
+    <string name="group_about">About</string>
+    <string name="new_mark">New</string>
 </resources>

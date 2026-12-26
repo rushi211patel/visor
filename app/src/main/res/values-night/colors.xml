@@ -16,6 +16,8 @@
     <color name="on_solid_accent">#B0360B</color>
     <color name="accent_text">#FF8A66</color>
     <color name="track">#34343D</color>
+    <color name="bad">#FF8A80</color>
+    <color name="mark">#FF6A3D</color>
     <color name="switch_off">#74747F</color>
     <color name="ripple">#2EFFFFFF</color>
     <color name="glow">#47FF6A3D</color>

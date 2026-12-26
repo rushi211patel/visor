@@ -18,21 +18,23 @@
         </LinearLayout>
         <ImageButton android:id="@+id/find" style="@style/Round" android:layout_width="48dp" android:layout_height="48dp" android:layout_marginStart="6dp" android:src="@drawable/ic_search" android:contentDescription="@string/find_videos" />
         <ImageButton android:id="@+id/sort" style="@style/Round" android:layout_width="48dp" android:layout_height="48dp" android:layout_marginStart="6dp" android:src="@drawable/ic_sort" android:contentDescription="@string/sort" />
-        <ImageButton android:id="@+id/file" style="@style/Round" android:layout_width="48dp" android:layout_height="48dp" android:layout_marginStart="6dp" android:src="@drawable/ic_folder" android:contentDescription="@string/open_file" />
     </LinearLayout>
-    <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginHorizontal="@dimen/gutter" android:layout_marginTop="14dp" android:layout_marginBottom="4dp" android:baselineAligned="false">
-        <TextView android:id="@+id/part_saved" style="@style/Label" android:layout_height="match_parent" android:minWidth="96dp" android:paddingHorizontal="24dp" android:background="@drawable/part" android:textSize="15sp" android:textColor="@color/choice_text" android:text="@string/saved" />
-        <TextView android:id="@+id/part_phone" style="@style/Label" android:layout_height="match_parent" android:layout_marginStart="10dp" android:paddingHorizontal="22dp" android:background="@drawable/part" android:textSize="15sp" android:textColor="@color/choice_text" android:text="@string/on_phone" />
+    <!-- With very large text a name takes two lines, and both grow with it, so that the number stays in sight. -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="@dimen/gutter" android:layout_marginTop="14dp" android:layout_marginBottom="4dp" android:baselineAligned="false">
+        <TextView android:id="@+id/part_saved" style="@style/Label" android:layout_height="match_parent" android:minHeight="48dp" android:minWidth="96dp" android:paddingHorizontal="18dp" android:paddingVertical="6dp" android:background="@drawable/part" android:textSize="15sp" android:textColor="@color/choice_text" android:text="@string/saved" />
+        <TextView android:id="@+id/part_phone" style="@style/Label" android:layout_height="match_parent" android:minHeight="48dp" android:layout_marginStart="10dp" android:paddingHorizontal="18dp" android:paddingVertical="6dp" android:background="@drawable/part" android:textSize="15sp" android:textColor="@color/choice_text" android:text="@string/on_phone" />
     </LinearLayout>
     <include android:id="@+id/search" layout="@layout/search" android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginHorizontal="@dimen/gutter" android:layout_marginTop="10dp" android:visibility="gone" />
-    <HorizontalScrollView android:id="@+id/folders_line" android:layout_width="match_parent" android:layout_height="46dp" android:layout_marginTop="10dp" android:scrollbars="none" android:clipToPadding="false" android:paddingHorizontal="17dp" android:visibility="gone">
+    <HorizontalScrollView android:id="@+id/folders_line" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="10dp" android:scrollbars="none" android:clipToPadding="false" android:paddingHorizontal="17dp" android:visibility="gone">
         <LinearLayout android:id="@+id/folders" android:orientation="horizontal" android:layout_width="wrap_content" android:layout_height="match_parent" />
     </HorizontalScrollView>
     <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
         <androidx.recyclerview.widget.RecyclerView android:id="@+id/saved" android:layout_width="match_parent" android:layout_height="match_parent" android:paddingHorizontal="14dp" android:paddingTop="12dp" android:clipToPadding="false" />
         <include android:id="@+id/saved_empty" layout="@layout/empty_saved" android:visibility="gone" />
         <androidx.recyclerview.widget.RecyclerView android:id="@+id/phone" android:layout_width="match_parent" android:layout_height="match_parent" android:paddingHorizontal="14dp" android:paddingTop="8dp" android:clipToPadding="false" android:visibility="gone" />
-        <LinearLayout android:id="@+id/ask" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginHorizontal="@dimen/gutter" android:layout_marginTop="14dp" android:padding="22dp" android:background="@drawable/card_dim" android:visibility="gone">
+        <!-- It scrolls, so that its last button can be brought above the bar at the bottom, also with large text. -->
+        <ScrollView android:id="@+id/ask" android:layout_width="match_parent" android:layout_height="match_parent" android:paddingTop="14dp" android:clipToPadding="false" android:visibility="gone">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginHorizontal="@dimen/gutter" android:padding="22dp" android:background="@drawable/card_dim">
             <TextView android:id="@+id/ask_title" style="@style/Text.Headline" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="22sp" />
             <TextView android:id="@+id/ask_detail" style="@style/Text.Detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:textSize="15sp" android:lineSpacingExtra="3dp" />
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="18dp">
@@ -40,5 +42,6 @@
                 <TextView android:id="@+id/ask_file" style="@style/Button.Well" android:layout_width="match_parent" android:layout_height="56dp" android:layout_marginTop="10dp" android:text="@string/open_file" />
             </LinearLayout>
         </LinearLayout>
+        </ScrollView>
     </FrameLayout>
 </LinearLayout>

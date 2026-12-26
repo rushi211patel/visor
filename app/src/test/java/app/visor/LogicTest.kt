@@ -1,6 +1,7 @@
 package app.visor
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -45,7 +46,9 @@ class LogicTest {
             // Asked too, and only when the user opens a device at home, such as a router. Android 17 closes those to apps otherwise.
             "ACCESS_LOCAL_NETWORK",
             // Only to lock private videos. Android asks nothing for it, and tells Visor yes or no.
-            "USE_BIOMETRIC")
+            "USE_BIOMETRIC",
+            // Only so that unfinished saving goes on after a restart. It tells Visor nothing about anything.
+            "RECEIVE_BOOT_COMPLETED")
         assertEquals(allowed.map { "android.permission.$it" }.sorted(), asked.distinct().sorted())
     }
 
@@ -99,6 +102,25 @@ class LogicTest {
         assertEquals("14 min", readableTime(840_000))
         assertEquals("2 h 28 min", readableTime(8_880_000))
         assertEquals("1 h", readableTime(3_600_000))
+        // The length of a video agrees with the time on its picture.
+        assertEquals("34 s", readableLength(34_900))
+        assertEquals("1 min 1 s", readableLength(61_000))
+        assertEquals("2 min", readableLength(120_000))
+        assertEquals("21 min", readableLength(1_281_000))
+        assertEquals("2 h 28 min", readableLength(8_880_000))
+    }
+
+    @Test fun `two videos of one page are told apart, and the same one is known again`() {
+        // The same film on a later visit: another question after it, another passing key, another size.
+        for ((one, again) in listOf("/films/sintel.mp4?key=1" to "/films/sintel.mp4?key=2", "/v/sintel/index.m3u8" to "/v/sintel/index.m3u8?t=9",
+            "/hls/f3a9c1e27b/index.m3u8" to "/hls/0d44b7a1c9/index.m3u8", "/s/1735200000/clip.mp4" to "/s/1735999999/clip.mp4", "/a/sintel_720p.mp4" to "/a/sintel_1080p.mp4"))
+            assertEquals(one, videoMark("https://a.example$one"), videoMark("https://a.example$again"))
+        for ((one, other) in listOf("/films/one.mp4" to "/films/two.mp4", "/v/101/index.m3u8" to "/v/102/index.m3u8", "/episode-1.mp4" to "/episode-2.mp4", "/video123.mp4" to "/video124.mp4"))
+            assertTrue(one, videoMark("https://a.example$one") != videoMark("https://a.example$other"))
+        val page = "https://a.example/film"
+        fun item(address: String) = PlayerActivity.Item(Video("https://a.example$address", "file", page = page), null)
+        assertTrue(item("/one.mp4").place != item("/two.mp4").place)
+        assertEquals("The start screen and the pictures still go by the page", page, item("/one.mp4").key)
     }
 
     @Test fun `the start screen keeps where a film was and never the address of the video`() {
@@ -423,7 +445,111 @@ class LogicTest {
         assertEquals(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP, next.flags)
     }
 
+    @Test fun `a shared text goes on alone, without what else the other app sent`() {
+        val shared = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, "https://a.example/y").putExtra("more", "x")
+        val entry = org.robolectric.Robolectric.buildActivity(LinkActivity::class.java, shared).create().get()
+        val next = org.robolectric.Shadows.shadowOf(entry).nextStartedActivity
+        assertEquals("https://a.example/y", next.getStringExtra(android.content.Intent.EXTRA_TEXT))
+        assertFalse(next.hasExtra("more"))
+    }
+
+    @Test fun `names of files hide nothing and do not turn round`() {
+        assertEquals("gpj.exe", Export.nameOf("attachment; filename=\"..\u202Egpj.exe\"", "https://a.example/x"))
+        assertEquals("hidden", Export.nameOf("", "https://a.example/.hidden"))
+        assertEquals("secret.mp4", Export.fileName(".secret", "mp4"))
+    }
+
+    /** Choices are stored by their place in these lists, so a new one is only ever added at the end. */
+    @Test fun `saved choices keep their places`() {
+        assertEquals("SYSTEM LIGHT DARK", Memory.Theme.entries.joinToString(" ") { it.name })
+        assertEquals("RESUME BEGINNING ASK", Memory.Start.entries.joinToString(" ") { it.name })
+        assertEquals("NEWEST NAME LONGEST LARGEST", PhoneVideos.Order.entries.joinToString(" ") { it.name })
+        assertEquals("NONE LINK SPACE CONNECTION OTHER", Downloads.Trouble.entries.joinToString(" ") { it.name })
+    }
+
     private fun tell(text: String) = Found.receive(org.json.JSONObject(text))
+
+    @Test fun `a picture without sound gets the sound file that can only be meant for it`() {
+        fun page(vararg sounds: String): Video {
+            tell("""{"event":"page","tab":65,"url":"https://a.example/film${sounds.size}${sounds.joinToString("")}"}""")
+            tell("""{"event":"video","tab":65,"url":"https://cdn.a.example/picture.mp4","kind":"file","type":"video/mp4","size":9000000,"isSilent":true,"frames":["0"]}""")
+            sounds.forEach { tell("""{"event":"video","tab":65,"url":"$it","kind":"file","type":"audio/mp4","size":800000,"frames":["0"],"cookie":"key=1"}""") }
+            return Found.of(65).first { it.url.endsWith("picture.mp4") }
+        }
+        val paired = page("https://audio.a.example/sound.m4a")
+        assertEquals("https://audio.a.example/sound.m4a", paired.sound?.url)
+        assertFalse(paired.isSilent)
+        assertEquals(9_800_000L, paired.sizeIn(ORIGINAL))
+        assertEquals("key=1", paired.sessions["https://audio.a.example"]?.cookie)
+        // It is still the same after being handed to the player.
+        assertEquals(paired.sound, Video.from(paired.toBytes()).sound)
+        // Two that could be meant, or one of another website: a wrong sound would be worse than none.
+        assertNull(page("https://audio.a.example/sound.m4a", "https://audio.a.example/other.m4a").sound)
+        val alone = page("https://elsewhere.example/music.mp3")
+        assertNull(alone.sound)
+        assertTrue(alone.isSilent)
+        Found.forget(65)
+    }
+
+    @Test fun `looking harder tries one thing after another, and each only once`() {
+        val search = LookHarder("a.example")
+        assertEquals(LookHarder.Step.PROTECTION, search.next(canUnprotect = true, isDesktop = false, player = "https://p.example/e"))
+        // The protection still counts as on until the page has loaded again. It is not switched twice.
+        assertEquals(LookHarder.Step.DESKTOP, search.next(canUnprotect = true, isDesktop = false, player = null))
+        assertEquals(LookHarder.Step.PLAYER, search.next(canUnprotect = false, isDesktop = true, player = "https://p.example/e"))
+        assertEquals(LookHarder.Step.EXTRACTOR, search.next(canUnprotect = false, isDesktop = true, player = "https://p.example/e"))
+        assertEquals(LookHarder.Step.NONE, search.next(canUnprotect = false, isDesktop = true, player = "https://p.example/e"))
+        // What the user had chosen already is not tried and so not put back.
+        val chosen = LookHarder("a.example")
+        assertEquals(LookHarder.Step.NONE, chosen.next(canUnprotect = false, isDesktop = true, player = null, canAsk = false))
+        assertEquals(emptySet<LookHarder.Step>(), chosen.tried)
+        tell("""{"event":"page","tab":66,"url":"https://a.example/watch"}""")
+        assertNull(Found.player(66))
+        tell("""{"event":"player","tab":66,"url":"https://p.example/e/1"}""")
+        assertEquals("https://p.example/e/1", Found.player(66))
+        Found.forget(66)
+    }
+
+    @Test fun `what yt-dlp says becomes one video with the best picture and sound`() {
+        assertTrue(java.io.File("requirements.txt").readText().contains("yt-dlp==${Extractor.INCLUDED} --hash=sha256:"))
+        fun format(url: String, protocol: String, ext: String, picture: String, sound: String, height: Int = 0, rate: Int = 100, size: Long = 0, manifest: String = "", preference: Int = 0) =
+            org.json.JSONObject().put("url", "https://r1.example/$url").put("protocol", protocol).put("ext", ext).put("vcodec", picture).put("acodec", sound)
+                .put("height", height).put("tbr", rate).put("size", size).put("manifest", manifest).put("preference", preference)
+        fun read(vararg formats: org.json.JSONObject, live: Boolean = false) = Extractor.read(org.json.JSONObject().put("title", "Film").put("duration", 600).put("live", live)
+            .put("formats", org.json.JSONArray(formats.toList())), "https://www.youtube.com/watch?v=1")
+        // As on YouTube: pictures and sounds in files of their own, a small file with both, and streams.
+        val film = (read(
+            format("a-low", "https", "webm", "none", "opus", rate = 50), format("a-best", "https", "webm", "none", "opus", rate = 160, size = 12_000_000),
+            format("a-surround", "https", "m4a", "none", "ec-3", rate = 384), format("a-other-language", "https", "webm", "none", "opus", rate = 200, preference = -10),
+            format("v2160-av1", "https", "mp4", "av01.0.13M", "none", 2160, 9000, 700_000_000), format("v2160-vp9", "https", "webm", "vp09.00.51", "none", 2160, 18000, 1_400_000_000),
+            format("v1080", "https", "mp4", "avc1.64002", "none", 1080, 3000, 280_000_000), format("both", "https", "mp4", "avc1.42001", "mp4a.40.2", 360, 400),
+            format("s", "m3u8_native", "mp4", "vp09.00.51", "none", 2160, manifest = "https://r1.example/master.m3u8"),
+        ) as Extractor.Answer.Film).video
+        assertEquals("https://r1.example/v2160-vp9" to "https://r1.example/a-best", film.url to film.sound?.url)
+        assertEquals(listOf(2160, 1080), film.offered)
+        assertEquals(1_412_000_000L, film.sizeIn(ORIGINAL))
+        assertEquals("https://r1.example/v1080", film.inQuality(1080).url)
+        assertEquals("video/webm" to 600_000L, film.type to film.duration)
+        // One file with both, where nothing apart is better: no joining is needed. No size said: the bit rate tells about it.
+        val whole = (read(format("sound", "https", "m4a", "none", "mp4a", rate = 128), format("file", "https", "mp4", "", "", 720, 2000)) as Extractor.Answer.Film).video
+        assertEquals(Triple("https://r1.example/file", null, 150_000_000L), Triple(whole.url, whole.sound, whole.size))
+        // A stream where it goes higher than any file, and a live one stays one.
+        val stream = (read(format("small", "https", "mp4", "avc1", "mp4a", 360), format("s", "m3u8_native", "mp4", "avc1", "mp4a", 1080, 5000, manifest = "https://r1.example/master.m3u8")) as Extractor.Answer.Film).video
+        assertEquals("https://r1.example/master.m3u8" to listOf(1080), stream.url to stream.heights)
+        assertTrue((read(format("s", "m3u8_native", "mp4", "avc1", "mp4a", 720, manifest = "https://r1.example/live.m3u8"), live = true) as Extractor.Answer.Film).video.live)
+        assertEquals(Extractor.Answer.Problem("Private video."), Extractor.read(org.json.JSONObject().put("error", "Private video"), "https://youtu.be/1"))
+        // The named parts come along, and stay with a saved video.
+        val parts = org.json.JSONArray().put(org.json.JSONObject().put("at", 0).put("title", "Intro")).put(org.json.JSONObject().put("at", 90_000).put("title", "The middle"))
+        val named = (Extractor.read(org.json.JSONObject().put("title", "Film").put("duration", 600).put("chapters", parts)
+            .put("formats", org.json.JSONArray().put(format("both", "https", "mp4", "avc1.42001", "mp4a.40.2", 360, 400))), "https://www.youtube.com/watch?v=1") as Extractor.Answer.Film).video
+        assertEquals(listOf(Chapter(0, "Intro"), Chapter(90_000, "The middle")), named.chapters)
+        assertEquals(named.chapters, Video.from(named.toBytes()).chapters)
+        assertTrue(Services.isYouTubeVideo("https://m.youtube.com/watch?v=1") && Services.isYouTubeVideo("https://youtu.be/1") && !Services.isYouTubeVideo("https://m.youtube.com/") && !Services.isYouTubeVideo("https://a.example/watch"))
+        assertTrue(Extractor.isNewer("2027.01.02", Extractor.INCLUDED) && !Extractor.isNewer(Extractor.INCLUDED, Extractor.INCLUDED) && Extractor.isNewer("2026.12.12.1", "2026.12.12"))
+        Found.offer(67, "https://www.youtube.com/watch?v=1", film)
+        assertEquals(listOf(film), Found.of(67))
+        Found.forget(67)
+    }
 
     @Test fun `two videos stay two when only their size is the same`() {
         tell("""{"event":"page","tab":61,"url":"https://a.example/clips"}""")
@@ -587,5 +713,28 @@ class LogicTest {
         Found.returnTo(1, "https://a.example/next")
         assertEquals(0, Found.of(1).size)
         assertNull(Found.of(2).firstOrNull())
+    }
+
+    @Test fun `a fine step of speed stays on round numbers and within the slowest and fastest`() {
+        assertEquals(1.05f, stepSpeed(1f, 1))
+        assertEquals("1.1×", speedName(stepSpeed(1f, 2)))
+        assertEquals(2f, (1..20).fold(1f) { speed, _ -> stepSpeed(speed, 1) })
+        assertEquals(3f, stepSpeed(3f, 1))
+        assertEquals(0.25f, stepSpeed(0.25f, -1))
+        assertEquals("Normal", speedName(stepSpeed(1.05f, -1)))
+    }
+
+    @Test fun `subtitles of a page go with its videos, from their frame or around it, and only from the web`() {
+        Found.forget(7)
+        fun tell(text: String) = Found.receive(org.json.JSONObject(text))
+        tell("""{"event":"video","tab":7,"url":"https://a.example/film.mp4","kind":"file","size":5000000,"frames":[3,0]}""")
+        tell("""{"event":"subtitles","tab":7,"frames":[3,0],"at":1,"list":[{"url":"https://a.example/en.vtt","language":"en"},{"url":"file:///data/x","language":"fr"}]}""")
+        tell("""{"event":"subtitles","tab":7,"frames":[3,0],"at":2,"list":[{"url":"https://a.example/en.vtt","language":"en","label":"English CC"}]}""")
+        tell("""{"event":"subtitles","tab":7,"frames":[9,0],"at":2,"list":[{"url":"https://a.example/other.vtt"}]}""")
+        assertEquals(listOf("English CC"), Found.of(7).single().subtitles.map { it.title })
+        // Gone with the player that had them.
+        tell("""{"event":"frame","tab":7,"frame":3}""")
+        assertEquals(0, Found.of(7).size)
+        Found.forget(7)
     }
 }

@@ -39,13 +39,21 @@ class PlaybackService : MediaSessionService() {
         private var service: PlaybackService? = null
         private var current: MediaSession? = null
 
+        /** The signs on the lock screen say how far a skip goes, as the player's own do. */
+        private val skipSigns get() = when (Memory.skipSeconds) {
+            5 -> CommandButton.ICON_SKIP_BACK_5 to CommandButton.ICON_SKIP_FORWARD_5
+            15 -> CommandButton.ICON_SKIP_BACK_15 to CommandButton.ICON_SKIP_FORWARD_15
+            30 -> CommandButton.ICON_SKIP_BACK_30 to CommandButton.ICON_SKIP_FORWARD_30
+            else -> CommandButton.ICON_SKIP_BACK_10 to CommandButton.ICON_SKIP_FORWARD_10
+        }
+
         fun open(context: Context, player: Player): MediaSession {
             // A tap on the controls brings Visor back as it was left.
             val back = context.packageManager.getLaunchIntentForPackage(context.packageName)
             val session = MediaSession.Builder(context, player).setId("visor ${System.nanoTime()}")
                 .setMediaButtonPreferences(ImmutableList.of(
-                    CommandButton.Builder(CommandButton.ICON_SKIP_BACK_10).setDisplayName("Back 10 seconds").setPlayerCommand(Player.COMMAND_SEEK_BACK).build(),
-                    CommandButton.Builder(CommandButton.ICON_SKIP_FORWARD_10).setDisplayName("Ahead 10 seconds").setPlayerCommand(Player.COMMAND_SEEK_FORWARD).build(),
+                    CommandButton.Builder(skipSigns.first).setDisplayName("Back ${Memory.skipSeconds} seconds").setPlayerCommand(Player.COMMAND_SEEK_BACK).build(),
+                    CommandButton.Builder(skipSigns.second).setDisplayName("Ahead ${Memory.skipSeconds} seconds").setPlayerCommand(Player.COMMAND_SEEK_FORWARD).build(),
                 ))
                 .apply { if (back != null) setSessionActivity(PendingIntent.getActivity(context, 0, back, PendingIntent.FLAG_IMMUTABLE)) }
                 .build()

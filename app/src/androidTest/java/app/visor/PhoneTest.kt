@@ -194,7 +194,7 @@ class VisorTest : PhoneTest() {
         // The copy in the gallery, read by Android itself.
         for (download in onScreen { Downloads.all() }.filter { it.state == Download.STATE_COMPLETED }) {
             var said = ""
-            onScreen { Export.toPhone(download.request, null, download.bytesDownloaded, {}) { said = it } }
+            onScreen { Export.toPhone(download.request, null, download.bytesDownloaded) { said = it } }
             waitFor("a copy: $said", 60) { said.takeIf { it.isNotEmpty() } }
             assertEquals("Saved in the Movies folder", said)
             val title = Video.from(download.request.data).title
