@@ -103,9 +103,9 @@ abstract class PhoneTest {
         return tab
     }
 
-    protected fun foundOn(path: String, isPrivate: Boolean = false): Video {
+    protected fun foundOn(path: String, isPrivate: Boolean = false, seconds: Int = 25): Video {
         val tab = open(website.address + path, isPrivate)
-        return try { waitFor("a video on $path") { Found.of(tab.number).firstOrNull() } } catch (failed: AssertionError) {
+        return try { waitFor("a video on $path", seconds) { Found.of(tab.number).firstOrNull() } } catch (failed: AssertionError) {
             // Says how far it got: whether the page was loaded, and whether anything asked for the film.
             val state = onScreen { "Tab ${tab.number} at ${tab.url}, ${tab.progress}% loaded, titled \"${tab.title}\", finder ${Engine.finder?.metaData?.version}" }
             throw AssertionError("${failed.message}. $state. The website was last asked for ${website.asked.toList().takeLast(8).map { it.path }}", failed)
@@ -131,7 +131,10 @@ class VisorTest : PhoneTest() {
     }
 
     @Test fun b_findsVideos() {
-        val named = foundOn("/named")
+        // The first page after installing: the ad blocker may still be reading its lists, which holds every page back on a virtual phone.
+        val started = SystemClock.elapsedRealtime()
+        val named = foundOn("/named", seconds = 90)
+        note("The first page after installing had its video after ${SystemClock.elapsedRealtime() - started} ms")
         assertEquals("file" to file("film.mp4").size.toLong(), named.kind to named.size)
         val question = website.asked.last { it.path == "/film.mp4" }.headers
         note("Asked for a named film with: ${question.filterKeys { it in setOf("referer", "origin", "cookie", "range", "user-agent") }}")

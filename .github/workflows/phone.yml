@@ -74,7 +74,7 @@ jobs:
           # Each part also keeps its own log, or what the second one writes would push out how the first one failed.
           for part in VisorTest WebsitesTest; do
             "$adb" logcat -c
-            timeout 330 "$adb" shell am instrument -w -e class "app.visor.$part" app.visor.browser.test/androidx.test.runner.AndroidJUnitRunner > "report/$part.txt" 2>&1 || {
+            timeout 420 "$adb" shell am instrument -w -e class "app.visor.$part" app.visor.browser.test/androidx.test.runner.AndroidJUnitRunner > "report/$part.txt" 2>&1 || {
               echo "$part did not finish in time" | tee -a "report/$part.txt"
               timeout 20 "$adb" root; timeout 20 "$adb" wait-for-device shell 'debuggerd -b $(pidof app.visor.browser)' > "report/$part-stuck.txt" 2>&1 || true
             }
