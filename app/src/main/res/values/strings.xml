@@ -136,4 +136,16 @@
     <string name="open_copied">Open the link you copied</string>
     <string name="video_name">Name</string>
     <string name="undo">Undo</string>
+    <string name="later_title">Watch later</string>
+    <string name="later_add">Watch later</string>
+    <string name="later_remove">Remove from Watch later</string>
+    <string name="later_added">Added to Watch later</string>
+    <string name="later_removed">Removed from Watch later</string>
+    <string name="private_videos">Private videos</string>
+    <string name="private_section">Private</string>
+    <string name="locked_note">Locked · tap to unlock</string>
+    <string name="lock_now">Lock now</string>
+    <string name="rule_lock">Lock private videos</string>
+    <string name="lock_about">Their names and pictures show only after your fingerprint or screen lock. Visor locks them again when you leave it. They are hidden inside Visor, not encrypted.</string>
+    <string name="unlock_private">Unlock private videos</string>
 </resources>

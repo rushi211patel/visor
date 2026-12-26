@@ -76,6 +76,7 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
         fun clearVisits() {}
         fun forget(visit: Memory.Visit) {}
         fun showProtection() {}
+        fun showLater() {}
     }
 
     private val visits = view.visits.showRows(asCards = true)
@@ -92,9 +93,11 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
         view.visitedClear.setOnClickListener { actions.clearVisits() }
         view.watchingClear.setOnClickListener { actions.clearFilms() }
         view.status.setOnClickListener { actions.showProtection() }
+        view.later.setOnClickListener { actions.showLater() }
+        listOf(view.later1, view.later2, view.later3).forEach { it.clipToOutline = true }
     }
 
-    fun show(films: List<Memory.Film>, sites: List<Memory.Visit>, visited: List<Memory.Visit>) {
+    fun show(films: List<Memory.Film>, sites: List<Memory.Visit>, visited: List<Memory.Visit>, later: List<Memory.Visit> = emptyList()) {
         val context = view.root.context
         fitWidth()
         // Where the words have little room they are a little smaller, so that no word is broken.
@@ -103,7 +106,9 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
         view.note.isVisible = false
         fillHero(films.firstOrNull())
         // Whoever has been to a page knows what Visor does. Then the pages visited lately matter more than the large picture.
-        fillInvite(isShown = films.isEmpty(), isSmall = visited.isNotEmpty())
+        // What the user kept for later is a better invitation than any picture.
+        fillInvite(isShown = films.isEmpty() && later.isEmpty(), isSmall = visited.isNotEmpty())
+        fillLater(later)
         fillSites(sites)
         fillFilms(films.drop(1))
         view.visited.isVisible = visited.isNotEmpty()
@@ -135,6 +140,18 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
         val resources = view.root.resources
         val width = if (resources.configuration.screenWidthDp > WIDEST) (WIDEST * resources.displayMetrics.density).toInt() else ViewGroup.LayoutParams.MATCH_PARENT
         if (view.content.layoutParams.width != width) view.content.updateLayoutParams { this.width = width }
+    }
+
+    /** One line: the newest three pictures, and how many there are. */
+    private fun fillLater(later: List<Memory.Visit>) {
+        view.later.isVisible = later.isNotEmpty()
+        listOf(view.later1, view.later2, view.later3).forEachIndexed { index, picture ->
+            val kept = later.getOrNull(index)
+            picture.isVisible = kept != null
+            picture.setImageBitmap(kept?.let { Later.picture(it.url) })
+        }
+        view.laterCount.text = videosWord(later.size)
+        view.later.contentDescription = "${view.root.context.getString(R.string.later_title)}, ${view.laterCount.text}"
     }
 
     /** The film watched last. */

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- On the orange card: a button that is on, and one that is not. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_activated="true"><shape android:shape="oval"><solid android:color="@color/on_accent" /></shape></item>
+    <item><shape android:shape="oval"><solid android:color="#261C0A03" /></shape></item>
+</selector>

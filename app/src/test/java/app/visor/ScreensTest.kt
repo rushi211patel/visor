@@ -384,6 +384,76 @@ abstract class ScreensTest(private val theme: String) {
         assertTrue(ShadowDialog.getLatestDialog().isShowing && ShadowDialog.getLatestDialog().window!!.decorView.findViewById<View>(R.id.keep) != null)
     }
 
+    @Test fun `watch later`() {
+        Memory.clear()
+        listOf("Night" to "night", "moon" to "moon", "metro" to "metropolis", "Sintel" to "sintel").forEach { (page, file) -> Pictures.keep(page, picture(file)) }
+        val kept = listOf(Memory.Visit("Night", "Night of the Living Dead"), Memory.Visit("moon", "A Trip to the Moon"), Memory.Visit("metro", "Metropolis, a film with a long name that needs a second line"))
+        val visits = listOf(Memory.Visit("https://archive.org/details/sintel", "Sintel, a short film"), Memory.Visit("https://www.nasa.gov/live", "NASA Live"))
+        for ((name, films) in listOf("later-home" to listOf(Memory.Film("Sintel", "Sintel", true, 510_000, 888_000)), "later-home-empty" to emptyList())) {
+            val view = browser()
+            view.home.root.isVisible = true
+            view.nav.isVisible = true
+            view.navHome.isActivated = true
+            Home(view.home, object : Home.Actions {}).run { show(films, Memory.sites, if (films.isEmpty()) visits else emptyList(), kept); showShield(Engine.Shield.ON) }
+            draw(view.root, name)
+        }
+        for (isKept in listOf(false, true)) {
+            val view = browser()
+            view.root.setBackgroundColor(android.graphics.Color.WHITE)
+            view.stack.background = null
+            view.pageRow.isVisible = true
+            view.host.text = "archive.org"
+            view.tabs.setImageDrawable(TabCount(activity).apply { count = 4 })
+            view.drawer.isVisible = true
+            view.foundTitle.text = "2 videos ready"
+            view.foundSign.isVisible = !activity.resources.configuration.isNarrow
+            view.foundDetail.text = "Up to 1080p · Hindi, English"
+            view.foundLater.isActivated = isKept
+            view.foundLater.setImageResource(if (isKept) R.drawable.ic_later_on else R.drawable.ic_later)
+            view.foundLater.imageTintList = android.content.res.ColorStateList.valueOf(activity.getColor(if (isKept) R.color.white else R.color.on_accent))
+            draw(view.root, if (isKept) "later-card-kept" else "later-card")
+        }
+        listOf("Night" to "night", "moon" to "moon", "metro" to "metropolis").forEach { (page, file) -> Pictures.keep("https://www.archive.org/details/$page", picture(file)) }
+        Memory.later = kept.map { it.copy(url = "https://www.archive.org/details/${it.url}") }
+        Later.show(activity, {}, {}, {})
+        drawSheet("later-list")
+    }
+
+    @Test fun `private videos behind the lock`() {
+        val films = listOf("Sintel" to 888_000L, "A Trip to the Moon" to 840_000L, "Metropolis" to 8_880_000L)
+        films.forEach { (title, length) -> Memory.setLength(title, length); Pictures.keep(title, picture(title.substringAfterLast(' ').lowercase())) }
+        val ready = films.map { download(it.first, Download.STATE_COMPLETED, isPrivate = it.first == "A Trip to the Moon") }
+        Memory.locksPrivate = true
+        shadowOf(activity.getSystemService(android.app.KeyguardManager::class.java)).setIsDeviceSecure(true)
+        val usual = PrivateLock.prompt
+        PrivateLock.prompt = { _, _, done -> done(true) }
+        try {
+            val view = browser()
+            view.videos.root.isVisible = true
+            view.nav.isVisible = true
+            view.navVideos.isActivated = true
+            val saved = Saved(view.videos.saved, activity, {}) { _, _, _ -> }
+            Videos.isPhone = false
+            Videos(view.videos, view.pickedRow, notStarted(), saved) {}
+            PrivateLock.lock()
+            fun show(name: String) { Thread.sleep(300); draw(view.root, name); Thread.sleep(100); draw(view.root, name) }
+            saved.fill(ready)
+            show("lock-locked")
+            PrivateLock.unlock(activity) { saved.relist() }
+            show("lock-open")
+
+            val protection = browser()
+            protection.protection.root.isVisible = true
+            protection.nav.isVisible = true
+            Protection(protection.protection, {}, {}, {}, {}, {}, {}).show(Engine.Shield.ON, "", "")
+            draw(protection.root, "lock-switch", height = 0)
+        } finally {
+            PrivateLock.prompt = usual
+            PrivateLock.lock()
+            Memory.locksPrivate = false
+        }
+    }
+
     @Test fun `the question about mobile data and a website to edit`() {
         @Suppress("DEPRECATION")
         shadowOf(activity.getSystemService(android.net.ConnectivityManager::class.java)).setActiveNetworkInfo(org.robolectric.shadows.ShadowNetworkInfo.newInstance(

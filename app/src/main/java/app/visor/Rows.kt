@@ -204,8 +204,10 @@ class Sheet(private val activity: Activity, title: String, note: String = "") {
     val isOpen get() = dialog.isShowing
     private val screen = (activity as? ComponentActivity)?.lifecycle
     /** The screen may be built anew, for example when the phone turns dark in the evening. */
-    private val goesWithScreen = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_DESTROY) dialog.dismiss() }
+    private val goesWithScreen = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_DESTROY || event == Lifecycle.Event.ON_STOP && isPrivate && Memory.locksPrivate) dialog.dismiss() }
     private var closed = {}
+    /** About a private video. With the lock on, it closes when Visor is left. */
+    var isPrivate = false
 
     init {
         view.title.text = title

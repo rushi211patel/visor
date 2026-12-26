@@ -43,7 +43,9 @@ class LogicTest {
             // Android asks the user before it gives these, and Visor asks Android only under Videos.
             "READ_MEDIA_VIDEO", "READ_MEDIA_VISUAL_USER_SELECTED",
             // Asked too, and only when the user opens a device at home, such as a router. Android 17 closes those to apps otherwise.
-            "ACCESS_LOCAL_NETWORK")
+            "ACCESS_LOCAL_NETWORK",
+            // Only to lock private videos. Android asks nothing for it, and tells Visor yes or no.
+            "USE_BIOMETRIC")
         assertEquals(allowed.map { "android.permission.$it" }.sorted(), asked.distinct().sorted())
     }
 

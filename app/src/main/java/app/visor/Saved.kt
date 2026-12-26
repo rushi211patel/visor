@@ -21,6 +21,7 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import app.visor.databinding.ConfirmBinding
 import app.visor.databinding.HeadingBinding
+import app.visor.databinding.LockedCardBinding
 import app.visor.databinding.RenameBinding
 import app.visor.databinding.SavedCardBinding
 import app.visor.databinding.SavedFilmBinding
@@ -28,7 +29,7 @@ import java.util.Date
 
 /** Saved videos: what is being saved now on top, then the films that are ready, with a picture each. */
 class Saved(private val list: RecyclerView, private val activity: ComponentActivity, private val tell: (String) -> Unit, private val offerUndo: (text: String, undo: () -> Unit, otherwise: () -> Unit) -> Unit) {
-    private enum class Kind { NOW, WAITING, HEADING, FILM }
+    private enum class Kind { NOW, WAITING, HEADING, FILM, LOCKED }
     private companion object {
         /** Copies in progress, by download, in percent. A copy goes on when the screen is built anew, so this outlives the screen. */
         val copies = HashMap<String, Int>()
@@ -84,6 +85,8 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
     var onEmpty: () -> Unit = {}
     /** A copy has been made for the phone, at [place] when that worked. */
     var copied: (said: String, place: Uri?) -> Unit = { said, _ -> tell(said) }
+    /** The private videos were locked or unlocked. */
+    var onLock: () -> Unit = {}
     /** Opens the page that a video is from, where a fresh link waits. */
     var openPage: (url: String, isPrivate: Boolean) -> Unit = { _, _ -> }
 
@@ -118,7 +121,9 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
 
     fun fill(all: List<Download>, /** After a new order or search, what is first now has to be seen. */ toTop: Boolean = false) {
         listed = all
-        val downloads = all.filter { it.request.id !in leaving }
+        val present = all.filter { it.request.id !in leaving }
+        // While they are locked, private videos are not on the list, not counted and not searched.
+        val downloads = if (PrivateLock.isLocked) present.filterNot(::isPrivate) else present
         grid.spanCount = (activity.resources.configuration.screenWidthDp / 360).coerceAtLeast(1)
         val (ready, unfinished) = downloads.partition { it.state == Download.STATE_COMPLETED }
         val before = films.size to bytes
@@ -126,7 +131,9 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         picked.keepOnly(ready.map { it.request.id }.toSet())
         if (before != films.size to bytes) onListed()
         paces.keys.retainAll(unfinished.map { it.request.id }.toSet())
-        if (isEmpty != downloads.isEmpty()) { isEmpty = downloads.isEmpty(); onEmpty() }
+        val isHiding = downloads.size != present.size
+        // A locked video is still there, so the screen does not say that nothing was saved.
+        if (isEmpty != present.isEmpty()) { isEmpty = present.isEmpty(); onEmpty() }
         // With everything saved and nothing being copied, the list waits to be told of a change.
         list.removeCallbacks(tick)
         if (isWatching && (unfinished.isNotEmpty() || copies.isNotEmpty())) list.postDelayed(tick, 1000)
@@ -139,8 +146,13 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         isNothingFound = query.isNotBlank() && shown.isEmpty() && coming.isEmpty()
         items.submitList(buildList {
             coming.forEach { add(unfinished(it)) }
-            if (shown.isNotEmpty()) add(Item(Kind.HEADING, "Ready offline"))
-            shown.forEach { add(film(it)) }
+            // With the lock on, private videos have a part of their own, which can be locked again from there.
+            val (own, others) = shown.partition { PrivateLock.isOn && isPrivate(it) }
+            if (others.isNotEmpty()) add(Item(Kind.HEADING, "Ready offline"))
+            others.forEach { add(film(it)) }
+            if (PrivateLock.isOn && PrivateLock.isOpen && (own.isNotEmpty() || coming.any(::isPrivate))) add(Item(Kind.HEADING, activity.getString(R.string.private_section), label = activity.getString(R.string.lock_now), onAction = ::lockNow))
+            own.forEach { add(film(it)) }
+            if (isHiding && query.isBlank()) add(Item(Kind.LOCKED))
         }) { if (isNew || toTop) list.scrollToPosition(0) }
         // A still or a length that has just been found: the pictures are drawn again, and the words read again.
         ready.forEach { Pictures.prepare(it) { if (list.isAttachedToWindow) { items.notifyItemRangeChanged(0, items.itemCount, Unit); reloadSoon() } } }
@@ -149,17 +161,32 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
     /** A new order, chosen for this list. */
     fun sortAgain() = fill(listed, toTop = true)
 
+    private fun isPrivate(download: Download) = Downloads.video(download.request).isPrivate
+
+    fun lockNow() {
+        PrivateLock.lock()
+        relist()
+    }
+
+    /** Draws the list again after the private videos were locked or unlocked. */
+    fun relist() {
+        fill(listed)
+        onLock()
+    }
+
     private fun matches(download: Download, typed: String) = typed.isBlank() || Downloads.video(download.request).title.contains(typed.trim(), true)
 
     private fun arrange(ready: List<Download>, typed: String): List<Download> {
         val found = ready.filter { matches(it, typed) }
-        return when (Memory.savedOrder) {
+        val inOrder = when (Memory.savedOrder) {
             // They come from the list in the order they were saved, the newest first.
             PhoneVideos.Order.NEWEST -> found
             PhoneVideos.Order.NAME -> found.map { it to PhoneVideos.inOrder(Downloads.video(it.request).title) }.sortedBy { it.second }.map { it.first }
             PhoneVideos.Order.LONGEST -> found.sortedByDescending { Memory.length(it.request.id) }
             PhoneVideos.Order.LARGEST -> found.sortedByDescending { it.bytesDownloaded }
         }
+        // As on the screen, where the private ones stand last while the lock is on.
+        return if (PrivateLock.isOn) inOrder.sortedBy(::isPrivate) else inOrder
     }
 
     private fun unfinished(download: Download): Item {
@@ -210,7 +237,7 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
 
     /** The other films that are ready come with it, in the order of the screen, for the player's previous and next. */
     fun play(download: Download, /** From "Continue watching", which goes on where the film was. */ continues: Boolean = false) {
-        val ready = Downloads.all().filter { it.state == Download.STATE_COMPLETED && it.request.id !in leaving }
+        val ready = Downloads.all().filter { it.state == Download.STATE_COMPLETED && it.request.id !in leaving && !(PrivateLock.isLocked && isPrivate(it)) }
         // Only what the search shows, from the list itself. From elsewhere, all of them.
         val asShown = arrange(ready, if (continues) "" else query).takeIf { found -> found.any { it.request.id == download.request.id } } ?: arrange(ready, "")
         // "Continue watching" is on the start screen, where private videos stay out of sight, also as the next one.
@@ -228,6 +255,7 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         val quality = video.height.takeIf { it > 0 }?.let { "${it}p" }
         val facts = listOfNotNull(quality, readableSize(download.bytesDownloaded), names.joinToString(", ").ifEmpty { null }).joinToString(" · ")
         val sheet = Sheet(activity, video.title, if (video.isPrivate) "Private, not on the start screen\n$facts" else facts).setPicture(Pictures.of(download.request.id))
+        sheet.isPrivate = video.isPrivate
         sheet.show(listOfNotNull(
             if (isDone) Row("Play", icon = R.drawable.ic_play, onClick = { sheet.close(); play(download) }) else null,
             if (isDone) copyRow(download, video, sheet) else null,
@@ -242,7 +270,7 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
 
     private fun details(download: Download, video: Video) {
         val id = download.request.id
-        showDetails(activity,
+        val sheet = showDetails(activity,
             "Name" to video.title,
             "Length" to Memory.length(id).takeIf { it > 0 }?.let(::readableTime),
             "Size" to readableSize(download.bytesDownloaded),
@@ -252,6 +280,7 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
             "Saved on" to DateFormat.getMediumDateFormat(activity).format(Date(download.startTimeMs)),
             "Website" to video.page.toUri().host?.removePrefix("www."),
         )
+        sheet.isPrivate = video.isPrivate
     }
 
     /** As with one film: those with a copy in the gallery go at once, with Undo. Otherwise Visor asks first. */
@@ -289,6 +318,7 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
     private fun rename(download: Download, video: Video) {
         val id = download.request.id
         val sheet = Sheet(activity, "Rename", "Leave it empty to use the website's name again.")
+        sheet.isPrivate = video.isPrivate
         val view = RenameBinding.inflate(activity.layoutInflater)
         view.name.setText(video.title)
         view.name.selectAll()
@@ -314,6 +344,7 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         if (id in copies) return tell("It is still being copied to your phone.")
         if (Export.hasCopy(id)) return remove(download, video.title)
         val sheet = Sheet(activity, "Delete this video?", "“${video.title}” is only in Visor. Once deleted, it has to be saved from its website again.").setPicture(Pictures.of(id))
+        sheet.isPrivate = video.isPrivate
         val buttons = ConfirmBinding.inflate(activity.layoutInflater)
         buttons.keep.setOnClickListener { sheet.close() }
         buttons.delete.setOnClickListener { sheet.close(); remove(download, video.title) }
@@ -332,6 +363,7 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         val languages = video.languages.distinct()
         if (video.kind == "file" || languages.size < 2) return copy(download, languages.firstOrNull())
         val sheet = Sheet(activity, "Which language?", "A copy holds one language. The video in Visor keeps them all.")
+        sheet.isPrivate = video.isPrivate
         sheet.show(languages.map { language -> Row(languageName(language), icon = R.drawable.ic_voice, onClick = { sheet.close(); copy(download, language) }) })
     }
 
@@ -360,13 +392,20 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
                 Kind.NOW, Kind.WAITING -> SavedCardBinding.inflate(inflater, parent, false).root
                 Kind.HEADING -> HeadingBinding.inflate(inflater, parent, false).root.apply { fullWidth(parent) }
                 Kind.FILM -> SavedFilmBinding.inflate(inflater, parent, false).root
+                Kind.LOCKED -> LockedCardBinding.inflate(inflater, parent, false).root
             }) {}
         }
 
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
             val item = getItem(position)
             when (item.kind) {
-                Kind.HEADING -> HeadingBinding.bind(holder.itemView).title.text = item.title
+                Kind.HEADING -> HeadingBinding.bind(holder.itemView).run {
+                    title.text = item.title
+                    word.isVisible = item.label.isNotEmpty()
+                    word.text = item.label
+                    word.setOnClickListener { item.onAction() }
+                }
+                Kind.LOCKED -> holder.itemView.setOnClickListener { PrivateLock.unlock(activity) { if (!activity.isDestroyed) relist() } }
                 Kind.NOW, Kind.WAITING -> SavedCardBinding.bind(holder.itemView).fill(item)
                 Kind.FILM -> SavedFilmBinding.bind(holder.itemView).fill(item)
             }

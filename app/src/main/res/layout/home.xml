@@ -18,6 +18,22 @@
 
         <LinearLayout android:id="@+id/sites" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="20dp" />
 
+        <!-- What is kept to watch later, in one line. It is there only when something is. -->
+        <LinearLayout android:id="@+id/later" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="@dimen/gutter" android:layout_marginTop="16dp" android:layout_marginBottom="8dp" android:minHeight="72dp" android:gravity="center_vertical" android:paddingStart="12dp" android:paddingEnd="14dp" android:paddingVertical="12dp" android:background="@drawable/card"
+            android:foreground="?android:attr/selectableItemBackground" android:stateListAnimator="@animator/press" android:clickable="true" android:focusable="true" android:visibility="gone">
+            <!-- The newest lies on top, so it comes last. -->
+            <FrameLayout android:layout_width="wrap_content" android:layout_height="wrap_content">
+                <ImageView android:id="@+id/later_3" android:layout_width="52dp" android:layout_height="48dp" android:layout_marginStart="44dp" android:background="@drawable/later_picture" android:foreground="@drawable/later_edge" android:scaleType="centerCrop" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/later_2" android:layout_width="52dp" android:layout_height="48dp" android:layout_marginStart="22dp" android:background="@drawable/later_picture" android:foreground="@drawable/later_edge" android:scaleType="centerCrop" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/later_1" android:layout_width="52dp" android:layout_height="48dp" android:layout_marginStart="0dp" android:background="@drawable/later_picture" android:foreground="@drawable/later_edge" android:scaleType="centerCrop" android:importantForAccessibility="no" />
+            </FrameLayout>
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingHorizontal="14dp">
+                <TextView style="@style/Text.Item" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="17sp" android:text="@string/later_title" android:importantForAccessibility="no" />
+                <TextView android:id="@+id/later_count" style="@style/Text.Detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:textSize="13sp" android:importantForAccessibility="no" />
+            </LinearLayout>
+            <ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="10dp" android:background="@drawable/round_well_inset" android:src="@drawable/ic_later_on" android:tint="@color/accent" android:importantForAccessibility="no" />
+        </LinearLayout>
+
         <LinearLayout android:id="@+id/watching" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:gravity="center_vertical" android:paddingStart="22dp" android:paddingEnd="10dp">
             <TextView style="@style/Text.Title" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/watching" android:accessibilityHeading="true" />
             <TextView android:id="@+id/watching_clear" style="@style/Word" android:text="@string/clear" android:contentDescription="@string/clear_watching" />

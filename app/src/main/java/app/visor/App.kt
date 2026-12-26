@@ -12,6 +12,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         context = this
+        PrivateLock.watch(this)
     }
 
     companion object { lateinit var context: Context private set }
@@ -75,6 +76,11 @@ object Memory {
     /** The name that the user gave a saved video, or null while it has its own. */
     fun name(of: String): String? = positions.getString("name $of", null)
     fun setName(of: String, name: String?) = positions.edit { if (name.isNullOrBlank()) remove("name $of") else putString("name $of", name) }
+
+    /** Whether saved private videos show only after the fingerprint or the screen lock. See [PrivateLock]. */
+    var locksPrivate: Boolean
+        get() = store.getBoolean("locks_private", false)
+        set(value) = store.edit { putBoolean("locks_private", value) }
 
     /** Whether a video goes on as sound when the screen goes off. */
     var playsScreenOff: Boolean
@@ -163,6 +169,11 @@ object Memory {
             Visit("https://www.mxplayer.in/", "MX Player"), Visit("https://m.youtube.com/", "YouTube"), Visit("https://archive.org/details/feature_films", "Archive"))
         set(value) = write("sites", value)
 
+    /** What is kept to watch later, the newest first. See [Later]. */
+    var later: List<Visit>
+        get() = read("later")
+        set(value) = write("later", value)
+
     /** Films that were started and not finished, the newest first. */
     var films: List<Film>
         get() = runCatching {
@@ -222,6 +233,7 @@ object Memory {
     fun clear() {
         visits = emptyList()
         films = emptyList()
+        later = emptyList()
         store.edit { remove("desktop_others") }
         positions.edit { positions.all.keys.filter { !it.startsWith("length ") && !it.startsWith("trouble ") && !it.startsWith("copy ") && !it.startsWith("name ") }.forEach(::remove) }
     }

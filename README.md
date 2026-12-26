@@ -14,6 +14,10 @@ Scrolling down folds the orange card into a small button. Tap that to open it ag
 
 The large card on the start screen continues the film watched last, and "Continue watching" has up to nine more. The cross removes one, and "Clear" removes all of them, with the one at the top. Undo brings them back. With nothing to continue, a card in its place leads into the search. The shield beside the question opens Protection, and turns orange when protection is off. "Add site" puts a website on the start screen. Hold one there to rename it, change its address or move it. Before anything is typed or visited, the open address field offers these websites and the link that was copied.
 
+### Watch later
+
+The bookmark on the orange card keeps a video for later, without saving it. The start screen then has one line, "Watch later", with the newest pictures and how many there are. A tap on it lists them. A tap on one opens its page, where Play and Save wait as before, since links to videos expire. Hold one to share it, or take it out with its cross. Private tabs have no bookmark. "Clear everything" empties the list.
+
 ### Tabs
 
 - A website on the start screen shows its own picture once it has been visited in an ordinary tab. It comes from the website itself, never from an icon service.
@@ -42,6 +46,8 @@ While a video is being saved, its card shows the speed and the time that is left
 - **The website does not hand over this quality.** A tap on the card offers the next lower one. Visor never takes a lower one by itself.
 
 Both lists have a search and four ways to sort them. "On this phone" has the videos from the camera, chats and downloads, by folder. Android asks before it shows them to Visor. "Open a file" plays a single video without that, and other apps can open a video with Visor. A video there goes by the name of its file, without the ending, so it is the same here as in other apps and is found by it.
+
+"Lock private videos", under Protection, keeps the saved videos from private tabs out of sight until the fingerprint or the screen lock is used. While locked, their names, pictures, number and size are not shown, and the search does not find them. Visor locks again when it is left, and when the screen goes off. A video in the small window does not keep it open. Switching the lock on or off asks for the fingerprint too. It needs a screen lock on the phone; without one, nothing is locked. The videos are hidden inside Visor, not encrypted, and a copy made to the phone's gallery is visible there.
 
 ### Player
 
@@ -78,7 +84,7 @@ Files are saved over six connections at once, or over as many as the website all
 
 ### Privacy
 
-Visor has no account and sends nothing about its user to anyone. Android gives it no access to contacts, messages, location, camera, microphone or other apps, and a test fails if a permission is ever added. Photos and documents stay closed too: a website gets a file only when it is picked in Android's file chooser. One exception: up to Android 12, allowing the videos also lets Visor read photos and music, because Android has one permission for all of them. Visor opens the videos only. "What Visor can see" under Protection lists what is left: internet, notifications, its own updates, and the videos on the phone if the user allows that.
+Visor has no account and sends nothing about its user to anyone. Android gives it no access to contacts, messages, location, camera, microphone or other apps, and a test fails if a permission is ever added. Photos and documents stay closed too: a website gets a file only when it is picked in Android's file chooser. One exception: up to Android 12, allowing the videos also lets Visor read photos and music, because Android has one permission for all of them. Visor opens the videos only. "What Visor can see" under Protection lists what is left: internet, notifications, its own updates, the videos on the phone if the user allows that, and, for the lock of private videos, only Android's yes or no.
 
 - Visor asks for the videos only after a tap on "Show my videos". It lists and plays them on the phone itself. Websites cannot see them, and nothing about them is sent anywhere. Android's settings take the permission back at any time.
 - Searches go to DuckDuckGo, or to Google, Bing, Brave or Startpage if chosen in Settings. Pages with search results never appear in the history.
@@ -175,6 +181,8 @@ The finder is also tested in the real engine, against a small website with test 
 | `BrowserActivity.kt`, `Tabs.kt`, `Prompts.kt` | The browser and its bottom bar |
 | `PageControls.kt`, `assets/finder/full.js` | Brightness, volume, zoom, lock and speed over a website's video in full screen |
 | `Home.kt` | The start screen |
+| `Later.kt` | What is kept to watch later |
+| `PrivateLock.kt` | The lock of private videos |
 | `Look.kt` | The colour of each website, two-weight headlines and other small drawing |
 | `SaveMotion.kt`, `PageLoading.kt`, `Loading.kt` | The water that shows how far saving, updating and loading are, and the waiting dots |
 | `TabsScreen.kt`, `History.kt` | All tabs with their pictures, the history and clearing it |

@@ -68,7 +68,7 @@ class History(private val activity: Activity, private val actions: Actions) {
             row("The last hour", hour) { it.time > now - HOUR },
             row("Today", today) { day(it.time, now) == TODAY },
             row("All visited pages", pages.size) { true },
-            Row("Everything", "Also closes your tabs, signs you out of websites and forgets what you watched", R.drawable.ic_delete, onClick = { sheet.close(); confirmEverything() }),
+            Row("Everything", "Also closes your tabs, signs you out of websites and forgets what you watched and kept for later", R.drawable.ic_delete, onClick = { sheet.close(); confirmEverything() }),
         ))
     }
 
@@ -79,7 +79,7 @@ class History(private val activity: Activity, private val actions: Actions) {
     }
 
     private fun confirmEverything() {
-        val sheet = Sheet(activity, "Clear everything?", "Your tabs close, websites forget you, and Visor forgets what you watched. This cannot be undone. Saved videos stay.")
+        val sheet = Sheet(activity, "Clear everything?", "Your tabs close, websites forget you, and Visor forgets what you watched and your Watch later list. This cannot be undone. Saved videos stay.")
         sheet.show(listOf(Row("Clear everything", icon = R.drawable.ic_delete, onClick = { sheet.close(); actions.clearEverything() })))
     }
 

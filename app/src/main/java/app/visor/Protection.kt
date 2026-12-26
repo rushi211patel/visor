@@ -6,13 +6,14 @@ import androidx.core.view.isVisible
 import app.visor.databinding.ProtectionBinding
 
 /** The protection screen: what was blocked on this page, the switches, and what Visor may see on the phone. */
-class Protection(private val view: ProtectionBinding, private val reload: () -> Unit, allowAds: () -> Unit, clearHistory: () -> Unit, switchPrivate: (Boolean) -> Unit, showBlocker: () -> Unit, showAccess: () -> Unit) {
+class Protection(private val view: ProtectionBinding, private val reload: () -> Unit, allowAds: () -> Unit, clearHistory: () -> Unit, switchPrivate: (Boolean) -> Unit, showBlocker: () -> Unit, showAccess: () -> Unit, switchLock: (Boolean) -> Unit = {}) {
     init {
         view.ads.whenSwitched { on -> if (Engine.blocker == null) Engine.getBlocker() else Engine.setBlocking(on); reload() }
         connect(view.popups, Memory.Rule.POPUPS)
         connect(view.danger, Memory.Rule.DANGER)
         connect(view.follow, Memory.Rule.FOLLOWING)
         view.alwaysPrivate.whenSwitched { on -> Memory.set(Memory.Rule.PRIVATE, on); switchPrivate(on) }
+        view.lockPrivate.whenSwitched(switchLock)
         view.access.fill(Row("What Visor can see", "No photos, contacts, location or other apps", R.drawable.ic_phone, onClick = showAccess))
         view.blocker.fill(Row("Ad blocker settings", "More filter lists, for example against cookie questions", R.drawable.ic_settings, onClick = showBlocker))
         listOf(view.access, view.blocker).forEach { it.root.asCard(view.root.resources.getDimensionPixelSize(R.dimen.gutter)) }
@@ -61,6 +62,7 @@ class Protection(private val view: ProtectionBinding, private val reload: () -> 
         danger.isChecked = Memory.has(Memory.Rule.DANGER)
         follow.isChecked = Memory.has(Memory.Rule.FOLLOWING)
         alwaysPrivate.isChecked = Memory.has(Memory.Rule.PRIVATE)
+        lockPrivate.isChecked = Memory.locksPrivate
         isFillingIn = false
         blocker.root.isVisible = isOn
         allow.isVisible = isOn && site.isNotEmpty()

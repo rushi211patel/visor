@@ -11,6 +11,7 @@ import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -142,7 +143,7 @@ class BrowserActivity : ComponentActivity() {
         openTabs = TabsScreen(view.openTabs, view.tabsEmpty, tabActions)
         view.typingEmpty.copied.setOnClickListener { pasteLink() }
         view.typingEmpty.root.stayAtEnd()
-        protection = Protection(view.protection, ::offerReload, ::allowAds, history::chooseClear, ::switchPrivate, ::showBlockerSettings, ::showAccess)
+        protection = Protection(view.protection, ::offerReload, ::allowAds, history::chooseClear, ::switchPrivate, ::showBlockerSettings, ::showAccess, ::switchLock)
         suggestions = view.suggestions.showRows(fromBottom = true, asCards = true)
         connectButtons()
         placeBar()
@@ -245,6 +246,7 @@ class BrowserActivity : ComponentActivity() {
         foundPlay.setOnClickListener { videosHere().firstOrNull()?.let(::play) }
         foundSave.setOnClickListener { videosHere().firstOrNull()?.let(saveButton::tap) }
         foundOptions.setOnClickListener { showOptions() }
+        foundLater.setOnClickListener { videosHere().firstOrNull()?.let(::switchLater) }
         foundSmall.setOnClickListener { if (videosHere().isEmpty()) { tell(videoNote()); tab.isNoteRead = true; showFound(isMoving = true) } else if (isLow) showOptions() else { tab.isFoundSmall = false; tab.scrolled = -1; showFound(isMoving = true) } }
         navHome.setOnClickListener { goHome() }
         listOf(tabs, navTabs).forEach { button -> button.setOnClickListener { showTabs() }; button.setOnLongClickListener { showTabMenu(); true } }
@@ -531,6 +533,7 @@ class BrowserActivity : ComponentActivity() {
         // The start screen shows one line for each website. All its pages go, or the next one would take the place of this one.
         override fun forget(visit: Memory.Visit) = Uri.parse(visit.url).host.let { site -> history.clear { Uri.parse(it.url).host == site } }
         override fun showProtection() = go(Screen.PROTECTION)
+        override fun showLater() = this@BrowserActivity.showLater()
     }
 
     private val historyActions = object : History.Actions {
@@ -779,7 +782,7 @@ class BrowserActivity : ComponentActivity() {
         if (screen == Screen.TABS) fillTabs() else view.tabsEmpty.root.isVisible = false
         if (!isTyping) view.typingEmpty.root.isVisible = false
         // The list of open apps shows a picture of each. Private pages and their names stay out of it.
-        val canBeSeen = !tab.isPrivate && (screen != Screen.TABS || Tabs.all.none { it.isPrivate })
+        val canBeSeen = !tab.isPrivate && (screen != Screen.TABS || Tabs.all.none { it.isPrivate }) && !(screen == Screen.VIDEOS && PrivateLock.isOn)
         if (canBeSeen != isInRecents) { isInRecents = canBeSeen; keepOutOfRecents(!canBeSeen) }
         if (screen == Screen.PROTECTION) protection.show(Engine.shield, tab.host, blocked, isAllowed)
 
@@ -863,6 +866,9 @@ class BrowserActivity : ComponentActivity() {
             foundOptions.contentDescription = "Options, $detail"
             foundSave.isVisible = !first.live
             saveButton.show(first)
+            markLater(first)
+            // On a narrow screen the words need the room of the drawing.
+            foundSign.isVisible = !resources.configuration.isNarrow
         }
         if (videos.isEmpty() && note != Found.Note.NONE) {
             foundSmallText.text = if (note == Found.Note.PROTECTED) "Protected video" else "Plays here only"
@@ -881,6 +887,59 @@ class BrowserActivity : ComponentActivity() {
         }
     }
 
+    /** The bookmark on the card: filled once the page is kept. A private tab keeps nothing, so it has none. */
+    private fun markLater(video: Video) = view.foundLater.run {
+        isVisible = !video.isPrivate
+        val isKept = Later.has(video.page)
+        isActivated = isKept
+        setImageResource(if (isKept) R.drawable.ic_later_on else R.drawable.ic_later)
+        imageTintList = ColorStateList.valueOf(context.getColor(if (isKept) R.color.white else R.color.on_accent))
+        contentDescription = context.getString(if (isKept) R.string.later_remove else R.string.later_add)
+        tooltipText = contentDescription
+    }
+
+    private fun switchLater(video: Video) {
+        if (video.isPrivate) return
+        if (Later.has(video.page)) return forgetLater(video.page)
+        Later.add(video.page, video.title)
+        takeLaterPicture(video.page)
+        markLater(video)
+        tell(getString(R.string.later_added), "Show", onAction = ::showLater)
+    }
+
+    /** The upper part of the page, where its player is. */
+    private fun takeLaterPicture(page: String) {
+        if (view.page.isInvisible || !tab.session.isOpen) return
+        runCatching { view.page.capturePixels().accept({ shot ->
+            if (shot == null || shot.width <= 0 || !Later.has(page)) return@accept
+            val top = runCatching { Bitmap.createBitmap(shot, 0, 0, shot.width, minOf(shot.height, shot.width * 9 / 16)) }.getOrNull() ?: return@accept
+            Pictures.keepLater(Later.pictureKey(page), top) { if (!isDestroyed) refresh() }
+        }, {}) }
+    }
+
+    private fun forgetLater(page: String) {
+        val before = Memory.later
+        Later.remove(page)
+        refresh()
+        offerUndo(getString(R.string.later_removed), { Later.restore(before); refresh() }) { if (!Later.has(page)) Pictures.forget(Later.pictureKey(page)) }
+    }
+
+    private fun showLater() = Later.show(this, ::openFromLater, ::showKept, ::refresh)
+
+    private fun openFromLater(page: String) {
+        go(Screen.WEB)
+        if (tab.isHome) openInNewTab(page) else openBeside(page)
+    }
+
+    private fun showKept(kept: Memory.Visit) {
+        val sheet = Sheet(this, kept.title, shortAddress(kept.url)).setPicture(Later.picture(kept.url))
+        sheet.show(listOf(
+            Row("Open its page", "Play or save it there", R.drawable.ic_globe, onClick = { sheet.close(); openFromLater(kept.url) }),
+            Row("Share", icon = R.drawable.ic_share, onClick = { sheet.close(); share(kept.url) }),
+            Row(getString(R.string.later_remove), icon = R.drawable.ic_close, onClick = { sheet.close(); forgetLater(kept.url) }),
+        ))
+    }
+
     private var isDrawerOpen = false
 
     /** The card comes up in one piece, so it is never seen empty. */
@@ -897,7 +956,7 @@ class BrowserActivity : ComponentActivity() {
     }
 
     private fun fillHome() {
-        if (tab.isPrivate) home.showPrivate(Memory.sites) else home.show(Memory.films, Memory.sites, Memory.visits.distinctBy { Uri.parse(it.url).host }.take(6))
+        if (tab.isPrivate) home.showPrivate(Memory.sites) else home.show(Memory.films, Memory.sites, Memory.visits.distinctBy { Uri.parse(it.url).host }.take(6), Memory.later)
         home.showShield(Engine.shield)
     }
 
@@ -1373,6 +1432,20 @@ class BrowserActivity : ComponentActivity() {
         tell(if (isOn) "New tabs are private now. They keep no history, cookies or sign-ins." else "New tabs keep your history and sign-ins again.")
     }
 
+    /** Switching the lock on or off takes the fingerprint or the screen lock, or it would protect nothing. */
+    private fun switchLock(on: Boolean) {
+        // The switch stays where it was until Android has answered.
+        refresh()
+        fun set() {
+            Memory.locksPrivate = on
+            PrivateLock.lock()
+            refresh()
+            tell(if (on) "Private videos are locked now" else "Private videos are no longer locked")
+        }
+        if (!PrivateLock.canAsk(this)) return if (on) tell("Set a screen lock on your phone first.", "Settings") { runCatching { startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) } } else set()
+        PrivateLock.ask(this, if (on) getString(R.string.rule_lock) else "Stop locking private videos") { isOwner -> if (isOwner && !isDestroyed) set() }
+    }
+
     private fun showAccess() {
         val sheet = Sheet(this, "What Visor can see", Privacy.closed())
         sheet.show(listOfNotNull(
@@ -1382,6 +1455,7 @@ class BrowserActivity : ComponentActivity() {
                 if (checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED) "Yes, for addresses like your router's that you open" else "No. Visor asks when you open an address at home.", R.drawable.ic_globe),
             Row("Notifications", "Only to show how saving goes, and new versions of Visor", R.drawable.ic_download),
             Row("Its own updates", "Android checks that each one comes from the same maker", R.drawable.ic_reload),
+            if (!Memory.locksPrivate) null else Row("Fingerprint or screen lock", "Only to unlock private videos. Android tells Visor yes or no.", R.drawable.ic_fingerprint),
             Row("Check it in Android's settings", icon = R.drawable.ic_settings, onClick = { sheet.close(); showAppSettings() }),
         ))
     }

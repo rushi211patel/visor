@@ -95,6 +95,7 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
         saved.onEmpty = ::lay
         saved.onPicked = ::lay
         saved.onListed = ::lay
+        saved.onLock = ::lay
         view.pickedClose.setOnClickListener { picked.clear() }
         // With everything picked, the same button lets all of it go again.
         view.pickedAll.setOnClickListener { if (view.pickedAll.isActivated) picked.clear() else picked.set(pickable) }
@@ -124,7 +125,11 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
     }
 
     fun start() { isStarted = true; switchTo(isPhone) }
-    fun stop() { isStarted = false; clipsPicked.clear(); saved.picked.clear(); saved.stop() }
+    fun stop() {
+        isStarted = false; clipsPicked.clear(); saved.picked.clear(); saved.stop()
+        // Visor was left and has locked: nothing private may still be drawn when it comes back.
+        if (PrivateLock.isLocked) saved.relist()
+    }
 
     /** True when the search was open, so "back" only closes that. */
     fun goBack(): Boolean {
@@ -151,7 +156,7 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
         view.partPhone.isActivated = isPhone
         view.partSaved.isSelected = !isPhone
         view.partPhone.isSelected = isPhone
-        val saving = if (isPhone) Downloads.all().filter { it.state == Download.STATE_COMPLETED } else saved.films
+        val saving = if (isPhone) Downloads.all().filter { it.state == Download.STATE_COMPLETED && !(PrivateLock.isLocked && Downloads.video(it.request).isPrivate) } else saved.films
         fun part(name: Int, count: Int) = activity.getString(name) + if (count > 0) " · $count" else ""
         view.partSaved.text = part(R.string.saved, saving.size)
         view.partPhone.text = part(R.string.on_phone, if (access != PhoneVideos.Access.NONE && isLoaded) clips.size else 0)
