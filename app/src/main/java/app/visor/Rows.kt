@@ -244,6 +244,8 @@ class Sheet(private val activity: Activity, title: String, note: String = "") {
         view.removed.postDelayed(withdraw, time.toLong())
     }
 
+    fun setTitle(title: String) { view.title.text = title }
+
     fun setNote(note: String) {
         view.note.text = note
         view.note.isVisible = note.isNotEmpty()

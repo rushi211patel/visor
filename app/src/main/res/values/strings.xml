@@ -10,6 +10,7 @@
     <string name="clear">Clear</string>
     <string name="close">Close</string>
     <string name="retry">Try again</string>
+    <string name="done">Done</string>
     <string name="remove">Remove</string>
     <string name="return_page">Go back</string>
     <string name="loading">Loading</string>

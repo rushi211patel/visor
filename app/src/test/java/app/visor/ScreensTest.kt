@@ -522,6 +522,44 @@ abstract class ScreensTest(private val theme: String) {
         drawSheet("update")
         UpdateSheet(activity, version, {}, {}).show().fill(Updates.Step.GETTING, 43, "", true)
         drawSheet("update-running")
+        UpdateSheet(activity, null, {}, {}).show()
+        drawSheet("update-looking")
+        UpdateSheet(activity, null, {}, {}).show().upToDate()
+        drawSheet("update-newest")
+        UpdateSheet(activity, null, {}, {}).show().failed {}
+        drawSheet("update-failed")
+    }
+
+    @Test fun `looking for a newer version stays in one sheet, and only a closed offer is put off`() {
+        var postponed = 0
+        var tries = 0
+        val version = Updates.Version(7, "1.7", emptyList(), 202_000_000, "", null, Updates.Part("whole", 95_000_000))
+        fun idle() = shadowOf(activity.mainLooper).idle()
+        fun find(id: Int) = ShadowDialog.getLatestDialog().window!!.decorView.findViewById<View>(id)
+        fun title() = (find(R.id.title) as android.widget.TextView).text.toString()
+
+        val sheet = UpdateSheet(activity, null, {}) { postponed++ }.show()
+        idle()
+        val dialog = ShadowDialog.getLatestDialog()
+        assertEquals("Checking for updates", title())
+        sheet.failed { tries++ }
+        find(R.id.install).performClick()
+        assertEquals(1, tries)
+        sheet.look()
+        sheet.found(version)
+        idle()
+        assertEquals("Visor 1.7 is ready", title())
+        assertEquals(dialog, ShadowDialog.getLatestDialog())
+        sheet.upToDate()
+        find(R.id.later).performClick()
+        idle()
+        assertEquals(1, postponed)
+
+        UpdateSheet(activity, null, {}) { postponed++ }.show()
+        idle()
+        find(R.id.close).performClick()
+        idle()
+        assertEquals(1, postponed)
     }
 
     @Test fun tabs() {

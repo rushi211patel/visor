@@ -15,6 +15,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Base64
 import android.view.GestureDetector
@@ -1405,9 +1406,9 @@ class BrowserActivity : ComponentActivity() {
         } else if (!isOpen && screen == Screen.WEB && tab.isHome && !isTyping && System.currentTimeMillis() > Memory.askAboutUpdateAt) showUpdate(version)
     }
 
-    private fun showUpdate(version: Updates.Version) {
-        updateSheet = UpdateSheet(this, version, { installUpdate(version) }) { if (!isChangingConfigurations) Memory.askAboutUpdateAt = System.currentTimeMillis() + 24 * 60 * 60 * 1000L }.show()
-    }
+    private fun showUpdate(version: Updates.Version) { updateSheet = updateSheet(version).show() }
+
+    private fun updateSheet(version: Updates.Version?) = UpdateSheet(this, version, ::installUpdate) { if (!isChangingConfigurations) Memory.askAboutUpdateAt = System.currentTimeMillis() + 24 * 60 * 60 * 1000L }
 
     private fun installUpdate(version: Updates.Version) {
         if (packageManager.canRequestPackageInstalls()) return Updates.install()
@@ -1415,13 +1416,24 @@ class BrowserActivity : ComponentActivity() {
         runCatching { startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))) }
     }
 
+    /** The sheet is there at once and says what is going on, however long the answer takes. */
     private fun checkForUpdate() {
-        tell("Looking for a newer Visor")
-        Updates.check(isAsking = true) { worked ->
-            if (isDestroyed) return@check
-            val version = Updates.next
-            if (!worked) tell("Could not look for updates. Check your internet.") else if (version == null) tell("Visor is up to date") else { hideMessage.run(); if (updateSheet?.isOpen != true) showUpdate(version) }
+        hideMessage.run()
+        val sheet = updateSheet(null)
+        updateSheet = sheet
+        fun look() {
+            val since = SystemClock.uptimeMillis()
+            Updates.check(isAsking = true) { worked ->
+                // Long enough to be read, so that a quick answer does not only flash by.
+                view.root.postDelayed({
+                    if (isDestroyed || !sheet.isOpen) return@postDelayed
+                    val version = Updates.next
+                    if (!worked) sheet.failed { sheet.look(); look() } else if (version == null) sheet.upToDate() else sheet.found(version)
+                }, (since + 700 - SystemClock.uptimeMillis()).coerceAtLeast(0))
+            }
         }
+        sheet.show()
+        look()
     }
 
     // Privacy

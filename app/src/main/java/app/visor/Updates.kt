@@ -25,6 +25,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.io.RandomAccessFile
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPInputStream
 import java.util.zip.ZipException
 import kotlin.concurrent.thread
@@ -51,6 +52,8 @@ object Updates {
 
     private const val UPDATE_CHANNEL = "updates"
     private const val PAUSE_BETWEEN_CHECKS = 15 * 60 * 1000L
+    /** In seconds. Whoever waits for the answer is told by then that it did not come. */
+    private const val LONGEST_LOOK = 20L
     private const val LARGEST_APP = 600L shl 20
     private const val END = 0
     private const val KEEP = 1
@@ -83,7 +86,7 @@ object Updates {
         if (!isPossible || step != Step.REST || !isAsking && checkedAt > 0 && now - checkedAt < PAUSE_BETWEEN_CHECKS) return
         checkedAt = now
         thread {
-            val found = runCatching { get("${placeOf()}/version.json").use { read(JSONObject(it.peekBody(1 shl 16).string()), BuildConfig.VERSION_CODE) } }
+            val found = runCatching { get("${placeOf()}/version.json", within = LONGEST_LOOK).use { read(JSONObject(it.peekBody(1 shl 16).string()), BuildConfig.VERSION_CODE) } }
             main.post {
                 found.onSuccess { next = it; onChange() }.onFailure { checkedAt = 0 }
                 done(found.isSuccess)
@@ -102,8 +105,10 @@ object Updates {
         return Version(code, json.getString("name").take(20), json.list("notes").take(5).map { it.take(200) }, size, hash, json.optJSONObject("from")?.optJSONObject("$installed")?.let(::part), part(json.getJSONObject("whole")))
     }
 
-    private fun get(path: String): Response {
+    /** [within] limits the whole request, in seconds. Zero is for the download, which takes as long as it takes. */
+    private fun get(path: String, within: Long = 0): Response {
         val next = Network.plain.newCall(Request.Builder().url("${BuildConfig.UPDATES}/$path").build())
+        next.timeout().timeout(within, TimeUnit.SECONDS)
         call = next
         val response = next.execute()
         if (!response.isSuccessful) { response.close(); throw Refused(response.code) }
