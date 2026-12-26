@@ -19,6 +19,7 @@ import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.FixMethodOrder
@@ -339,8 +340,32 @@ class VisorTest : PhoneTest() {
         note("Light and dark can be chosen, the settings stay open, and System follows the phone again")
     }
 
+    /** Windows of other apps and of Android itself can only be read once this is asked for. */
+    private fun allWindows() = tools.uiAutomation.run {
+        serviceInfo = serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS }
+        windows.mapNotNull { it.root }
+    }
+
+    /**
+     * The virtual phone is slow just after it starts, and Android may then say that another app, such as the phone's start screen,
+     * "isn't responding". That box lies over Visor and takes the touch. It is told to wait. A box about Visor itself fails the test.
+     */
+    private fun closeBoxAboutAnotherApp() {
+        repeat(10) {
+            val box = allWindows().firstOrNull { it.findAccessibilityNodeInfosByViewId("android:id/aerr_wait").isNotEmpty() } ?: return
+            val words = box.findAccessibilityNodeInfosByViewId("android:id/alertTitle").firstOrNull()?.text.toString()
+            assertFalse(words, words.startsWith(app.applicationInfo.loadLabel(app.packageManager)))
+            box.findAccessibilityNodeInfosByViewId("android:id/aerr_wait").first().performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            note("Closed a box of the phone: $words")
+            Thread.sleep(500)
+        }
+        picture("box-stays")
+        throw AssertionError("A box of the phone stays over Visor")
+    }
+
     /** A finger on the screen, at places from 0 to 1 across and down. */
     private fun finger(vararg places: Pair<Float, Float>) {
+        closeBoxAboutAnotherApp()
         val (width, height) = onScreen { activity<BrowserActivity>()!!.window.decorView.run { width to height } }
         val start = SystemClock.uptimeMillis()
         fun send(action: Int, place: Pair<Float, Float>) = tools.uiAutomation.injectInputEvent(MotionEvent.obtain(start, SystemClock.uptimeMillis(), action, place.first * width, place.second * height, 0).apply { source = InputDevice.SOURCE_TOUCHSCREEN }, true)
@@ -352,10 +377,8 @@ class VisorTest : PhoneTest() {
 
     /** The first time that an app fills the screen, Android lays a note over it that says how to leave. It takes every touch until someone has read it. */
     private fun closeNoteAboutFullScreen() {
-        val hand = tools.uiAutomation
-        hand.serviceInfo = hand.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
         repeat(20) {
-            val button = hand.windows.firstNotNullOfOrNull { window -> window.root?.findAccessibilityNodeInfosByText("Got it")?.firstOrNull() }
+            val button = allWindows().firstNotNullOfOrNull { it.findAccessibilityNodeInfosByText("Got it").firstOrNull() }
             if (button?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true) return
             Thread.sleep(150)
         }
