@@ -82,7 +82,7 @@ abstract class PhoneTest {
         val end = System.currentTimeMillis() + seconds * 1000
         while (true) {
             onScreen(look)?.let { return it }
-            if (System.currentTimeMillis() > end) { picture("missing"); throw AssertionError("Not within $seconds s: $what") }
+            if (System.currentTimeMillis() > end) { picture("missing-${javaClass.simpleName}"); throw AssertionError("Not within $seconds s: $what") }
             Thread.sleep(150)
         }
     }
@@ -105,7 +105,11 @@ abstract class PhoneTest {
 
     protected fun foundOn(path: String, isPrivate: Boolean = false): Video {
         val tab = open(website.address + path, isPrivate)
-        return waitFor("a video on $path") { Found.of(tab.number).firstOrNull() }
+        return try { waitFor("a video on $path") { Found.of(tab.number).firstOrNull() } } catch (failed: AssertionError) {
+            // Says how far it got: whether the page was loaded, and whether anything asked for the film.
+            val state = onScreen { "Tab ${tab.number} at ${tab.url}, ${tab.progress}% loaded, titled \"${tab.title}\", finder ${Engine.finder?.metaData?.version}" }
+            throw AssertionError("${failed.message}. $state. The website was last asked for ${website.asked.toList().takeLast(8).map { it.path }}", failed)
+        }
     }
 
     @Before fun start() {

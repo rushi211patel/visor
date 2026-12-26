@@ -1,7 +1,7 @@
 // Looks for videos that the page names but has not started. It reads only the page itself, while the phone has nothing else to do.
 /** Every address that was found so far, and when. */
 const known = new Map();
-function look(since = 0) {
+function look(since = 0, triesLeft = 10) {
   const named = new Set(), versions = [], same = [];
   const read = address => { try { const { protocol, href } = new URL(address, document.baseURI); return /^https?:$/.test(protocol) ? href : ''; } catch { return ''; } };
   const add = address => { const href = read(address); if (href && !hasPreviewName(href) && (known.get(href) ?? Infinity) >= since) { if (!known.has(href) || since) named.add(href); } };
@@ -29,7 +29,11 @@ function look(since = 0) {
   if (!named.size && !sets.length && !links.length && !same.length) return;
   // Streams have every quality and language, so they come first. After them comes the best of the files.
   const order = address => /\.(?:mp4|webm|mkv)(?:$|\?)/i.test(address) ? 10000 - heightOf(address) : 0;
-  browser.runtime.sendMessage({ named: [...named].sort((a, b) => order(a) - order(b)), versions: sets, links, same }).catch(() => {});
+  browser.runtime.sendMessage({ named: [...named].sort((a, b) => order(a) - order(b)), versions: sets, links, same }).catch(() => {
+    // Nobody was listening yet, as can happen right after the app opens. What did not arrive is told again.
+    named.forEach(address => known.delete(address));
+    if (triesLeft > 0) setTimeout(look, 300, since, triesLeft - 1);
+  });
 }
 const whenIdle = since => requestIdleCallback(() => look(since), { timeout: 3000 });
 whenIdle();

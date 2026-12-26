@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Visor finder",
-  "version": "1.7",
+  "version": "1.8",
   "description": "Tells Visor which videos a page has loaded.",
   "browser_specific_settings": { "gecko": { "id": "finder@visor.app" } },
   "background": { "scripts": ["rules.js", "background.js"] },

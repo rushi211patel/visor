@@ -174,7 +174,7 @@ browser.webRequest.onBeforeSendHeaders.addListener(({ url, originUrl, requestHea
   return { requestHeaders: kept };
 }, { urls: ['<all_urls>'], tabId: -1 }, ['blocking', 'requestHeaders']);
 
-/** Asks for 64 kB of a file, which say how high its picture is, or for a whole playlist. Null when it is no video. */
+/** Asks for 64 kB of a file, which say how high its picture is, or for a whole playlist. Null when it is no video, and undefined when no answer came. */
 async function ask(address, question, from = 0) {
   const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 15000);
   asking.set(address, question);
@@ -185,12 +185,17 @@ async function ask(address, question, from = 0) {
     const size = Number(/\/(\d+)$/.exec(answer.headers.get('content-range'))?.[1]) || answer.status === 200 && Number(answer.headers.get('content-length')) || 0;
     const found = kind === 'file' ? answer.status === 206 ? readIndex(new Uint8Array(await answer.arrayBuffer())) : { height: 0, next: 0 } : readPlaylist(kind, await answer.text(), answer.url);
     return found && { url: answer.url, kind, type: type.split(';')[0].trim(), size, ...found };
-  } catch { return null; } finally { clearTimeout(timer); stop.abort(); asking.delete(address); }
+  } catch { return undefined; } finally { clearTimeout(timer); stop.abort(); asking.delete(address); }
 }
 
 async function check(tab, frame, address, from, isPrivate) {
   const page = pageOf(tab), referer = refererFor(from, address);
-  const found = await ask(address, { Referer: referer });
+  let found = await ask(address, { Referer: referer });
+  // A connection can drop for a moment, and nothing else would ever ask again.
+  if (found === undefined && pages.get(tab) === page) {
+    await new Promise(done => setTimeout(done, 2000));
+    if (pages.get(tab) === page && !hasVideo(tab)) found = await ask(address, { Referer: referer });
+  }
   if (!found || pages.get(tab) !== page || hasVideo(tab)) return;
   const { height, next, ...video } = found;
   show({ tab, frames: framesFrom(tab, frame), ...video, ...(height ? { heights: [height] } : {}), ...(found.url === address ? {} : { asked: address }), referer, agent: navigator.userAgent, isPrivate });
