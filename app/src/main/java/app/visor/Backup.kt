@@ -16,7 +16,7 @@ object Backup {
     const val MOST = 20_000_000
     private const val FORMAT = 1
     /** What is known about one video, by the word in front of its name in the file. The place in a video has no word. */
-    private val OF_VIDEO = listOf("length ", "name ", "marks ", "fav ", "done ")
+    private val OF_VIDEO = listOf("length ", "name ", "marks ", "choices ", "fav ", "done ")
 
     /** What a backup holds, read and checked, but not yet taken over. */
     class Content(
@@ -61,7 +61,7 @@ object Backup {
 
     /** Which video an entry is about, or null for what belongs to this phone only, such as where a copy lies. */
     private fun aboutVideo(key: String): String? = OF_VIDEO.firstOrNull(key::startsWith)?.let { key.removePrefix(it) }
-        ?: key.takeUnless { it.startsWith("copy ") || it.startsWith("converted ") || it.startsWith("data ") || it.startsWith("trouble ") }
+        ?: key.takeUnless { it.startsWith("copy ") || it.startsWith("converted ") || it.startsWith("data ") || it.startsWith("trouble ") || "opened " in it }
 
     private fun isWeb(url: String) = url.startsWith("https://") || url.startsWith("http://")
 

@@ -159,7 +159,7 @@ class BrowserActivity : ComponentActivity() {
 
         Engine.start(this)
         Engine.onChange = { Tabs.all.forEach(::connectAddons); connectBlocker(); refresh() }
-        Found.onChange = { number -> if (number == tab.number) showFound(isMoving = true); if (screen == Screen.TABS) fillTabs() }
+        Found.onChange = { number -> if (number == tab.number) { showFound(isMoving = true); takeIntoPlayer() }; if (screen == Screen.TABS) fillTabs() }
         Recording.onChange = { if (!isDestroyed) showFound() }
         Recording.onDone = { if (!isDestroyed && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) tell(it) }
         Engine.runtime.orientationController.setDelegate(object : OrientationController.OrientationDelegate {
@@ -212,9 +212,18 @@ class BrowserActivity : ComponentActivity() {
         load(homeTab(Memory.has(Memory.Rule.PRIVATE)), link)
     }
 
-    override fun onStart() { super.onStart(); if (!tab.isHome) tab.session.setActive(true); saveButton.start(); Listening.watcher = ::showListening; go(screen) }
-    override fun onResume() { super.onResume(); Updates.check(); offerUpdate() }
-    override fun onStop() { super.onStop(); Listening.watcher = null; notices.leave(); videos.stop(); saveButton.stop(); Tabs.all.filter { it.waiting == null && !it.isPrivate }.forEach { it.session.flushSessionState() }; Tabs.remember(); tab.session.setActive(false); controls.keep() }
+    override fun onStart() { super.onStart(); if (!tab.isHome) tab.session.setActive(true); saveButton.start(); Listening.watcher = ::showListening; Pictures.onNew = ::showNewPicture; go(screen); drawnAt = Memory.placesKept }
+    override fun onResume() {
+        super.onResume()
+        // Swiped back from the player, Android shows this screen while the finger still moves, before the player has kept the place. It is drawn once more then.
+        if (drawnAt != Memory.placesKept) { drawnAt = Memory.placesKept; go(screen) }
+        Updates.check(); offerUpdate()
+    }
+    /** [Memory.placesKept] as it was when the screen was last drawn. */
+    private var drawnAt = 0
+    /** The last picture of a video is written a moment after its player has closed. */
+    private fun showNewPicture() { if (view.home.root.isVisible) fillHome() }
+    override fun onStop() { super.onStop(); Listening.watcher = null; Pictures.onNew = null; notices.leave(); videos.stop(); saveButton.stop(); Tabs.all.filter { it.waiting == null && !it.isPrivate }.forEach { it.session.flushSessionState() }; Tabs.remember(); tab.session.setActive(false); controls.keep() }
     override fun onDestroy() {
         super.onDestroy()
         if (!::view.isInitialized) return
@@ -1285,11 +1294,20 @@ class BrowserActivity : ComponentActivity() {
 
     private fun showOptions() { videosHere().ifEmpty { null }?.let { Options(this, it, ::play, ::save).show() } }
 
+    /** A film that was started on the page goes on in Oriel's player, at the same moment. */
+    private fun takeIntoPlayer() {
+        if (!Memory.playsInOriel || screen != Screen.WEB || isTyping || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        val (video, position) = Found.takeWatched(tab.number, videosHere()) ?: return
+        if (isFullScreen) tab.session.exitFullScreen()
+        // A film that only just began goes on where Oriel last had it, if it had it.
+        play(video, Wish(), position.takeIf { it > PlayerActivity.STEP && !video.live } ?: 0)
+    }
+
     private fun play(video: Video) = play(video, Wish())
-    private fun play(video: Video, wish: Wish) {
+    private fun play(video: Video, wish: Wish, from: Long = 0) {
         // Otherwise the page would start playing again on the way back.
         tab.media?.pause()
-        PlayerActivity.open(this, PlayerActivity.Item(video, null, wish, video.isPrivate))
+        PlayerActivity.open(this, PlayerActivity.Item(video, null, wish, video.isPrivate).apply { startsAt = from })
     }
 
     private fun save(video: Video) = save(video, Wish())

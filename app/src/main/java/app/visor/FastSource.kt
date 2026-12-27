@@ -101,6 +101,8 @@ class FastSource(private val whole: DataSource.Factory, private val pieces: Data
         opened.next = at + piece.size
         opened.queue += piece
         workers.execute { fetch(opened, piece, first) }
+        // A short rest, such as the index at the end of a film, is asked for at once and not after the first piece.
+        if (opened.end - opened.next in 1..SMALLEST) fill(opened)
         return opened.end - at
     }
 

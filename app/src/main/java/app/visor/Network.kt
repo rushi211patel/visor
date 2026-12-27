@@ -19,6 +19,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
 import org.mozilla.geckoview.GeckoSession
+import java.io.InterruptedIOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -76,9 +78,10 @@ object Network {
     }
 
     /** What the page told the website when it asked for [address], which is the video or a part of it. */
-    private fun headers(video: Video, address: String): Map<String, String> = buildMap {
+    private fun headers(video: Video, address: String, isSentOn: Boolean = false): Map<String, String> = buildMap {
         // The page sent this to the video's own website. If that is another one than the page's, the page already chose how much it says.
-        val referer = if (website(video.referer) != website(video.url)) video.referer else refererFor(video.referer, address)
+        // An address that the website sent Oriel on to learns no more than a browser tells it.
+        val referer = if (!isSentOn && website(video.referer) != website(video.url)) video.referer else refererFor(video.referer, address)
         if (referer.isNotEmpty()) put("Referer", referer)
         if (video.origin.isNotEmpty() && video.origin != "null") put("Origin", video.origin)
         video.sessions[website(address)]?.authorization?.ifEmpty { null }?.let { put("Authorization", it) }
@@ -95,21 +98,48 @@ object Network {
     private fun agent(video: Video) = video.agent.ifEmpty { GeckoSession.getDefaultUserAgent() }
 
     fun source(video: Video, isSaving: Boolean = false): DataSource.Factory =
-        asking(video, (if (isSaving) saver else client).of(video), AtomicBoolean()).let { if (isSaving) Brake.on(it) else it }
+        asking(video, (if (isSaving) saver else client).of(video), AtomicBoolean(), ways(video)).let { if (isSaving) Brake.on(it) else it }
 
     /** For watching: over several connections, as saving does. Both ways share the video's cookies. */
     fun playing(video: Video): DataSource.Factory {
         val one = client.of(video)
         val isOld = AtomicBoolean()
-        val whole = asking(video, one, isOld)
-        val pieces = asking(video, one.newBuilder().protocols(listOf(Protocol.HTTP_1_1)).build(), isOld)
+        val led = ways(video)
+        val whole = asking(video, one, isOld, led)
+        val pieces = asking(video, one.newBuilder().protocols(listOf(Protocol.HTTP_1_1)).build(), isOld, led)
         return DataSource.Factory { FastSource(whole, pieces) }
     }
 
-    private fun asking(video: Video, client: OkHttpClient, isOld: AtomicBoolean): DataSource.Factory {
-        val web = ResolvingDataSource.Factory(OkHttpDataSource.Factory(client).setUserAgent(agent(video))) { it.withAdditionalHeaders(headers(video, it.uri.toString())) }
-        if (video.asked.isEmpty()) return web
-        return DataSource.Factory { Renewing(web.createDataSource(), video, isOld) }
+    /** Where to remember what led where. Only for a film in one file: the pieces of a stream each have an address of their own. */
+    private fun ways(video: Video) = if (video.kind == "file") ConcurrentHashMap<Uri, Uri>() else null
+
+    private fun asking(video: Video, client: OkHttpClient, isOld: AtomicBoolean, led: MutableMap<Uri, Uri>? = null): DataSource.Factory {
+        val web = ResolvingDataSource.Factory(OkHttpDataSource.Factory(client).setUserAgent(agent(video))) { it.withAdditionalHeaders(headers(video, it.uri.toString(), it.customData === SENT_ON)) }
+        val asked = if (video.asked.isEmpty()) web else DataSource.Factory { Renewing(web.createDataSource(), video, isOld) }
+        return if (led == null) asked else DataSource.Factory { Straight(asked.createDataSource(), led) }
+    }
+
+    /** Marks a request that goes straight to where the website sent an earlier one. */
+    private val SENT_ON = Any()
+
+    /**
+     * Many websites send every request for a file on to another of their servers. Asked for piece by piece, that costs the
+     * detour each time, a second or more on a far website. So where it led is remembered, and the next piece goes there.
+     * Once that address no longer works, the first one is asked again.
+     */
+    private class Straight(private val web: DataSource, private val led: MutableMap<Uri, Uri>) : DataSource by web {
+        override fun open(spec: DataSpec): Long {
+            val there = led[spec.uri]
+            if (there != null) try { return web.open(spec.buildUpon().setUri(there).setCustomData(SENT_ON).build()) } catch (problem: HttpDataSource.HttpDataSourceException) {
+                if (problem.cause is InterruptedIOException) throw problem
+                led.remove(spec.uri)
+                web.close()
+            }
+            return web.open(spec).also { web.uri?.takeIf { it != spec.uri }?.let { led[spec.uri] = it } }
+        }
+
+        // As above: Kotlin does not hand this one on.
+        override fun getResponseHeaders() = web.responseHeaders
     }
 
     private val EXPIRED = listOf(401, 403, 404, 410)

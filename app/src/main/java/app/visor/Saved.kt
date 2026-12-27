@@ -247,7 +247,7 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         val position = Memory.position(id)
         val detail = when {
             id in copies -> "Copying to your phone, ${copies[id]}%"
-            length > 0 && position > 0 -> readableTime(length - position) + " left"
+            length > 0 && position > 0 -> readableLength(length - position) + " left"
             length > 0 -> readableLength(length)
             else -> readableSize(download.bytesDownloaded)
         }

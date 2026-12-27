@@ -13,6 +13,8 @@ import androidx.core.content.ContextCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
 import androidx.media3.common.Player
 import androidx.media3.common.util.Util
 import androidx.media3.exoplayer.ExoPlayer
@@ -72,6 +74,12 @@ object Listening {
                 tell()
             }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = tell()
+            // Also a sound without a language of its own is the one that was chosen for this video.
+            override fun onTracksChanged(tracks: Tracks) {
+                val offered = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO && it.isSupported }
+                val group = (if (item.isRemembered) Memory.choices(item.place).audio?.let { offered.find(it) } else null) ?: return
+                if (!group.isSelected) player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, 0)).build()
+            }
             // Not from within the player's own call, which may be releasing it.
             override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED) main.post { if (going === now) finished() } else tell() }
             override fun onPlayerError(error: PlaybackException) { now.hasFailed = true; tell() }

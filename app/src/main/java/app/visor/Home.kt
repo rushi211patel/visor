@@ -81,7 +81,7 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
 
     private val visits = view.visits.showRows(asCards = true)
     private var shownSites: Triple<List<Memory.Visit>, Int, List<Bitmap?>>? = null
-    private var shownFilms: List<Pair<Memory.Film, Boolean>>? = null
+    private var shownFilms: List<Pair<Memory.Film, Bitmap?>>? = null
 
     init {
         view.searchOpen.setOnClickListener { actions.play(null) }
@@ -192,8 +192,8 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
 
     private fun fillFilms(films: List<Memory.Film>) {
         view.filmsLine.isVisible = films.isNotEmpty()
-        // A still may arrive later than its film.
-        val next = films.map { it to (Pictures.of(it.key) != null) }
+        // A still may arrive later than its film, and a newer one takes the place of the one before.
+        val next = films.map { it to Pictures.of(it.key) }
         if (shownFilms == next) return
         shownFilms = next
         view.films.removeAllViews()

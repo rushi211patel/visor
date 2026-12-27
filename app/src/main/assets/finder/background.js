@@ -319,6 +319,7 @@ browser.runtime.onMessage.addListener((message, sender) => {
   if (message.returned) pages.set(tab, newPage(message.returned)); else if (isOld(tab, frame, sender.url)) return;
   if (message.locked) report({ event: 'locked', tab, frame });
   if (message.element) follow(tab, frame, message.element);
+  if (message.watching) report({ event: 'watching', tab, url: message.watching.src, duration: Math.round(message.watching.duration * 1000), position: Math.round(message.watching.at * 1000) });
   if (Array.isArray(message.named)) {
     const page = pageOf(tab), links = (message.links || []).filter(link => !page.links.has(link));
     links.forEach(link => page.links.add(link));

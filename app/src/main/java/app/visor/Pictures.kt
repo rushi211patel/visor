@@ -29,6 +29,8 @@ object Pictures {
     private val missing = mutableSetOf<String>()
     /** One thread for writing and removing stills, so that the screen never waits and nothing overtakes anything. */
     private val disk = Executors.newSingleThreadExecutor()
+    /** The screen that shows these stills, to hear of one that is written while it is in view. */
+    var onNew: (() -> Unit)? = null
     /** Saved films whose still and length were already looked for since the app started. */
     private val seen = mutableSetOf<String>()
 
@@ -64,7 +66,7 @@ object Pictures {
     fun keep(of: String, picture: Bitmap) { if (write(of, picture)) changed(of) }
 
     /** Like [keep], on a thread of its own. [done] hears on the screen's thread that there is a new still. */
-    fun keepLater(of: String, picture: Bitmap, done: () -> Unit = {}) = disk.execute { if (write(of, picture)) App.context.mainExecutor.execute { changed(of); done() } }
+    fun keepLater(of: String, picture: Bitmap, done: () -> Unit = {}) = disk.execute { if (write(of, picture)) App.context.mainExecutor.execute { changed(of); done(); onNew?.invoke() } }
 
     private fun write(of: String, picture: Bitmap): Boolean {
         if (isDark(picture)) return false

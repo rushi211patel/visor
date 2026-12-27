@@ -588,14 +588,20 @@ object Privacy {
 class OpenActivity : android.app.Activity() {
     override fun onCreate(state: android.os.Bundle?) {
         super.onCreate(state)
-        val uri = intent?.data
+        // Opened with Oriel, or shared to it.
+        val isShared = intent?.action == Intent.ACTION_SEND
+        @Suppress("DEPRECATION")
+        val uri = if (isShared) intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) else intent?.data?.takeIf { intent.action == Intent.ACTION_VIEW }
         // Only what the other app may give away, never something from inside Oriel.
-        if (intent?.action == Intent.ACTION_VIEW && uri?.scheme == "content" && !uri.authority.orEmpty().startsWith(packageName)) {
+        if (uri?.scheme == "content" && !uri.authority.orEmpty().startsWith(packageName)) {
             // Android lets Oriel read it only this time, so there is nothing to continue later. Videos in the phone's own list are the exception.
             val isKnown = uri.authority == MediaStore.AUTHORITY && PhoneVideos.access(this) == PhoneVideos.Access.ALL
             val item = itemFor(this, uri, isPrivate = !isKnown)
+            if (item != null && !isKnown && item.list.isEmpty()) item.remembersAs = keptNameFor(this, uri)
             if (item != null) PlayerActivity.open(this, item, uri)
             else android.widget.Toast.makeText(this, "This list holds no web addresses that Oriel can play.", android.widget.Toast.LENGTH_LONG).show()
+        } else if (!isShared && (uri?.scheme == "http" || uri?.scheme == "https")) {
+            PlayerActivity.open(this, itemForAddress(uri.toString(), intent.type.orEmpty(), intent.getStringExtra("title")))
         }
         finish()
     }

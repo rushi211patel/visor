@@ -113,11 +113,17 @@ class PlayerActivity : ComponentActivity() {
         var continues = false
         /** Opened to be watched from the beginning, although it was stopped partway. */
         var startsOver = false
+        /** Taken over from a website's player, at this moment of the film. Used once. */
+        var startsAt = 0L
         /** For a video of this phone's list: the name of its file, and the folder that it lies in. */
         var file: String? = null
         var folder: String? = null
         /** Known before it plays to stand upright, as the phone's own list of videos says. */
         var isTall = false
+        /** A video that another app opened is private, but where it was stopped and what was chosen for it are kept, under this name. */
+        var remembersAs: String? = null
+        /** Whether anything about it may be kept: nothing about one from a private tab that was not saved. */
+        val isRemembered get() = !isPrivate || download != null || remembersAs != null
         /** Comes back from the bar, to go on as it was heard there. Taken once. */
         var carried: Carried? = null
         /** A saved private video while the lock is closed. It is neither shown nor offered until the owner of the phone has been seen. */
@@ -132,7 +138,7 @@ class PlayerActivity : ComponentActivity() {
         /** Positions are kept per page, because the address of a video often changes with every visit. */
         val key get() = download?.id ?: video.page.ifEmpty { video.url }
         /** Where the place in the video is kept. Two videos of one page each keep their own. */
-        val place get() = if (download != null || video.isOnPhone || video.page.isEmpty()) key else "$key ${videoMark(video.url)}".trimEnd()
+        val place get() = remembersAs ?: if (download != null || video.isOnPhone || video.page.isEmpty()) key else "$key ${videoMark(video.url)}".trimEnd()
     }
 
     companion object {
@@ -383,7 +389,7 @@ class PlayerActivity : ComponentActivity() {
             wasSideways = isSideways
             // A panel of the old shape would not fit the new one, and a picture that filled a wide screen would be cut to a strip.
             panel?.close()
-            if (!isSideways) zoom = Zoom.FIT
+            if (!isSideways) zoom = Zoom.FIT else keptZoom()?.let { zoom = it }
             ViewCompat.requestApplyInsets(view.root)
         }
         arrange()
@@ -433,6 +439,23 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
+    // What was chosen for this video before, so that it is not chosen again
+
+    private val choices get() = if (item.isRemembered) Memory.choices(item.place) else Choices()
+
+    private fun note(change: Choices.() -> Choices) { if (item.isRemembered) Memory.setChoices(item.place, choices.change()) }
+
+    /** A way of filling a wide screen is not one for an upright phone, so it comes back only sideways. */
+    private fun keptZoom() = Zoom.entries.firstOrNull { it.name == choices.zoom }?.takeIf { isSideways }
+
+    /** The user's own subtitle file comes along again, unless it is gone from the phone by now. */
+    private fun bringSubtitleFile() {
+        val own = choices
+        if (subtitles != null || own.file.isEmpty()) return
+        val uri = Uri.parse(own.file)
+        if (runCatching { contentResolver.openInputStream(uri)!!.close() }.isSuccess) subtitles = uri to own.fileType
+    }
+
     // Playing
 
     private fun start() {
@@ -446,9 +469,16 @@ class PlayerActivity : ComponentActivity() {
             stopAt = it.stopAt
             isTimerAtEnd = it.stopsAtEnd
         }
+        val own = choices
+        // Another video that is carried on from the bar keeps the speed that it had there.
+        if (carried == null) own.speed?.let { chosenSpeed = it }
+        keptZoom()?.let { zoom = it }
+        timing.subtitlesMs = own.subtitlesMs
+        bringSubtitleFile()
         val side = item.video.subtitles
         val sources = SoundSources(mediaSources(this, { SubtitleSource(source.createDataSource(), ContentDataSource(this), { subtitles?.first }) { side } }, download))
         isCaptionSet = false
+        isSoundSet = false
         player = ExoPlayer.Builder(this, renderers(this, timing)).setMediaSourceFactory(sources)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             // A long buffer carries the original quality over weak moments. The last seconds stay too, so going back is instant.
@@ -490,6 +520,7 @@ class PlayerActivity : ComponentActivity() {
             override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) { if (reason == Player.DISCONTINUITY_REASON_SEEK) { isWaitExpected = true; applyRepeat(); if (player.playbackState != Player.STATE_ENDED) stayHere() } }
             override fun onTracksChanged(tracks: Tracks) {
                 chooseUsualCaptions()
+                chooseKeptSound()
                 showChoices()
                 val sound = groups(C.TRACK_TYPE_AUDIO)
                 if (sound.isNotEmpty() && sound.none { it.isSupported }) hint("This phone cannot play the sound of this video", 6000)
@@ -513,16 +544,18 @@ class PlayerActivity : ComponentActivity() {
         }
         val kept = Memory.position(item.place).takeIf { it > 0 && !item.video.live }
         // What was heard in the bar goes on from there, with nothing to ask.
-        val stopped = kept.takeIf { !item.startsOver && carried == null }
+        val taken = item.startsAt.takeIf { it > 0 }
+        item.startsAt = 0
+        val stopped = kept.takeIf { !item.startsOver && carried == null && taken == null }
         item.startsOver = false
         val way = if (item.continues) Memory.Start.RESUME else Memory.start
         item.continues = false
         val from = stopped.takeIf { way != Memory.Start.BEGINNING }
         // Also after "Start over", a quick look does not lose the place that was kept.
-        isStartedOver = carried?.isStartedOver ?: (kept != null && from == null)
+        isStartedOver = carried?.isStartedOver ?: (kept != null && from == null && taken == null)
         main.removeCallbacks(withdrawOffer)
         withdrawOffer.run()
-        player.setMediaItem(mediaItem(), carried?.position?.takeIf { !item.video.live } ?: from ?: C.TIME_UNSET)
+        player.setMediaItem(mediaItem(), carried?.position?.takeIf { !item.video.live } ?: taken ?: from ?: C.TIME_UNSET)
         player.prepare()
         val isAsking = stopped != null && way == Memory.Start.ASK
         if (!isAsking) player.playWhenReady = carried?.isPlaying != false
@@ -622,9 +655,30 @@ class PlayerActivity : ComponentActivity() {
         val offered = groups(C.TRACK_TYPE_TEXT).filter { it.isSupported }
         if (isCaptionSet || offered.isEmpty()) return
         isCaptionSet = true
+        // What was chosen for this very video counts first.
+        val own = choices
+        if (own.isCaptionOff) return hideCaptions()
+        own.captions?.let { offered.find(it) }?.let { return showCaptions(it) }
+        // After "Off", a video does not bring its own on. Ones that only translate a few foreign words stay.
+        if (wanted == null && Memory.isCaptionOff && subtitles == null && offered.none { it.isSelected && it.getTrackFormat(0).selectionFlags and C.SELECTION_FLAG_FORCED != 0 }) return hideCaptions()
         if (wanted == null || offered.any { it.isSelected } || subtitles != null) return
         val pick = offered.firstOrNull { wanted.isNotEmpty() && it.getTrackFormat(0).language?.let(::languageName) == languageName(wanted) } ?: offered.first().takeIf { wanted.isEmpty() } ?: return
         showCaptions(pick)
+    }
+
+    private fun hideCaptions() {
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+    }
+
+    /** Set once for each video, like the subtitles. */
+    private var isSoundSet = false
+
+    private fun chooseKeptSound() {
+        val offered = groups(C.TRACK_TYPE_AUDIO).filter { it.isSupported }
+        if (isSoundSet || offered.isEmpty()) return
+        isSoundSet = true
+        val group = choices.audio?.let { offered.find(it) } ?: return
+        if (!group.isSelected) useSound(group)
     }
 
     private fun showCaptions(group: Tracks.Group) {
@@ -2038,8 +2092,13 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun pickAudio(group: Tracks.Group) {
+        group.getTrackFormat(0).language?.let { Memory.audioLanguage = it }
+        note { copy(audio = groups(C.TRACK_TYPE_AUDIO).filter { it.isSupported }.pickOf(group)) }
+        useSound(group)
+    }
+
+    private fun useSound(group: Tracks.Group) {
         val language = group.getTrackFormat(0).language
-        if (language != null) Memory.audioLanguage = language
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setPreferredAudioLanguage(language)
             // Only "Auto" may change to a lighter version of the same sound.
             .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, if (quality == AUTO) (0 until group.length).toList() else listOf(best(group)))).build()
@@ -2094,17 +2153,21 @@ class PlayerActivity : ComponentActivity() {
         val words = if (timing.subtitlesMs == 0L) "In step with the speech" else delayName(timing.subtitlesMs)
         val time = Row("Timing", words, R.drawable.ic_clock, onClick = {
             close()
-            showDelay("Subtitle timing", "Move them later if the words come too soon.", timing.subtitlesMs, 60_000) { timing.subtitlesMs = it }
+            showDelay("Subtitle timing", "Move them later if the words come too soon.", timing.subtitlesMs, 60_000) { timing.subtitlesMs = it; note { copy(subtitlesMs = it) } }
         })
         // What is chosen again and again stands first: Off and the languages. What is set once, or mends something, comes after.
         listOf(Row("Off", isChosen = list.none { it.isSelected }, onClick = {
             close()
             Memory.captionLanguage = null
-            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+            Memory.isCaptionOff = true
+            note { copy(isCaptionOff = true, captions = null) }
+            hideCaptions()
         })) + list.mapIndexed { index, group ->
             Row(trackName(group, "Subtitles ${index + 1}"), isChosen = group.isSelected, onClick = {
                 close()
                 Memory.captionLanguage = group.getTrackFormat(0).language.orEmpty()
+                Memory.isCaptionOff = false
+                note { copy(isCaptionOff = false, captions = list.pickOf(group)) }
                 showCaptions(group)
             })
         } + listOfNotNull(style.takeIf { list.isNotEmpty() }, time.takeIf { list.any { it.isSelected } }, Row(getString(R.string.open_subtitles), "SRT, VTT, ASS or TTML", R.drawable.ic_folder, onClick = { close(); player.pause(); runCatching { subtitlePicker.launch(arrayOf("*/*")) }.onFailure { hint("This phone has no app to pick a file with", 3000) } }))
@@ -2119,11 +2182,15 @@ class PlayerActivity : ComponentActivity() {
         val type = subtitleType(name) ?: return hint("This is not a subtitle file that Oriel knows", 3000)
         subtitles = uri to type
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
+        // Without this, the file could not be read again after the phone was restarted.
+        if (item.isRemembered) runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        note { copy(file = uri.toString(), fileType = type, isCaptionOff = false, captions = TrackPick("", getString(R.string.subtitle_file), 0)) }
         val position = player.currentPosition
         isWaitExpected = true
         player.setMediaItem(mediaItem(), position)
         player.prepare()
         player.play()
+        isCaptionSet = false
         hint("Subtitles added", 2000)
     }
 
@@ -2145,7 +2212,7 @@ class PlayerActivity : ComponentActivity() {
         val isOtherFile = item.download == null && item.video.inQuality(height).url != item.video.inQuality(quality).url
         quality = height
         applyQuality()
-        if (isOtherFile) player.setMediaItem(mediaItem(), player.currentPosition)
+        if (isOtherFile) { player.setMediaItem(mediaItem(), player.currentPosition); isCaptionSet = false; isSoundSet = false }
         if (isOtherFile || problem != null) { problem = null; showProblem(); player.prepare(); player.play() }
         showChoices()
     }
@@ -2170,7 +2237,7 @@ class PlayerActivity : ComponentActivity() {
 
     private fun chooseSpeed() {
         val sheet = playerSheet(getString(R.string.speed))
-        sheet.add(speedPanel(this, chosenSpeed, { chosenSpeed = it; player.setPlaybackSpeed(it); showChoices() }, sheet::close, sheet.inflater))
+        sheet.add(speedPanel(this, chosenSpeed, { chosenSpeed = it; player.setPlaybackSpeed(it); note { copy(speed = it) }; showChoices() }, sheet::close, sheet.inflater))
         sheet.show(emptyList())
     }
 
@@ -2188,6 +2255,7 @@ class PlayerActivity : ComponentActivity() {
 
     private fun setZoom(to: Zoom) {
         zoom = to
+        note { copy(zoom = to.name) }
         applyZoom()
         hint(to.title)
         showChoices()
@@ -2282,9 +2350,11 @@ fun placeToKeep(position: Long, length: Long, isListed: Boolean): Long = if (pos
 
 /** Keeps where [item] is, for the next time and for the start screen. [length] is [C.TIME_UNSET] while nobody knows it. */
 fun keepPlace(item: PlayerActivity.Item, position: Long, length: Long, isStartedOver: Boolean) {
-    if (item.video.live || item.isPrivate && item.download == null) return
+    if (item.video.live || !item.isRemembered) return
     if (length == C.TIME_UNSET) return
     if (isStartedOver && position <= 30_000) return
+    // One that another app opened cannot be opened again from here, so it is on no list.
+    if (item.remembersAs != null) return Memory.setPosition(item.place, placeToKeep(position, length, false))
     val isDone = position >= length * 95 / 100
     if (isDone) Memory.setDone(item.key, true)
     val isListed = position >= PlayerActivity.STEP && !item.video.isAudio && (item.download != null || item.video.isOnPhone || item.video.page.isNotEmpty())
@@ -2320,6 +2390,8 @@ private fun cover(item: PlayerActivity.Item): ByteArray? = if (item.isPrivate) n
 /** The languages of the sound, in the order that they are wished for. */
 fun preferredLanguages(item: PlayerActivity.Item): Array<String> {
     val wished = item.video.languages.filter { languageName(it) in item.wish.languages }
+    val own = if (item.isRemembered) Memory.choices(item.place).audio?.language.orEmpty() else ""
+    if (own.isNotEmpty()) return arrayOf(own)
     val usual = Memory.audioLanguage
     return if (wished.isEmpty() || usual != null && languageName(usual) in item.wish.languages) listOfNotNull(usual).toTypedArray() else wished.toTypedArray()
 }

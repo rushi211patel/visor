@@ -71,9 +71,61 @@ class Bridge:
 
 
 class ExtractTest(unittest.TestCase):
-    def test_javascript_gives_back_what_it_printed_without_the_player(self):
+    def test_javascript_gives_back_what_it_printed(self):
         script = 'console.log(JSON.stringify({ type: "result", responses: [1], preprocessed_player: "large" }));'
-        self.assertEqual({'type': 'result', 'responses': [1]}, json.loads(Bridge().solve(visor_ytdlp.for_sandbox(script))))
+        said = json.loads(Bridge().solve(visor_ytdlp.for_sandbox(script)))
+        self.assertEqual({'type': 'result', 'responses': [1], 'preprocessed_player': 'large'}, said)
+
+    def test_a_player_of_youtube_is_prepared_only_once(self):
+        visor_ytdlp._register()
+        from yt_dlp import YoutubeDL
+        from yt_dlp.extractor.youtube.jsc._registry import _jsc_providers
+        from yt_dlp.extractor.youtube.jsc.provider import JsChallengeRequest, JsChallengeType, NChallengeInput
+        made = next(kind for kind in _jsc_providers.value.values() if kind.PROVIDER_NAME == 'visor')
+
+        with tempfile.TemporaryDirectory() as folder, YoutubeDL({'cachedir': folder, 'quiet': True}) as ydl:
+            fetched, handed = [], []
+
+            class Solver(made):
+                def _get_player(self, video_id, player_url):
+                    fetched.append(player_url)
+                    return 'the whole player'
+
+                def _construct_stdin(self, player, preprocessed, requests):
+                    handed.append((player, preprocessed))
+                    return ''
+
+                def _run_js_runtime(self, stdin):
+                    said = {'type': 'result', 'responses': [{'type': 'result', 'data': {'a': 'b'}}]}
+                    if not handed[-1][1]:
+                        said['preprocessed_player'] = 'the prepared player'
+                    return json.dumps(said)
+
+            solver = Solver.__new__(Solver)
+            solver.ie = type('Extractor', (), {'cache': ydl.cache})()
+            solver.logger = type('Logger', (), {'info': lambda self, message: None})()
+            for _ in range(2):
+                request = JsChallengeRequest(JsChallengeType.N, NChallengeInput('https://videos.invalid/player.js', ['a']))
+                list(solver._real_bulk_solve([request]))
+            self.assertEqual(['https://videos.invalid/player.js'], fetched)
+            self.assertEqual([('the whole player', False), ('the prepared player', True)], handed)
+
+    def test_only_the_newest_prepared_players_of_this_version_are_kept(self):
+        with tempfile.TemporaryDirectory() as cache:
+            old = os.path.join(cache, 'challenge-solver-1999.01.01')
+            kept = os.path.join(cache, visor_ytdlp._section())
+            other = os.path.join(cache, 'youtube-sts')
+            for folder in (old, kept, other):
+                os.mkdir(folder)
+            for number, name in enumerate(['lib', 'player1', 'player2', 'player3', 'player4', 'player5', 'player6']):
+                file = os.path.join(kept, name + '.json')
+                open(file, 'w').close()
+                os.utime(file, (1000 + number, 1000 + number))
+            visor_ytdlp._tidy(cache)
+            self.assertEqual(['lib.json', 'player3.json', 'player4.json', 'player5.json', 'player6.json'], sorted(os.listdir(kept)))
+            self.assertEqual(sorted([visor_ytdlp._section(), 'youtube-sts']), sorted(os.listdir(cache)))
+            # Where nothing is kept yet, there is nothing to do.
+            visor_ytdlp._tidy(os.path.join(cache, 'none'))
 
     def test_javascript_has_what_the_solver_needs_in_a_bare_engine(self):
         # As on the phone: the language alone, without what a browser or Node add to it.

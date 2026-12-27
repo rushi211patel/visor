@@ -77,6 +77,8 @@ class Settings(
                 onClick = { chooseHome { fill(); homeChanged() } }))
 
             put(view.videos, Row("Gestures and skipping", "Skips ${Memory.skipSeconds} seconds · " + Memory.Gesture.entries.count(Memory::has).let { if (it == Memory.Gesture.entries.size) "all gestures on" else "$it of ${Memory.Gesture.entries.size} gestures on" }, R.drawable.ic_forward, onClick = { chooseGestures { fill() } }))
+            put(view.videos, Row("Play web videos in Oriel", "Press play on a website and it opens here", R.drawable.ic_play, isOn = Memory.playsInOriel,
+                onClick = { Memory.playsInOriel = !Memory.playsInOriel; fill() }))
             put(view.videos, Row("Play with the screen off", "The sound goes on, with controls on the lock screen", R.drawable.ic_sound, isOn = Memory.playsScreenOff,
                 onClick = { Memory.playsScreenOff = !Memory.playsScreenOff; fill() }))
             put(view.videos, Row("Brightness and volume", "Kept for the next video. Speaker and headphones apart.", R.drawable.ic_sun, isOn = Memory.keepsLevels,

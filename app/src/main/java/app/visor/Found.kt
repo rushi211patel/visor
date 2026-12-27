@@ -14,7 +14,13 @@ object Found {
     /** Subtitles of the page, with the frame they are in and the ones around it, and when they turned up. */
     private class Words(val subtitle: Subtitle, val frames: Set<Int>, val at: Long)
 
+    /** What someone plays on the page itself right now. A [duration] of 0 has no end. */
+    private class Watching(val url: String, val duration: Long, val position: Long, val time: Long)
+
     private class Page(var url: String = "") {
+        var watching: Watching? = null
+        /** The lengths, in seconds, of the films that have gone into Oriel's player from this page. Each goes by itself only once. */
+        val handedOver = mutableSetOf<Long>()
         /** By address, in the order in which the page has them. */
         val words = LinkedHashMap<String, Words>()
         /** The picture of each frame's video. */
@@ -39,6 +45,10 @@ object Found {
     enum class Note { NONE, PROTECTED, UNKNOWN }
 
     private const val SMALLEST_FILE = 200_000L
+    /** What is shorter is taken for an advert or a clip, and stays on its page. */
+    private const val SHORTEST_FILM = 60_000L
+    /** How long a film that started on the page is waited for, until the finder has it too. */
+    private const val WAITS = 15_000L
     private const val PAGES_KEPT = 10
     /** Long enough to be the number of one video, not a year or a page of results. */
     private val NUMBER = Regex("[0-9]{5,}")
@@ -85,6 +95,7 @@ object Found {
             "looking" -> page.looking += url
             "looked" -> page.looking -= url
             "about" -> learn(page, message)
+            "watching" -> page.watching = Watching(url, message.optLong("duration"), message.optLong("position"), System.currentTimeMillis())
             "locked" -> {
                 page.isLocked = true
                 page.entries.replaceAll { if (it.video.kind != "file" && message.optInt("frame") in it.frames) it.with(it.video.copy(isProtected = true)) else it }
@@ -250,6 +261,26 @@ object Found {
             it.video.kind == "file" && it.video.isAudio && !it.isPreview && !it.video.isProtected && it.frames.firstOrNull() == picture.frames.firstOrNull() &&
                 Network.site(it.video.host) == website && (length == 0L || it.video.duration == 0L || abs(length - it.video.duration) < 2000)
         }
+    }
+
+    /**
+     * The one of [videos] that someone has just started on the page in [tab], and where it is there, for Oriel's player to go
+     * on with. Null when nothing was started, when it is not surely one of them, and after it was handed out once.
+     */
+    fun takeWatched(tab: Int, videos: List<Video>, now: Long = System.currentTimeMillis()): Pair<Video, Long>? {
+        val page = pages[tab] ?: return null
+        val seen = page.watching ?: return null
+        val isLive = seen.duration == 0L
+        if (now - seen.time > WAITS || !isLive && seen.duration < SHORTEST_FILM || hasProtected(tab)) return null
+        val video = when {
+            seen.url.startsWith("http") -> videos.firstOrNull { video -> video.url == seen.url || video.asked == seen.url || video.versions.any { it.url == seen.url } }
+            isLive -> videos.singleOrNull { it.live }
+            // A script feeds the page's player. The stream that is as long is the one, or the only stream, while nobody knows how long it is.
+            else -> videos.firstOrNull { (it.kind != "file" || it.url == page.offered?.url) && abs(it.duration - seen.duration) < 2000 }
+                ?: videos.singleOrNull()?.takeIf { it.kind != "file" && it.duration == 0L }
+        } ?: return null
+        page.watching = null
+        return if (page.handedOver.add(seen.duration / 1000)) video to seen.position else null
     }
 
     /** What yt-dlp found for the page at [address] in [tab]. It comes before everything that the finder saw. */

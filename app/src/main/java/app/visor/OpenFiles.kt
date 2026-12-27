@@ -22,11 +22,25 @@ fun listed(text: String): List<Pair<String, String>> {
     }.take(MOST_ENTRIES).toList()
 }
 
-private fun addressVideo(address: String, title: String): Video {
+private fun addressVideo(address: String, title: String, type: String = ""): Video {
     val path = address.substringBefore('?').lowercase()
-    val kind = if (path.endsWith(".m3u8")) "hls" else if (path.endsWith(".mpd")) "dash" else "file"
+    val kind = if (path.endsWith(".m3u8") || type.contains("mpegurl", ignoreCase = true)) "hls" else if (path.endsWith(".mpd") || type == MimeTypes.APPLICATION_MPD) "dash" else "file"
     return Video(address, kind, title = title)
 }
+
+/** A video that another app gives as a web address, such as a stream, with the [name] that it says for it. */
+fun itemForAddress(address: String, type: String, name: String?) =
+    PlayerActivity.Item(addressVideo(address, name?.ifBlank { null } ?: Uri.parse(address).lastPathSegment.orEmpty(), type), null)
+
+/**
+ * The name under which Oriel keeps what belongs to a file of another app: where it was stopped, and what was chosen for it.
+ * The address that the other app gives may be another one every time, so it goes by the file's name and size.
+ */
+fun keptNameFor(context: Context, uri: Uri): String? = runCatching {
+    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use {
+        if (!it.moveToFirst() || it.isNull(0) || it.getLong(1) <= 0) null else "opened ${it.getLong(1)} ${it.getString(0)}"
+    }
+}.getOrNull()
 
 /**
  * What the player gets for a file that was picked or handed over by another app: a video, a sound, a stream, or a list of web

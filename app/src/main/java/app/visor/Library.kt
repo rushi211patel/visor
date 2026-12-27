@@ -28,6 +28,7 @@ object Library {
     fun forget(key: String) {
         Memory.setFavourite(key, false)
         Memory.setDone(key, false)
+        Memory.setChoices(key, Choices())
         if (Memory.playlists.any { key in it.keys }) Memory.playlists = Memory.playlists.map { it.copy(keys = it.keys - key) }
     }
 

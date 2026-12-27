@@ -165,6 +165,8 @@ class LogicTest {
         Memory.forgetFilm("https://a.example/5")
         assertEquals("Film 11", Memory.last!!.title)
         assertEquals("9 min left", Memory.last!!.left)
+        // To the second while it is short: a minute and a half is not "1 min".
+        assertEquals("1 min 25 s left", films[0].copy(position = 515_000).left)
     }
 
     @Test fun `visited pages can be cleared in part and come back`() {

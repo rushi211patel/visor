@@ -80,6 +80,8 @@ Both lists have a search, and "Sort and view" with four ways to sort (a second t
 - The next episode of a series starts by itself after five seconds. A tap on the film stops that.
 - The timer stops the film after a while or at its end. The repeat button repeats this video, then the whole list.
 - Subtitles can also come from a file on the phone.
+- Each video keeps what was chosen for it: its subtitles or "Off", its sound language, the subtitle timing, the speed, the fit of the picture and a subtitle file of your own. After "Off", other videos do not bring their own subtitles on either. Nothing is kept about a video from a private tab.
+- Videos of other apps play here too: "Open with" in a file manager or a chat, or "Share" and then Oriel. Where one was stopped, and what was chosen for it, is kept by its name and size.
 - Settings, under "Gestures and skipping", sets the skip length and switches each gesture off.
 - Sliding along the time bar shows a small picture of that moment, for saved videos and those on the phone. Online videos show none, as it would use data.
 - With the screen off, a video goes on as sound, with controls on the lock screen and among the notifications. Headphone buttons work too. Audio also goes on in other apps. The lock screen shows the video's name and picture; a private video shows only as "Private video". A switch in Settings turns this off.
@@ -87,6 +89,10 @@ Both lists have a search, and "Sort and view" with four ways to sort (a second t
 - The lock keeps the screen from reacting to touches.
 - A video that was stopped partway goes on from there, and "Start over" is offered for a moment. Settings can make it start at the beginning or ask instead. "Continue watching" always goes on.
 - Brightness and volume are there again for the next video, also over a video on a website. The speaker and headphones each keep their own volume, so a loud level never reaches the ears. Settings can switch this off.
+
+### From a website into Oriel's player
+
+Press play on a page, and where Oriel has that video, it goes on in Oriel's player at the same moment. "Back" returns to the page, and the same video does not jump over again. Adverts and clips under a minute, silent previews and copy-protected films stay on the page. "Play web videos in Oriel" in Settings switches this off.
 
 ### Videos that stay on their website
 

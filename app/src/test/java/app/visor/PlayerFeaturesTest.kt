@@ -46,6 +46,10 @@ class PlayerFeaturesTest {
     @Before fun fresh() {
         Memory.skipSeconds = 10
         Memory.Gesture.entries.forEach { Memory.set(it, true) }
+        // What one test chose for a video is not to be found by the next one.
+        Memory.videoMemory().keys.filter { it.startsWith("choices ") }.forEach { Memory.setChoices(it.removePrefix("choices "), Choices()) }
+        Memory.isCaptionOff = false
+        Memory.captionLanguage = null
     }
 
     private fun items(vararg videos: Video, isPrivate: Boolean = false) = videos.map { PlayerActivity.Item(it, null, isPrivate = isPrivate) }.also { all -> if (all.size > 1) all.forEach { it.list = all } }
@@ -540,6 +544,155 @@ class PlayerFeaturesTest {
         idle()
         assertEquals(1f, screen.player().volume)
         screen.close()
+    }
+
+    private fun wordsFile(name: String) = File.createTempFile("words-$name", ".srt").apply { writeText("1\n00:00:00,000 --> 00:00:05,000\nWords\n") }
+    private fun uriOf(file: File) = android.net.Uri.fromFile(file)
+
+    /** The film with subtitles of its own in two languages. */
+    private fun subtitled(title: String = "Film") = film.copy(title = title, subtitles = listOf("en", "hi").map { Subtitle(uriOf(wordsFile(it)).toString(), it) })
+
+    private fun ActivityController<PlayerActivity>.ready(): ActivityController<PlayerActivity> {
+        val player = player()
+        for (i in 1..300) if (player.duration == C.TIME_UNSET || player.currentTracks.groups.none { it.type == C.TRACK_TYPE_TEXT }) { idle(20); Thread.sleep(10) }
+        for (i in 1..20) { idle(20); Thread.sleep(5) }
+        return this
+    }
+
+    private fun ActivityController<PlayerActivity>.words() = player().currentTracks.groups.filter { it.type == C.TRACK_TYPE_TEXT && it.isSelected }.map { it.getTrackFormat(0).language.orEmpty() }
+
+    @Test fun `subtitles stay as they were chosen for each video`() {
+        fun opened(of: Video) = watch(items(of).first()).ready()
+        val first = subtitled("First")
+        val second = subtitled("Second").copy(url = File("../tests/media/film-720.mp4").absoluteFile.toURI().toString())
+        var screen = opened(first)
+        screen.on<View>(R.id.captions).performClick(); tapRow("Hindi")
+        screen.close()
+        screen = opened(second)
+        screen.on<View>(R.id.captions).performClick(); tapRow("Off")
+        screen.close()
+        screen = opened(first)
+        assertEquals("Its own choice, not the later one of another video", listOf("hi"), screen.words())
+        screen.close()
+        screen = opened(second)
+        assertEquals(emptyList<String>(), screen.words())
+        screen.close()
+    }
+
+    @Test fun `after Off, a video does not bring its own subtitles on`() {
+        Memory.isCaptionOff = true
+        val file = wordsFile("asks")
+        // As a file does that marks its subtitles "show these".
+        val screen = watch(items(film).first())
+        val player = screen.player()
+        val media = player.currentMediaItem!!.buildUpon().setSubtitleConfigurations(listOf(androidx.media3.common.MediaItem.SubtitleConfiguration.Builder(uriOf(file))
+            .setMimeType("application/x-subrip").setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build())).build()
+        player.setMediaItem(media); player.prepare()
+        screen.ready()
+        assertEquals(emptyList<String>(), screen.words())
+        screen.close()
+    }
+
+    @Test fun `speed, fit, subtitle timing and the user's own subtitle file come again`() {
+        RuntimeEnvironment.setQualifiers("w860dp-h411dp-land-xhdpi")
+        val file = wordsFile("own")
+        var screen = watch(items(film).first())
+        for (i in 1..300) if (screen.player().duration == C.TIME_UNSET) { idle(20); Thread.sleep(10) }
+        PlayerActivity::class.java.getDeclaredMethod("addSubtitles", android.net.Uri::class.java).apply { isAccessible = true }.invoke(screen.get(), uriOf(file))
+        screen.ready()
+        assertEquals("The added file is shown", 1, screen.words().size)
+        screen.close()
+        val place = items(film).first().place
+        Memory.setChoices(place, Memory.choices(place).copy(speed = 1.5f, zoom = "FILL", subtitlesMs = 500))
+        screen = watch(items(film).first()).ready()
+        assertEquals("The file came along", 1, screen.words().size)
+        assertEquals(1.5f, screen.player().playbackParameters.speed)
+        assertEquals(AspectRatioFrameLayout.RESIZE_MODE_ZOOM, screen.on<androidx.media3.ui.PlayerView>(R.id.video).resizeMode)
+        val timing = PlayerActivity::class.java.getDeclaredField("timing").apply { isAccessible = true }.get(screen.get()) as Timing
+        assertEquals(500L, timing.subtitlesMs)
+        screen.close()
+    }
+
+    @Test fun `nothing is kept about a video from a private tab`() {
+        val screen = watch(items(subtitled(), isPrivate = true).first()).ready()
+        screen.on<View>(R.id.captions).performClick(); tapRow("Hindi")
+        assertEquals(Choices(), Memory.choices(items(film).first().place))
+        screen.close()
+    }
+
+    @Test fun `a file of another app is taken up where it was left`() {
+        val item = items(film, isPrivate = true).first().apply { remembersAs = "opened 5 Film.mp4" }
+        keepPlace(item, 40_000, 100_000, false)
+        assertEquals(40_000L, Memory.position("opened 5 Film.mp4"))
+        assertTrue("It cannot be opened from the start screen", Memory.films.isEmpty())
+    }
+
+    @Test fun `Home can tell that a place or a picture came after it was drawn`() {
+        val drawn = Memory.placesKept
+        keepPlace(items(film).first(), 40_000, 100_000, false)
+        assertTrue(Memory.placesKept > drawn)
+        var told = 0
+        Pictures.onNew = { told++ }
+        Pictures.keepLater("home", android.graphics.Bitmap.createBitmap(32, 18, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.RED) })
+        for (i in 1..100) if (told == 0) { Thread.sleep(10); idle(10) }
+        Pictures.onNew = null
+        assertEquals(1, told)
+    }
+
+    @Test fun `a film that is started on a page is handed to Oriel's player once`() {
+        val tab = 7_001
+        fun tell(vararg more: Pair<String, Any>) = Found.receive(org.json.JSONObject(mapOf("tab" to tab) + more))
+        tell("event" to "page", "url" to "https://a.example/film")
+        val film = Video("https://a.example/film.m3u8", "hls", duration = 5_400_000)
+        val other = Video("https://a.example/trailer.mp4", "file", duration = 90_000)
+        fun started(seconds: Long, address: String = "blob:https://a.example/1") = tell("event" to "watching", "url" to address, "duration" to seconds * 1000, "position" to 30_000L)
+        fun taken() = Found.takeWatched(tab, listOf(film, other))
+        started(20)
+        assertNull("An advert stays on the page", taken())
+        started(3_000)
+        assertNull("Nothing that is as long", taken())
+        started(5_400)
+        assertEquals(film to 30_000L, taken())
+        started(5_400)
+        assertNull("Back on the page, it does not jump over again", taken())
+        started(90, other.url)
+        assertEquals("A file is known by its address", other, taken()?.first)
+        tell("event" to "page", "url" to "https://a.example/film")
+        started(5_400)
+        assertNull("Too late to be what was just pressed", Found.takeWatched(tab, listOf(film), System.currentTimeMillis() + 60_000))
+        tell("event" to "locked")
+        assertNull("A protected film stays on its page", taken())
+        Found.forget(tab)
+    }
+
+    @Test fun `what is taken over goes on at the moment it was at on the page`() {
+        val item = items(film).first().apply { startsAt = 2_000 }
+        val screen = watch(item)
+        assertTrue(screen.player().currentPosition >= 2_000)
+        screen.close()
+    }
+
+    @Test fun `what was chosen is read back as it was written, and rubbish is no choice`() {
+        val chosen = Choices(true, TrackPick("hi", "Hindi", 1), "content://a/b.srt", "application/x-subrip", TrackPick("", "", 2), 1.25f, "FILL", -300)
+        assertEquals(chosen, Choices.read(chosen.write()))
+        assertNull(Choices().write())
+        assertEquals(Choices(), Choices.read("{broken"))
+    }
+
+    @Test fun `another app can share a video, or hand over the address of a stream`() {
+        fun handed(intent: android.content.Intent): PlayerActivity.Item? {
+            val activity = Robolectric.buildActivity(OpenActivity::class.java, intent).create().get()
+            val started = shadowOf(activity).nextStartedActivity ?: return null
+            assertEquals(PlayerActivity::class.java.name, started.component!!.className)
+            return PlayerActivity::class.java.getDeclaredField("next").apply { isAccessible = true }.get(null) as PlayerActivity.Item
+        }
+        val stream = handed(android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(android.net.Uri.parse("https://a.example/live/index"), "application/x-mpegurl").putExtra("title", "Match"))!!
+        assertEquals("hls", stream.video.kind)
+        assertEquals("Match", stream.video.title)
+        val shared = handed(android.content.Intent(android.content.Intent.ACTION_SEND).setType("video/mp4").putExtra(android.content.Intent.EXTRA_STREAM, android.net.Uri.parse("content://other.app/film.mp4")))!!
+        assertEquals("content://other.app/film.mp4", shared.video.url)
+        assertNull("Never something from inside Oriel", handed(android.content.Intent(android.content.Intent.ACTION_SEND).setType("video/mp4")
+            .putExtra(android.content.Intent.EXTRA_STREAM, android.net.Uri.parse("content://${RuntimeEnvironment.getApplication().packageName}.files/a.mp4"))))
     }
 
     @Test fun `the box being typed in shows no number behind the cursor`() {
