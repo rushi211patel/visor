@@ -14,7 +14,7 @@ data class Playlist(val name: String, val keys: List<String>)
 
 /** What the user makes of their videos: favourites, playlists, and which of them a list shows. */
 object Library {
-    enum class Show(val title: String) { ALL("All"), UNFINISHED("Unfinished"), WATCHED("Watched"), FAVOURITES("Favourites") }
+    enum class Show(val title: String) { ALL("All"), UNFINISHED("Partly watched"), WATCHED("Watched"), FAVOURITES("Favourites") }
 
     /** Watched means to the end. One that is being watched again is unfinished until it is at the end once more. */
     fun shows(show: Show, key: String) = when (show) {
@@ -28,6 +28,7 @@ object Library {
     fun forget(key: String) {
         Memory.setFavourite(key, false)
         Memory.setDone(key, false)
+        Memory.setChoices(key, Choices())
         if (Memory.playlists.any { key in it.keys }) Memory.playlists = Memory.playlists.map { it.copy(keys = it.keys - key) }
     }
 
@@ -97,7 +98,8 @@ object Library {
     }
 
     /** All playlists. [found] gives the videos of one that are there now, and [play] plays them from the one with a key. */
-    fun showPlaylists(activity: Activity, found: (List<String>) -> List<Pair<String, String>>, play: (keys: List<String>, from: String) -> Unit, changed: () -> Unit) {
+    /** [gone] is a playlist that was just deleted, with where it stood, for the way back. */
+    fun showPlaylists(activity: Activity, found: (List<String>) -> List<Pair<String, String>>, play: (keys: List<String>, from: String) -> Unit, changed: () -> Unit, gone: Pair<Int, Playlist>? = null) {
         val sheet = Sheet(activity, "Playlists", "Add videos from their menu.")
         fun fill() {
             sheet.show(Memory.playlists.map { list ->
@@ -105,6 +107,13 @@ object Library {
             }.ifEmpty { listOf(Row("No playlists yet", "Open a video's menu and tap Add to playlist.", kind = Row.Kind.WELCOME)) })
         }
         fill()
+        gone?.let { (at, list) ->
+            sheet.offerUndo("Deleted ${list.name}") {
+                Memory.playlists = Memory.playlists.toMutableList().apply { add(at.coerceAtMost(size), list) }
+                changed()
+                fill()
+            }
+        }
     }
 
     private fun showPlaylist(activity: Activity, name: String, found: (List<String>) -> List<Pair<String, String>>, play: (List<String>, String) -> Unit, changed: () -> Unit) {
@@ -133,10 +142,11 @@ object Library {
                     Row("Rename playlist", icon = R.drawable.ic_text, onClick = { name(activity, "Rename playlist", title) { typed -> rename(title, typed)?.also { title = it; sheet.close(); showPlaylist(activity, it, found, play, changed) } != null } }),
                     Row("Delete playlist", "The videos stay", R.drawable.ic_delete, onClick = {
                         val before = Memory.playlists
+                        val at = before.indexOfFirst { it.name == title }
                         Memory.playlists = before.filter { it.name != title }
                         sheet.close()
                         changed()
-                        showPlaylists(activity, found, play, changed)
+                        showPlaylists(activity, found, play, changed, before.getOrNull(at)?.let { at to it })
                     }),
                 ))
         }

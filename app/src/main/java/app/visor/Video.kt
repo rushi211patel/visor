@@ -65,6 +65,10 @@ data class Video(
     val sound: Sound? = null,
     /** The parts that the website names in it, in order. */
     val chapters: List<Chapter> = emptyList(),
+    /** The height that [ORIGINAL] stops at, because this phone cannot play the larger ones that the website has. 0 where it stops nowhere. */
+    val most: Int = 0,
+    /** Said by the page's player or the website to stand upright, so that the screen need not wait to be told. */
+    val isTall: Boolean = false,
 ) {
     val host get() = Uri.parse(url).host.orEmpty()
     /** The last part of the address, without what follows the question mark. */
@@ -74,14 +78,19 @@ data class Video(
     /** All qualities to choose from, from high to low. */
     val offered: List<Int> get() = versions.map { it.height }.ifEmpty { heights }
 
+    /** What [quality] means for this video. A larger one than the phone plays is only had by naming it. */
+    fun usual(quality: Int) = if (quality == ORIGINAL && most > 0) most else quality
+
     /** This film in another quality. Only a film in several files has another address for it. */
-    fun inQuality(height: Int): Video {
+    fun inQuality(quality: Int): Video {
+        val height = usual(quality)
         val version = (if (height > 0) versions.firstOrNull { it.height <= height } ?: versions.lastOrNull() else versions.firstOrNull()) ?: return this
         return if (version.url == url) copy(height = version.height) else copy(url = version.url, size = version.size, type = version.type, height = version.height, asked = "")
     }
 
     /** About how large this film is in one of its qualities, or 0 when nobody knows. */
-    fun sizeIn(height: Int): Long {
+    fun sizeIn(quality: Int): Long {
+        val height = usual(quality)
         if (kind == "file") return (if (versions.isEmpty()) size else inQuality(height).size).let { if (it > 0) it + (sound?.size ?: 0) else 0 }
         val index = if (height > 0) heights.indexOfFirst { it <= height } else 0
         return (rates.getOrNull(index) ?: 0) * duration / 8000
@@ -96,7 +105,7 @@ data class Video(
     fun describe(): String {
         val parts = mutableListOf<String>()
         if (live) parts += "Live"
-        val best = offered.firstOrNull() ?: 0
+        val best = if (most > 0) most else offered.firstOrNull() ?: 0
         if (height > 0) parts += "${height}p" else if (best > 0) parts += if (offered.size > 1) "Up to ${best}p" else "${best}p"
         if (kind == "file") parts += extension().uppercase(Locale.ROOT)
         val bytes = sizeIn(if (kind == "file") height else ORIGINAL)
@@ -116,7 +125,7 @@ data class Video(
     val mimeType get() = type.takeIf { it.startsWith("video/") || it.startsWith("audio/") } ?: TYPES[extension()] ?: "video/mp4"
 
     fun toBytes(): ByteArray = JSONObject().put("url", url).put("kind", kind).put("type", type).put("size", size).put("title", title).put("page", page)
-        .put("referer", referer).put("origin", origin).put("agent", agent).put("asked", asked).put("duration", duration).put("height", height).put("isPrivate", isPrivate).put("isSilent", isSilent).put("live", live).put("poster", poster)
+        .put("referer", referer).put("origin", origin).put("agent", agent).put("asked", asked).put("duration", duration).put("height", height).put("isPrivate", isPrivate).put("isSilent", isSilent).put("live", live).put("poster", poster).put("most", most).put("isTall", isTall)
         .put("sessions", JSONObject().also { all -> sessions.forEach { (website, session) -> all.put(website, JSONObject().put("cookie", session.cookie).put("authorization", session.authorization)) } })
         .put("versions", JSONArray(versions.map { JSONObject().put("url", it.url).put("height", it.height).put("size", it.size).put("type", it.type) }))
         .put("sound", sound?.let { JSONObject().put("url", it.url).put("size", it.size).put("type", it.type) })
@@ -135,9 +144,9 @@ data class Video(
             title = json.optString("title"), page = json.optString("page"), referer = json.optString("referer"), origin = json.optString("origin"),
             agent = json.optString("agent"), live = json.optBoolean("live"), isProtected = json.optBoolean("isProtected"),
             heights = json.list("heights").mapNotNull { it.toIntOrNull() }, languages = json.list("languages"), rates = json.list("rates").mapNotNull { it.toLongOrNull() },
-            versions = versions(json), sound = json.optJSONObject("sound")?.run { Sound(getString("url"), optLong("size"), optString("type")) }, subtitles = subtitles(json), chapters = chapters(json), poster = json.optString("poster"), duration = json.optLong("duration"), asked = json.optString("asked"), height = json.optInt("height"), isSilent = json.optBoolean("isSilent"), isPrivate = json.optBoolean("isPrivate"),
+            versions = versions(json), sound = json.optJSONObject("sound")?.run { Sound(getString("url"), optLong("size"), optString("type")) }, subtitles = subtitles(json), chapters = chapters(json), poster = json.optString("poster"), duration = json.optLong("duration"), asked = json.optString("asked"), height = json.optInt("height"), isSilent = json.optBoolean("isSilent"), isPrivate = json.optBoolean("isPrivate"), most = json.optInt("most"), isTall = json.optBoolean("isTall"),
             sessions = buildMap {
-                // The finder and older versions of Visor name a cookie without its website, which is the one of the address.
+                // The finder and older versions of Oriel name a cookie without its website, which is the one of the address.
                 fun add(address: String, cookie: String, authorization: String = "") { if (cookie.isNotEmpty() || authorization.isNotEmpty()) Network.website(address)?.let { put(it, Session(cookie, authorization)) } }
                 add(json.optString("asked"), json.optString("askedCookie"))
                 add(json.getString("url"), json.optString("cookie"), json.optString("authorization"))
@@ -201,10 +210,11 @@ fun languageName(code: String): String {
     return name.replaceFirstChar { it.titlecase(Locale.getDefault()) }
 }
 
+/** The number and its unit stay on one line. */
 fun readableSize(bytes: Long): String = when {
-    bytes >= 1_000_000_000 -> String.format(Locale.US, "%.1f GB", bytes / 1e9)
-    bytes >= 1_000_000 -> "${bytes / 1_000_000} MB"
-    else -> "${(bytes / 1000).coerceAtLeast(1)} KB"
+    bytes >= 1_000_000_000 -> String.format(Locale.US, "%.1f\u00a0GB", bytes / 1e9)
+    bytes >= 1_000_000 -> "${bytes / 1_000_000}\u00a0MB"
+    else -> "${(bytes / 1000).coerceAtLeast(1)}\u00a0KB"
 }
 
 /** "2 h 28 min", "14 min" or "40 s". */

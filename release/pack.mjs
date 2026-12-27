@@ -1,9 +1,9 @@
-// Makes the files that Visor on the phone looks for: version.json, the whole app, and one small file for each
+// Makes the files that Oriel on the phone looks for: version.json, the whole app, and one small file for each
 // earlier version that holds only what changed. Updates.kt reads them.
 //
-// The files are named after the app: visor-whole.update for Visor.apk.
+// The files are named after the app: oriel-whole.update for Oriel.apk.
 //
-//   node release/pack.mjs <Visor.apk> <code> <name> <folder for the files> <notes.txt> [<code>=<earlier.apk> ...]
+//   node release/pack.mjs <Oriel.apk> <code> <name> <folder for the files> <notes.txt> [<code>=<earlier.apk> ...]
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';

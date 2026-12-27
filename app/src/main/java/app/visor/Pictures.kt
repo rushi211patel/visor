@@ -1,6 +1,7 @@
 package app.visor
 
 import android.content.ContentValues
+import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -11,7 +12,6 @@ import android.util.LruCache
 import androidx.core.graphics.scale
 import androidx.media3.common.C
 import androidx.media3.exoplayer.offline.Download
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.inspector.MetadataRetriever
 import androidx.media3.inspector.frame.FrameExtractor
 import com.google.common.util.concurrent.FutureCallback
@@ -29,6 +29,8 @@ object Pictures {
     private val missing = mutableSetOf<String>()
     /** One thread for writing and removing stills, so that the screen never waits and nothing overtakes anything. */
     private val disk = Executors.newSingleThreadExecutor()
+    /** The screen that shows these stills, to hear of one that is written while it is in view. */
+    var onNew: (() -> Unit)? = null
     /** Saved films whose still and length were already looked for since the app started. */
     private val seen = mutableSetOf<String>()
 
@@ -64,7 +66,7 @@ object Pictures {
     fun keep(of: String, picture: Bitmap) { if (write(of, picture)) changed(of) }
 
     /** Like [keep], on a thread of its own. [done] hears on the screen's thread that there is a new still. */
-    fun keepLater(of: String, picture: Bitmap, done: () -> Unit = {}) = disk.execute { if (write(of, picture)) App.context.mainExecutor.execute { changed(of); done() } }
+    fun keepLater(of: String, picture: Bitmap, done: () -> Unit = {}) = disk.execute { if (write(of, picture)) App.context.mainExecutor.execute { changed(of); done(); onNew?.invoke() } }
 
     private fun write(of: String, picture: Bitmap): Boolean {
         if (isDark(picture)) return false
@@ -77,7 +79,7 @@ object Pictures {
         missing -= of
     }
 
-    /** A picture that the user asked to keep, as a photo in Pictures/Visor. [done] hears on the screen's thread whether it was written. */
+    /** A picture that the user asked to keep, as a photo in Pictures/Oriel. [done] hears on the screen's thread whether it was written. */
     fun keepInGallery(picture: Bitmap, title: String, done: (Boolean) -> Unit) = disk.execute {
         val resolver = App.context.contentResolver
         var made: Uri? = null
@@ -85,7 +87,7 @@ object Pictures {
             val entry = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, galleryName(title))
                 put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Visor/")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Oriel/")
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
             val place = resolver.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), entry)!!
@@ -122,8 +124,42 @@ object Pictures {
         loaded.evictAll()
     }
 
+    private val shaping = mutableSetOf<String>()
+    /** How many shapes are being read now. */
+    var shapesBeingRead = 0
+        private set
+
+    /**
+     * Notes whether a saved film stands upright, so that the player can turn to it before the film has loaded. Else a tall
+     * one would open sideways the first time, and turn a moment later. Reads only what is on the phone.
+     */
+    fun noteShape(download: Download) {
+        val id = download.request.id
+        if (Memory.knowsShape(id)) return
+        val video = Video.from(download.request.data)
+        if (video.isAudio || Downloads.of(id) == null || !shaping.add(id)) return
+        val reader = MetadataRetriever.Builder(App.context, download.request.toMediaItem()).setMediaSourceFactory(sources(download)).build()
+        shapesBeingRead++
+        reader.retrieveTrackGroups().then { groups ->
+            reader.close()
+            shapesBeingRead--
+            val picture = groups?.let { all -> (0 until all.length).map(all::get).firstOrNull { it.type == C.TRACK_TYPE_VIDEO }?.getFormat(0) }
+            if (picture == null || picture.width <= 0 || picture.height <= 0) return@then
+            // Phones film upright by storing the picture wide and saying to turn it.
+            val isTurned = picture.rotationDegrees % 180 != 0
+            val width = picture.width * picture.pixelWidthHeightRatio
+            val height = picture.height.toFloat()
+            Memory.setTall(id, wayFor(if (isTurned) height else width, if (isTurned) width else height) == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT)
+            // It may be asked again after the history was cleared.
+            shaping -= id
+        }
+    }
+
+    private fun sources(download: Download) = mediaSources(App.context, Downloads.source(Video.from(download.request.data)).setUpstreamDataSourceFactory(null), download.request)
+
     /** Looks once for the length and a still of a saved film. Reads only what is on the phone. */
     fun prepare(download: Download, done: () -> Unit) {
+        noteShape(download)
         val id = download.request.id
         // Once for each film since the app started. The list asks again and again.
         if (!seen.add(id)) return
@@ -136,7 +172,7 @@ object Pictures {
             if (file(id).exists()) return disk.execute { if (runCatching { file(id).copyTo(file(SHELF + id), overwrite = true) }.isSuccess) App.context.mainExecutor.execute { changed(SHELF + id) } }
         }
         val item = download.request.toMediaItem()
-        val sources = DefaultMediaSourceFactory(App.context).setDataSourceFactory(Downloads.source(video).setUpstreamDataSourceFactory(null))
+        val sources = sources(download)
         val reader = MetadataRetriever.Builder(App.context, item).setMediaSourceFactory(sources).build()
         reader.retrieveDurationUs().then { found ->
             reader.close()

@@ -30,7 +30,7 @@ import app.visor.databinding.VideosBinding
 import app.visor.databinding.ViewOptionsBinding
 import java.util.Date
 
-/** The screen with all videos to watch without a website: the ones saved in Visor, and the ones that are on the phone anyway. */
+/** The screen with all videos to watch without a website: the ones saved in Oriel, and the ones that are on the phone anyway. */
 class Videos(private val view: VideosBinding, private val row: PickedRowBinding, private val activity: ComponentActivity, private val saved: Saved, private val tell: (String) -> Unit) {
     companion object {
         /** Which of the two lists is shown. Stays while the app is open, like the screen itself. */
@@ -54,6 +54,7 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
     private var clips: List<Clip> = emptyList()
     private var shown: List<Clip> = emptyList()
     private var isLoaded = false
+    private var isFailed = false
     private var isStarted = false
     /** Videos of the phone that are picked. The saved list keeps its own. */
     private val clipsPicked = Picked { items.notifyItemRangeChanged(0, items.itemCount, Unit); lay() }
@@ -104,6 +105,7 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
     init {
         view.heading.text = activity.headline(activity.getString(R.string.your), activity.getString(R.string.videos_word))
         view.phone.layoutManager = grid
+        onNewWidth(view.phone) { grid.spanCount = columns(view.phone) }
         view.phone.itemAnimator = null
         view.phone.adapter = items
         saved.onEmpty = ::lay
@@ -124,7 +126,7 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
         }
         view.partSaved.setOnClickListener { switchTo(false) }
         view.partPhone.setOnClickListener { switchTo(true) }
-        view.askYes.setOnClickListener { ask() }
+        view.askYes.setOnClickListener { if (isFailed) load() else ask() }
         view.askFile.setOnClickListener { openFile() }
         view.sort.setOnClickListener { chooseOrder() }
         view.find.setOnClickListener { showSearch(!view.search.root.isVisible) }
@@ -139,9 +141,18 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
     }
 
     fun start() { isStarted = true; saved.show = show; switchTo(isPhone) }
+    /** The saved list with nothing left out, so that what was just saved is in sight. */
+    fun reveal() {
+        show = Library.Show.ALL
+        saved.show = show
+        folder = null
+        showSearch(false)
+        if (isStarted) { switchTo(false); fill(fromTop = true) } else isPhone = false
+    }
+
     fun stop() {
         isStarted = false; clipsPicked.clear(); saved.picked.clear(); saved.stop()
-        // Visor was left and has locked: nothing private may still be drawn when it comes back.
+        // Oriel was left and has locked: nothing private may still be drawn when it comes back.
         if (PrivateLock.isLocked) saved.relist()
     }
 
@@ -177,7 +188,8 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
         view.free.isVisible = !isPhone || hasClips
         fun found(count: Int, size: Long) = "${videosWord(count)} · ${readableSize(size)}"
         view.free.text = when {
-            isPhone -> if (shown.isEmpty()) "No videos found" else found(shown.size, shown.sumOf { it.size })
+            // The whole list is counted on its tab already.
+            isPhone -> if (shown.isEmpty()) "No videos found" else if (shown.size == clips.size) readableSize(shown.sumOf { it.size }) else found(shown.size, shown.sumOf { it.size })
             saved.isNothingFound -> "No videos found"
             saved.query.isNotBlank() && saved.shown.isNotEmpty() -> found(saved.shown.size, saved.shown.sumOf { it.bytesDownloaded })
             else -> listOfNotNull(saved.bytes.takeIf { it > 0 }?.let { "${readableSize(it)} used" }, readableSize(Downloads.freeSpace).replace(Regex("""\.\d"""), "") + " free").joinToString(" · ")
@@ -196,7 +208,7 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
             // Android has a bin for videos from version 11.
             row.delete.isVisible = !isPhone || Build.VERSION.SDK_INT >= 30
             // The button says what it is about to do, before it is tapped.
-            row.deleteLabel.text = "Delete ${videosWord(picked.size)}"
+            row.deleteLabel.text = if (isPhone) "Move ${videosWord(picked.size)} to the bin" else "Delete ${videosWord(picked.size)}"
             row.delete.contentDescription = row.deleteLabel.text
         }
         if (picking != wasPicking) {
@@ -223,15 +235,19 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
         if (access == PhoneVideos.Access.NONE) {
             view.askTitle.text = "Watch your own videos here"
             view.askDetail.text = Privacy.asking()
+        } else if (isFailed) {
+            view.askTitle.text = "Could not load your videos"
+            view.askDetail.text = "Your videos are still on your phone."
         } else {
             view.askTitle.text = "No videos yet"
-            view.askDetail.text = if (access == PhoneVideos.Access.SOME) "You have not picked any videos for Visor." else "Videos from your camera, chats and downloads appear here."
+            view.askDetail.text = if (access == PhoneVideos.Access.SOME) "You have not picked any videos for Oriel." else "Videos from your camera, chats and downloads appear here."
         }
-        view.askYes.isVisible = access != PhoneVideos.Access.ALL
-        view.askYes.setText(if (access == PhoneVideos.Access.SOME) R.string.pick_more else R.string.show_mine)
+        val isRetry = isFailed && access != PhoneVideos.Access.NONE
+        view.askYes.isVisible = isRetry || access != PhoneVideos.Access.ALL
+        view.askYes.setText(if (isRetry) R.string.retry else if (access == PhoneVideos.Access.SOME) R.string.pick_more else R.string.show_mine)
     }
 
-    // What Android lets Visor see
+    // What Android lets Oriel see
 
     private fun ask() = permission.launch(PhoneVideos.permissions)
 
@@ -245,7 +261,7 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
         load()
         if (PhoneVideos.access(activity) != PhoneVideos.Access.NONE || activity.shouldShowRequestPermissionRationale(PhoneVideos.permissions[0])) return
         // After two refusals, Android no longer asks. Then only its settings help.
-        val sheet = Sheet(activity, "Android did not open your videos", "If you want them here, allow \"Photos and videos\" for Visor in Android's settings. Opening a single file works without it.")
+        val sheet = Sheet(activity, "Android did not open your videos", "If you want them here, allow \"Photos and videos\" for Oriel in Android's settings. Opening a single file works without it.")
         sheet.show(listOf(
             Row("Android's settings", "Permissions, then Photos and videos", R.drawable.ic_settings, onClick = { sheet.close(); runCatching { activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${activity.packageName}"))) } }),
             Row("Open a file", icon = R.drawable.ic_folder, onClick = { sheet.close(); openFile() }),
@@ -259,7 +275,10 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
         PhoneVideos.load { list -> if (!activity.isDestroyed) show(list) }
     }
 
-    fun show(list: List<Clip>) {
+    fun show(list: List<Clip>?) {
+        isFailed = list == null
+        // What was listed before stays, when a later reading fails.
+        if (list == null) { isLoaded = true; return lay() }
         clips = list
         isLoaded = true
         // A film that was watched before is listed under Home by the same name, also after it was renamed elsewhere.
@@ -336,7 +355,7 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
 
     /** [fromTop] after a new order, folder or search: what is first now has to be seen. The list moves once it has been put in order. */
     private fun fill(fromTop: Boolean = false) {
-        grid.spanCount = columns(activity.resources.configuration.screenWidthDp)
+        grid.spanCount = columns(view.phone)
         val typed = view.search.text.text.toString()
         shown = PhoneVideos.pick(clips, folder, if (isPhone) typed else "", Memory.order).filter { Library.shows(show, it.key) }
         if (Memory.isReversed) shown = shown.asReversed()
@@ -359,7 +378,7 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
     /** Which videos are shown, how they lie, and in which order. */
     private fun chooseOrder() {
         val isPicked = isPhone && PhoneVideos.access(activity) == PhoneVideos.Access.SOME
-        val sheet = Sheet(activity, "Sort and view", if (isPicked) "Visor sees only the videos you picked." else "")
+        val sheet = Sheet(activity, "Sort and view", if (isPicked) "Oriel sees only the videos you picked." else "")
         val options = ViewOptionsBinding.inflate(activity.layoutInflater)
         // Two lines of two, so that each name fits also with large text.
         val lines = listOf(options.shows, options.moreShows)
@@ -396,7 +415,6 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
         list()
     }
 
-    private fun columns(width: Int) = if (Memory.isGrid) (width / 170).coerceAtLeast(2) else (width / 360).coerceAtLeast(1)
 
     // One video
 
@@ -409,11 +427,14 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
     private fun playFile(uri: Uri) {
         // Without this, the film could not continue after the phone was restarted.
         runCatching { activity.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-        PlayerActivity.open(activity, itemFor(activity, uri) ?: return tell("This list holds no web addresses that Visor can play."))
+        PlayerActivity.open(activity, itemFor(activity, uri) ?: return tell("This list holds no web addresses that Oriel can play."))
     }
 
+    /** Null where the phone does not know when a video came, in place of the first day of 1970. */
+    private fun addedOn(clip: Clip) = clip.added.takeIf { it > 0 }?.let { DateFormat.getMediumDateFormat(activity).format(Date(it)) }
+
     private fun more(clip: Clip) {
-        val sheet = Sheet(activity, clip.title, listOf(clip.describe(), DateFormat.getMediumDateFormat(activity).format(Date(clip.added))).joinToString(" · ")).setPicture(PhoneVideos.still(clip.uri))
+        val sheet = Sheet(activity, clip.title, listOfNotNull(clip.describe(), addedOn(clip)).filter { it.isNotEmpty() }.joinToString(" · ")).setPicture(PhoneVideos.still(clip.uri))
         sheet.show(listOfNotNull(
             Row("Play", icon = R.drawable.ic_play, onClick = { sheet.close(); play(clip) }),
             if (Memory.position(clip.key) > 0) Row("Start over", icon = R.drawable.ic_reload, onClick = { sheet.close(); Memory.setPosition(clip.key, 0); play(clip) }) else null,
@@ -436,7 +457,7 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
             sheet.close()
             if (isCopy) {
                 if (clip.size > Downloads.freeSpace) return tell("There is not enough free space for a copy.")
-                tell("Copying… Keep Visor open.")
+                tell("Copying… Keep Oriel open.")
                 PhoneVideos.copy(clip, path) { isDone ->
                     if (activity.isDestroyed) return@copy
                     tell(if (isDone) "Copied to ${path.trimEnd('/')}" else "It could not be copied.")
@@ -494,7 +515,7 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
         "Size" to clip.size.takeIf { it > 0 }?.let(::readableSize),
         "Quality" to clip.height.takeIf { it > 0 }?.let { "${it}p" },
         "Format" to formatName(clip.type),
-        "Added on" to DateFormat.getMediumDateFormat(activity).format(Date(clip.added)),
+        "Added on" to addedOn(clip),
         "Folder" to clip.folder,
     )
 
@@ -531,7 +552,9 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
             PhoneVideos.paint(clip.uri, picture)
             title.text = clip.title
             // A card of the grid is narrow, and the folder is named in the line above the videos.
-            detail.text = if (Memory.isGrid) listOfNotNull(if (clip.height > 0) "${clip.height}p" else null, if (clip.size > 0) readableSize(clip.size) else null).joinToString(" · ") else clip.describe()
+            detail.text = if (Memory.isGrid) listOfNotNull(if (clip.height > 0) "${clip.height}p" else null, if (clip.size > 0) readableSize(clip.size) else null).joinToString(" · ")
+                // In one folder, every line would end with the same name.
+                else (if (folder == null) clip else clip.copy(folder = "")).describe()
             detail.signs(activity.getColor(R.color.soft), isPrivate = false, isFavourite = Memory.isFavourite(clip.key))
             length?.text = android.text.format.DateUtils.formatElapsedTime(clip.length / 1000).removePrefix("0")
             length?.isVisible = clip.length > 0
@@ -550,30 +573,51 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
     }
 }
 
-/** What Visor tells about what it can see. It differs, because Android did not always have a permission for videos alone. */
+/** What Oriel tells about what it can see. It differs, because Android did not always have a permission for videos alone. */
 object Privacy {
-    fun asking(version: Int = Build.VERSION.SDK_INT) = "From your camera, chats and downloads, with everything Visor's player can do. Android will ask you first. " +
-        (if (version >= 33) "Visor then sees your videos only, no photos or other files. " else "This Android can only allow photos, music and videos together; Visor opens the videos and nothing else. ") +
+    fun asking(version: Int = Build.VERSION.SDK_INT) = "From your camera, chats and downloads, with everything Oriel's player can do. Android will ask you first. " +
+        (if (version >= 33) "Oriel then sees your videos only, no photos or other files. " else "This Android can only allow photos, music and videos together; Oriel opens the videos and nothing else. ") +
         "They never leave your phone, and websites cannot see them."
 
-    fun closed(version: Int = Build.VERSION.SDK_INT) = "Contacts, messages, location, camera, microphone and other apps are closed to Visor, and to every website in it. " +
+    fun closed(version: Int = Build.VERSION.SDK_INT) = "Contacts, messages, location, camera, microphone and other apps are closed to Oriel, and to every website in it. " +
         (if (version >= 33) "So are your photos and documents. A website gets a file only when you pick it yourself."
-        else "A website gets a file only when you pick it yourself. If you show Visor your videos, this Android also lets it read photos and music; Visor does not open them.")
+        else "A website gets a file only when you pick it yourself. If you show Oriel your videos, this Android also lets it read photos and music; Oriel does not open them.")
 }
 
-/** Another app, such as the phone's files, opens a video with Visor. This hands it to the player and is gone. */
+/** Another app, such as the phone's files, opens a video with Oriel. This hands it to the player and is gone. */
 class OpenActivity : android.app.Activity() {
     override fun onCreate(state: android.os.Bundle?) {
         super.onCreate(state)
-        val uri = intent?.data
-        // Only what the other app may give away, never something from inside Visor.
-        if (intent?.action == Intent.ACTION_VIEW && uri?.scheme == "content" && !uri.authority.orEmpty().startsWith(packageName)) {
-            // Android lets Visor read it only this time, so there is nothing to continue later. Videos in the phone's own list are the exception.
+        // Opened with Oriel, or shared to it.
+        val isShared = intent?.action == Intent.ACTION_SEND
+        @Suppress("DEPRECATION")
+        val uri = if (isShared) intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) else intent?.data?.takeIf { intent.action == Intent.ACTION_VIEW }
+        // Only what the other app may give away, never something from inside Oriel.
+        if (uri?.scheme == "content" && !uri.authority.orEmpty().startsWith(packageName)) {
+            // Android lets Oriel read it only this time, so there is nothing to continue later. Videos in the phone's own list are the exception.
             val isKnown = uri.authority == MediaStore.AUTHORITY && PhoneVideos.access(this) == PhoneVideos.Access.ALL
             val item = itemFor(this, uri, isPrivate = !isKnown)
+            if (item != null && !isKnown && item.list.isEmpty()) item.remembersAs = keptNameFor(this, uri)
             if (item != null) PlayerActivity.open(this, item, uri)
-            else android.widget.Toast.makeText(this, "This list holds no web addresses that Visor can play.", android.widget.Toast.LENGTH_LONG).show()
+            else android.widget.Toast.makeText(this, "This list holds no web addresses that Oriel can play.", android.widget.Toast.LENGTH_LONG).show()
+        } else if (!isShared && (uri?.scheme == "http" || uri?.scheme == "https")) {
+            PlayerActivity.open(this, itemForAddress(uri.toString(), intent.type.orEmpty(), intent.getStringExtra("title")))
         }
         finish()
     }
+}
+
+/**
+ * How many videos stand side by side in [list]. It goes by the room that the list really has: the settings of the screen
+ * can still say sideways for a moment after the player has been left.
+ */
+fun columns(list: View): Int {
+    val width = list.width.takeIf { it > 0 }?.let { (it / list.resources.displayMetrics.density).toInt() } ?: list.resources.configuration.screenWidthDp
+    return if (Memory.isGrid) (width / 170).coerceAtLeast(2) else (width / 360).coerceAtLeast(1)
+}
+
+/** Does [then] once [list] has another width than before, as when the phone is turned. */
+fun onNewWidth(list: View, then: () -> Unit) = list.addOnLayoutChangeListener { _, left, _, right, _, wasLeft, _, wasRight, _ ->
+    // Not in the middle of the layout that tells of it.
+    if (right - left != wasRight - wasLeft) list.post(then)
 }

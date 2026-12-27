@@ -4,6 +4,8 @@ import android.app.UiModeManager
 import android.content.res.Configuration
 import android.os.Build
 import android.view.ContextThemeWrapper
+import android.widget.ScrollView
+import android.widget.TextView
 import android.view.LayoutInflater
 import android.widget.LinearLayout
 import androidx.activity.ComponentActivity
@@ -21,7 +23,7 @@ fun ContextThemeWrapper.wearTheme() {
     applyOverrideConfiguration(Configuration().apply { fontScale = 0f; uiMode = night })
 }
 
-/** Light or dark for all of Visor, and for the websites that have both. */
+/** Light or dark for all of Oriel, and for the websites that have both. */
 fun ComponentActivity.chooseTheme(theme: Memory.Theme) {
     Memory.theme = theme
     Engine.applyTheme()
@@ -34,7 +36,7 @@ fun ComponentActivity.chooseTheme(theme: Memory.Theme) {
     })
 }
 
-/** What can be chosen about Visor, on a page of its own, in groups. */
+/** What can be chosen about Oriel, on a page of its own, in groups. */
 class Settings(
     private val activity: ComponentActivity,
     /** The quality for saving, in words. */
@@ -75,6 +77,8 @@ class Settings(
                 onClick = { chooseHome { fill(); homeChanged() } }))
 
             put(view.videos, Row("Gestures and skipping", "Skips ${Memory.skipSeconds} seconds · " + Memory.Gesture.entries.count(Memory::has).let { if (it == Memory.Gesture.entries.size) "all gestures on" else "$it of ${Memory.Gesture.entries.size} gestures on" }, R.drawable.ic_forward, onClick = { chooseGestures { fill() } }))
+            put(view.videos, Row("Play web videos in Oriel", "Press play on a website and it opens here", R.drawable.ic_play, isOn = Memory.playsInOriel,
+                onClick = { Memory.playsInOriel = !Memory.playsInOriel; fill() }))
             put(view.videos, Row("Play with the screen off", "The sound goes on, with controls on the lock screen", R.drawable.ic_sound, isOn = Memory.playsScreenOff,
                 onClick = { Memory.playsScreenOff = !Memory.playsScreenOff; fill() }))
             put(view.videos, Row("Brightness and volume", "Kept for the next video. Speaker and headphones apart.", R.drawable.ic_sun, isOn = Memory.keepsLevels,
@@ -96,6 +100,7 @@ class Settings(
 
             put(view.data, Row("Back up and restore", "Bookmarks, history and settings in one file", R.drawable.ic_folder, onClick = { sheet.close(); backUp() }))
 
+            put(view.about, Row("Oriel ${BuildConfig.VERSION_NAME}", "Free software under the GNU General Public License 3. Tap for the licences.", R.drawable.ic_shield, onClick = ::showLicences))
             put(view.about, Row("Update yt-dlp", ytdlp ?: "Version ${Extractor.version}. It finds videos on YouTube and other websites.", R.drawable.ic_reload, onClick = {
                 if (!isUpdating) {
                     isUpdating = true
@@ -132,7 +137,7 @@ class Settings(
     }
 
     private fun chooseGestures(done: () -> Unit) {
-        val sheet = Sheet(activity, "Gestures", "For videos in Visor's player.")
+        val sheet = Sheet(activity, "Gestures", "For videos in Oriel's player.")
         val view = SkipLengthBinding.inflate(activity.layoutInflater)
         showChoiceLine(view.lengths, Memory.SKIPS, Memory.skipSeconds, { "$it s" }) { Memory.skipSeconds = it; done() }
         sheet.addAbove(view.root)
@@ -178,12 +183,41 @@ class Settings(
         sheet.add(view.root).show(emptyList())
     }
 
+    /** What Oriel is made of, and the two licence texts that have to come with it. */
+    private fun showLicences() {
+        val sheet = Sheet(activity, "Licences", "Oriel is free software under the GNU General Public License 3, without any warranty.")
+        fun read(title: String, file: String) = Row(title, "Read the licence", R.drawable.ic_text, onClick = {
+            val words = TextView(activity).apply {
+                setTextAppearance(R.style.Text_Body)
+                textSize = 13f
+                val edge = (20 * resources.displayMetrics.density).toInt()
+                setPadding(edge, 0, edge, edge)
+                text = reflow(activity.assets.open(file).bufferedReader().use { it.readText() })
+            }
+            Sheet(activity, title).show(ScrollView(activity).apply { addView(words) }, activity.resources.displayMetrics.heightPixels * 2 / 3)
+        })
+        fun part(name: String, licence: String) = Row(name, licence)
+        sheet.show(listOf(
+            read("GNU GPL 3.0", "GPL-3.0.txt"),
+            read("Urbanist font: Open Font License", "urbanist-license.txt"),
+            part("NextLib with FFmpeg", "GPL 3.0"),
+            part("uBlock Origin, from Mozilla's store", "GPL 3.0"),
+            part("GeckoView", "Mozilla Public License 2.0"),
+            part("Media3, AndroidX and OkHttp", "Apache 2.0"),
+            part("yt-dlp", "Unlicense, with yt-dlp-ejs (Unlicense, MIT, ISC)"),
+            part("Chaquopy, Python and certifi", "MIT, PSF and MPL 2.0"),
+        ))
+    }
+
     private fun themeName(theme: Memory.Theme) = when (theme) { Memory.Theme.SYSTEM -> "System"; Memory.Theme.LIGHT -> "Light"; Memory.Theme.DARK -> "Dark" }
 
     private fun startName(start: Memory.Start) = when (start) { Memory.Start.RESUME -> "Resume"; Memory.Start.BEGINNING -> "Start over"; Memory.Start.ASK -> "Ask me" }
 
     private fun <T> choices(into: LinearLayout, all: List<T>, chosen: T, name: (T) -> String, choose: (T) -> Unit) = showChoiceLine(into, all, chosen, name, choose)
 }
+
+/** Licence files are wrapped by hand for a wide page. A full line runs on into the next; headings, rules and blank lines stay. */
+fun reflow(text: String) = text.lines().joinToString("\n") { it.trim() }.replace(Regex("(?m)(?<=^.{55,200})(?<!-{5})\n(?=.)"), " ")
 
 /** One line of choices, with the one in use in orange. */
 fun <T> showChoiceLine(into: LinearLayout, all: List<T>, chosen: T, name: (T) -> String, choose: (T) -> Unit) {

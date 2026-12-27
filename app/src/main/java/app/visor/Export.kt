@@ -35,7 +35,7 @@ import kotlin.concurrent.thread
 object Export {
     private const val COPY = "copy-"
     private const val MEASURE_EVERY = 8_000_000L
-    const val CANCELLED = "Canceled. Nothing was kept."
+    const val CANCELLED = "Cancelled. Nothing was kept."
     private val main = Handler(Looper.getMainLooper())
     private val folder get() = App.context.externalCacheDir ?: App.context.cacheDir
 
@@ -47,7 +47,7 @@ object Export {
         val video = Downloads.video(request)
         val sound = video.sound
         val isOneFile = video.kind == "file" && sound == null && !isSoundOnly
-        // A stream is on the phone three times for a moment: in Visor, as one file, and in the gallery. So is a film in two files.
+        // A stream is on the phone three times for a moment: in Oriel, as one file, and in the gallery. So is a film in two files.
         if (!Downloads.fits(bytes * (if (isOneFile) 1 else 2))) return done("There is not enough free space for a copy.")
         if (isOneFile) {
             val source = Downloads.source(video).setUpstreamDataSourceFactory(null).createDataSource()
@@ -66,13 +66,13 @@ object Export {
             thread {
                 val isJoined = join(App.context, picture, from, copy, saved)
                 main.post {
-                    if (!isJoined) { copy.delete(); done("This video could not be copied. It still plays in Visor.") }
+                    if (!isJoined) { copy.delete(); done("This video could not be copied. It still plays in Oriel.") }
                     else storeCopy(copy, video, request.id, false, isSoundOnly, true, task, placed, done)
                 }
             }
             return
         }
-        val failed = { listOf(copy).forEach { it.delete() }; done(if (task?.isCancelled == true) CANCELLED else "This video could not be copied. It still plays in Visor.") }
+        val failed = { listOf(copy).forEach { it.delete() }; done(if (task?.isCancelled == true) CANCELLED else "This video could not be copied. It still plays in Oriel.") }
         val passes = 1 + others.size
         transform(request, video, language, isSoundOnly, copy, task, 0, passes, failed) { changed ->
             if (others.isEmpty()) return@transform storeCopy(copy, video, request.id, changed, isSoundOnly, video.languages.distinct().size < 2, task, placed, done)
@@ -145,7 +145,7 @@ object Export {
         store(copy.inputStream(), fileName(video.title, if (isSoundOnly) "m4a" else "mp4"), if (isSoundOnly) "audio/mp4" else "video/mp4", isSoundOnly, done = { said ->
             copy.delete()
             // The picture and the sound are only put into another file. If this phone could not do that, it says so.
-            done(if (changed && said != CANCELLED) "$said. Your phone had to convert it, so the original in Visor is better." else said)
+            done(if (changed && said != CANCELLED) "$said. Your phone had to convert it, so the original in Oriel is better." else said)
         }, task = task, expected = copy.length()) {
             // A copy of the sound alone is no copy of the video, so deleting the video still asks first.
             if (!isSoundOnly) { Memory.setCopy(id, it.toString()); Memory.setConverted(id, changed); Memory.setAllSound(id, hasAllSound); keepWords(id, video) }
@@ -170,7 +170,7 @@ object Export {
                     val entry = ContentValues().apply {
                         put(MediaStore.MediaColumns.DISPLAY_NAME, "$name.$language.${file.extension}")
                         put(MediaStore.MediaColumns.MIME_TYPE, when (file.extension) { "srt" -> "application/x-subrip"; "ass", "ssa" -> "text/x-ssa"; else -> "text/vtt" })
-                        put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/Visor")
+                        put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/Oriel")
                     }
                     made = resolver.insert(MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), entry)!!
                     resolver.openOutputStream(made!!)!!.use { to -> file.inputStream().use { it.copyTo(to) } }
@@ -180,7 +180,7 @@ object Export {
         }
     }
 
-    /** Puts a finished file of Visor's own into the gallery. [kept] learns where it is, before [done] hears that it is there. */
+    /** Puts a finished file of Oriel's own into the gallery. [kept] learns where it is, before [done] hears that it is there. */
     fun keepFile(file: File, name: String, type: String, isAudio: Boolean, kept: (Uri) -> Unit, done: (String) -> Unit) =
         store(file.inputStream(), name, type, isAudio, done, file.length(), kept = kept)
 
@@ -260,8 +260,8 @@ object Export {
         task: Work.Task? = null, /** How long it is likely to be, for the progress. */ expected: Long = 0, kept: (Uri) -> Unit = {}) { thread {
         val (collection, folder) = when (isAudio) {
             null -> MediaStore.Downloads.EXTERNAL_CONTENT_URI to Environment.DIRECTORY_DOWNLOADS
-            true -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI to "${Environment.DIRECTORY_MUSIC}/Visor"
-            false -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI to "${Environment.DIRECTORY_MOVIES}/Visor"
+            true -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI to "${Environment.DIRECTORY_MUSIC}/Oriel"
+            false -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI to "${Environment.DIRECTORY_MOVIES}/Oriel"
         }
         val files = App.context.contentResolver
         val values = ContentValues().apply {

@@ -14,7 +14,13 @@ object Found {
     /** Subtitles of the page, with the frame they are in and the ones around it, and when they turned up. */
     private class Words(val subtitle: Subtitle, val frames: Set<Int>, val at: Long)
 
+    /** What someone plays on the page itself right now. A [duration] of 0 has no end. */
+    private class Watching(val url: String, val duration: Long, val position: Long, val time: Long)
+
     private class Page(var url: String = "") {
+        var watching: Watching? = null
+        /** The lengths, in seconds, of the films that have gone into Oriel's player from this page. Each goes by itself only once. */
+        val handedOver = mutableSetOf<Long>()
         /** By address, in the order in which the page has them. */
         val words = LinkedHashMap<String, Words>()
         /** The picture of each frame's video. */
@@ -31,13 +37,21 @@ object Found {
         var player: String? = null
         /** What yt-dlp found for this page. */
         var offered: Video? = null
+        /** The page went on to another address without loading anew, so its title and its picture may still be the earlier ones. */
+        var isMoved = false
     }
 
-    /** What a page without a video for Visor has to say about that. */
+    /** What a page without a video for Oriel has to say about that. */
     enum class Note { NONE, PROTECTED, UNKNOWN }
 
     private const val SMALLEST_FILE = 200_000L
+    /** What is shorter is taken for an advert or a clip, and stays on its page. */
+    private const val SHORTEST_FILM = 60_000L
+    /** How long a film that started on the page is waited for, until the finder has it too. */
+    private const val WAITS = 15_000L
     private const val PAGES_KEPT = 10
+    /** Long enough to be the number of one video, not a year or a page of results. */
+    private val NUMBER = Regex("[0-9]{5,}")
     private val pages = HashMap<Int, Page>()
     /** Earlier pages of each tab, for when the user goes back. */
     private val earlier = HashMap<Int, List<Page>>()
@@ -50,11 +64,12 @@ object Found {
         val url = message.optString("url")
         when (message.optString("event")) {
             "page" -> when {
-                message.optBoolean("isSame") -> page.url = withoutPart(url)
+                message.optBoolean("isSame") -> { page.url = withoutPart(url); page.isMoved = true }
                 // The page changed without loading anew. What it asked for just before that belongs to what it shows now.
                 message.has("since") -> page.entries.filter { it.at >= message.getLong("since") }.let { fresh ->
                     page.entries.removeAll(fresh)
                     open(tab, Page(withoutPart(url, isApp = true)).also { next ->
+                        next.isMoved = true
                         earlierOf(tab, next.url)?.let { next.entries += it.entries; next.same += it.same; next.words += it.words; next.posters += it.posters; next.offered = it.offered }
                         fresh.asReversed().forEach { add(next, it) }
                         next.words += page.words.filterValues { it.at >= message.getLong("since") }
@@ -80,6 +95,7 @@ object Found {
             "looking" -> page.looking += url
             "looked" -> page.looking -= url
             "about" -> learn(page, message)
+            "watching" -> page.watching = Watching(url, message.optLong("duration"), message.optLong("position"), System.currentTimeMillis())
             "locked" -> {
                 page.isLocked = true
                 page.entries.replaceAll { if (it.video.kind != "file" && message.optInt("frame") in it.frames) it.with(it.video.copy(isProtected = true)) else it }
@@ -120,7 +136,7 @@ object Found {
         val same = page.entries.filter { it.video.url == video.url || it.video.kind == "file" && video.kind == "file" && it.video.size > 0 && it.video.size == video.size && it.video.fileName == video.fileName && way(it.video) == way(video) }
         page.entries.removeAll(same)
         // The website hands it over again, which says nothing new about how long it is.
-        page.entries.add(0, entry.with(video.copy(heights = video.heights.ifEmpty { same.firstOrNull { it.video.kind == video.kind }?.video?.heights.orEmpty() }, duration = video.duration.takeIf { it > 0 } ?: same.maxOfOrNull { it.video.duration } ?: 0, versions = video.versions.ifEmpty { same.firstOrNull()?.video?.versions.orEmpty() }), entry.isPreview && same.all { it.isPreview }))
+        page.entries.add(0, entry.with(video.copy(heights = video.heights.ifEmpty { same.firstOrNull { it.video.kind == video.kind }?.video?.heights.orEmpty() }, duration = video.duration.takeIf { it > 0 } ?: same.maxOfOrNull { it.video.duration } ?: 0, versions = video.versions.ifEmpty { same.firstOrNull()?.video?.versions.orEmpty() }, isTall = video.isTall || same.any { it.video.isTall }), entry.isPreview && same.all { it.isPreview }))
         joinParts(page)
     }
 
@@ -165,7 +181,7 @@ object Found {
         val entry = page.entries[index]
         val length = message.optLong("duration")
         val height = message.optInt("height")
-        val video = entry.video.copy(duration = if (length > 0) length else entry.video.duration, heights = if (entry.video.kind == "file" && entry.video.heights.isEmpty() && height > 0) listOf(height) else entry.video.heights)
+        val video = entry.video.copy(duration = if (length > 0) length else entry.video.duration, heights = if (entry.video.kind == "file" && entry.video.heights.isEmpty() && height > 0) listOf(height) else entry.video.heights, isTall = entry.video.isTall || message.optBoolean("isTall"))
         page.entries[index] = entry.with(video, message.optBoolean("isPreview"))
     }
 
@@ -184,13 +200,54 @@ object Found {
                 sound = sound?.let { Sound(it.video.url, it.video.size, it.video.type) }, isSilent = entry.video.isSilent && sound == null)
         }
         val longest = videos.maxOfOrNull { it.duration } ?: 0
-        val offered = page.offered ?: return sorted(videos, longest)
-        return listOf(offered) + sorted(videos.filter { it.url != offered.url }, longest)
+        val inOrder = theOpenOne(page, sorted(videos, longest))
+        val offered = page.offered ?: return inOrder
+        return listOf(offered) + inOrder.filter { it.url != offered.url }
+    }
+
+    /**
+     * A page that shows one video after another keeps the earlier ones. Where its address ends in a number that a video's
+     * address has too, as ".../video/camera-7100983/" and ".../7100983-uhd.mp4", that video is the one that is open. It comes
+     * first, and after the page has moved on it does not wear a picture that may belong to another. Where no address says
+     * which is open and there are several files, the page's one picture is given to none of them.
+     */
+    private fun theOpenOne(page: Page, videos: List<Video>): List<Video> {
+        val number = NUMBER.findAll(page.url.substringAfter("://").substringAfter('/', "").substringBefore('?')).lastOrNull()?.value ?: return unshared(videos)
+        val itsOwn = Regex("(?<![0-9])$number(?![0-9])")
+        val (open, others) = videos.partition { itsOwn.containsMatchIn(it.url) }
+        if (open.isEmpty()) return unshared(videos)
+        return open.map { if (!page.isMoved || itsOwn.containsMatchIn(it.poster)) it else it.copy(poster = "") } + others
+    }
+
+    /**
+     * A list of videos has one picture of its own, which is at most one video's. A video that is saved without a picture
+     * gets one from its own film.
+     */
+    private fun unshared(videos: List<Video>): List<Video> {
+        val files = videos.filter { it.kind == "file" && !it.isAudio }
+        val shared = files.groupingBy { it.poster }.eachCount().filter { (poster, count) -> poster.isNotEmpty() && count > 1 }.keys
+        return videos.map { if (it.kind == "file" && it.poster in shared) it.copy(poster = "") else it }
     }
 
     private fun sorted(videos: List<Video>, longest: Long): List<Video> {
         return videos.sortedWith(compareBy<Video> { it.isSilent }.thenBy { !it.live && it.duration in 1 until longest / 3 }.thenBy { it.kind == "file" }
             .thenByDescending { if (it.kind == "file") it.size else (it.offered.firstOrNull() ?: 0).toLong() })
+    }
+
+    /** The name of the video at [url] as the address of its page in [tab] says it, for a page whose title may be an earlier one's. */
+    fun nameOpen(tab: Int, url: String): String? = pages[tab]?.takeIf { it.isMoved }?.let { nameInAddress(it.url, url) }
+
+    /**
+     * The name of a video that is in the address of its page, as "A candle by a book" in ".../a-candle-by-a-book-38609497/".
+     * Such a website keeps the title of its list while one video after another is opened, and all of them would be called the same.
+     */
+    fun nameInAddress(page: String, video: String): String? {
+        val last = page.substringBefore('?').substringBefore('#').trimEnd('/').substringAfterLast('/')
+        val number = NUMBER.findAll(last).lastOrNull()?.takeIf { it.range.last == last.lastIndex }?.value ?: return null
+        if (!Regex("(?<![0-9])$number(?![0-9])").containsMatchIn(video)) return null
+        val words = last.dropLast(number.length).split('-', '_').filter { it.isNotBlank() }
+        // One or two words are a kind of page more often than a name.
+        return words.takeIf { it.size >= 3 }?.joinToString(" ")?.replaceFirstChar(Char::uppercaseChar)
     }
 
     /**
@@ -204,6 +261,26 @@ object Found {
             it.video.kind == "file" && it.video.isAudio && !it.isPreview && !it.video.isProtected && it.frames.firstOrNull() == picture.frames.firstOrNull() &&
                 Network.site(it.video.host) == website && (length == 0L || it.video.duration == 0L || abs(length - it.video.duration) < 2000)
         }
+    }
+
+    /**
+     * The one of [videos] that someone has just started on the page in [tab], and where it is there, for Oriel's player to go
+     * on with. Null when nothing was started, when it is not surely one of them, and after it was handed out once.
+     */
+    fun takeWatched(tab: Int, videos: List<Video>, now: Long = System.currentTimeMillis()): Pair<Video, Long>? {
+        val page = pages[tab] ?: return null
+        val seen = page.watching ?: return null
+        val isLive = seen.duration == 0L
+        if (now - seen.time > WAITS || !isLive && seen.duration < SHORTEST_FILM || hasProtected(tab)) return null
+        val video = when {
+            seen.url.startsWith("http") -> videos.firstOrNull { video -> video.url == seen.url || video.asked == seen.url || video.versions.any { it.url == seen.url } }
+            isLive -> videos.singleOrNull { it.live }
+            // A script feeds the page's player. The stream that is as long is the one, or the only stream, while nobody knows how long it is.
+            else -> videos.firstOrNull { (it.kind != "file" || it.url == page.offered?.url) && abs(it.duration - seen.duration) < 2000 }
+                ?: videos.singleOrNull()?.takeIf { it.kind != "file" && it.duration == 0L }
+        } ?: return null
+        page.watching = null
+        return if (page.handedOver.add(seen.duration / 1000)) video to seen.position else null
     }
 
     /** What yt-dlp found for the page at [address] in [tab]. It comes before everything that the finder saw. */
@@ -221,7 +298,7 @@ object Found {
     /** Whether a better quality of [video] may still turn up. */
     fun isLooking(tab: Int, video: Video) = pages[tab]?.looking?.run { video.url in this || video.asked in this } == true
 
-    /** Whether the page in [tab] has a video that Visor can play. */
+    /** Whether the page in [tab] has a video that Oriel can play. */
     fun isReady(tab: Tab) = !tab.isHome && !Services.isProtected(tab.host) && of(tab.number).isNotEmpty()
 
     /** Why there is nothing to play or save here, once the page has shown that it does have a video. */

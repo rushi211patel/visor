@@ -6,7 +6,7 @@ plugins {
 // Every published build gets the next number. A build on the laptop is number 1 and does not look for updates.
 val number = providers.gradleProperty("visor.build").getOrElse("1").toInt()
 val updates = providers.gradleProperty("visor.updates").getOrElse("")
-// Visor is called 1.12, Visor Test is called Test 12.
+// Oriel is called 1.12, Oriel Test is called Test 12.
 val called = providers.gradleProperty("visor.name").getOrElse("1.$number")
 // Phones have the first kind of chip. The virtual phone that runs the tests has "x86_64".
 val chip = providers.gradleProperty("visor.chip").getOrElse("arm64-v8a")
@@ -14,6 +14,8 @@ val keyFile = providers.environmentVariable("VISOR_KEY_FILE").orNull
 
 android {
     namespace = "app.visor"
+    // The licence texts go along with the app, as they ask.
+    sourceSets.getByName("main").assets.srcDir(rootProject.file("licenses"))
     compileSdk { version = release(37) { minorApiLevel = 2 } }
 
     defaultConfig {
@@ -42,7 +44,7 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             signingConfig = signingConfigs.getByName(if (keyFile != null) "visor" else "debug")
         }
-        // "Visor Test": the same as a release, but a phone takes it for another app. So it can be tried next to Visor and removed again.
+        // "Oriel Test": the same as a release, but a phone takes it for another app. So it can be tried next to Oriel and removed again.
         create("trial") {
             initWith(getByName("release"))
             applicationIdSuffix = ".trial"

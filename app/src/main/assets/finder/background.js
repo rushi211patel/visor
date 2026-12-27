@@ -249,6 +249,8 @@ async function check(tab, frame, address, from, isPrivate) {
   }
   if (!found || pages.get(tab) !== page || hasVideo(tab)) return;
   const { height, next, ...video } = found;
+  // Its picture has been asked for, and needs no second look.
+  page.looked.add(found.url);
   show({ tab, frames: framesFrom(tab, frame), ...video, ...(height ? { heights: [height] } : {}), ...(found.url === address ? {} : { asked: address }), referer, agent: navigator.userAgent, isPrivate });
   const later = next && await pictureOf(found, address, { Referer: referer });
   if (later && pages.get(tab) === page) report({ event: 'about', tab, frame, url: found.url, duration: 0, height: later, isPreview: hasPreviewName(address) });
@@ -261,6 +263,17 @@ async function pictureOf({ url, height, next, size }, asked, { Referer, ...own }
   return (await ask(url, question, next))?.height || 0;
 }
 
+/** How high the picture of a film is that the page plays as it is, so that its quality can be named also before its player says. */
+async function measure({ tab, url, type = '', referer, cookie, authorization, heights }) {
+  const page = pageOf(tab);
+  if (heights || type.startsWith('audio/') || page.looked.has(url)) return;
+  page.looked.add(url);
+  const question = { Referer: referer, Cookie: cookie, Authorization: authorization };
+  const found = await ask(url, question);
+  const height = found?.kind === 'file' && await pictureOf(found, url, question);
+  if (height && pages.get(tab) === page) report({ event: 'about', tab, url, duration: 0, height, isPreview: hasPreviewName(url) });
+}
+
 function keepSets(tab, sets) {
   const page = pageOf(tab), isKnown = set => page.sets.some(other => other.map(item => item.url).join() === set.map(item => item.url).join());
   const fresh = sets.filter(set => !isKnown(set));
@@ -271,12 +284,14 @@ function keepSets(tab, sets) {
 }
 
 /** Pages often play a middle quality and name better ones beside it. Only for a video that the page really has does this ask how large they are. */
-async function findVersions({ tab, url, asked, size, type, referer, cookie, authorization }) {
+async function findVersions(video) {
+  const { tab, url, asked, size, type, referer, cookie, authorization } = video;
   const page = pageOf(tab), isIt = item => item.url === url || item.url === asked;
   const set = (page.sets.find(list => list.some(isIt)) || [{ url, height: 0 }]).slice(0, 8);
   const originals = [...page.links].filter(link => !set.some(item => item.url === link) && (isOriginalOf(link, url) || isOriginalOf(link, asked || ''))).slice(0, 3);
   const all = [...set, ...originals.map(link => ({ url: link, height: 0 }))], key = all.map(item => item.url).join(' ');
-  if (all.length < 2 || page.looked.has(key)) return;
+  if (all.length < 2) return measure(video);
+  if (page.looked.has(key)) return;
   page.looked.add(key);
   // Until the answer is here, the app says that something better may still come.
   report({ event: 'looking', tab, url });
@@ -304,6 +319,7 @@ browser.runtime.onMessage.addListener((message, sender) => {
   if (message.returned) pages.set(tab, newPage(message.returned)); else if (isOld(tab, frame, sender.url)) return;
   if (message.locked) report({ event: 'locked', tab, frame });
   if (message.element) follow(tab, frame, message.element);
+  if (message.watching) report({ event: 'watching', tab, url: message.watching.src, duration: Math.round(message.watching.duration * 1000), position: Math.round(message.watching.at * 1000) });
   if (Array.isArray(message.named)) {
     const page = pageOf(tab), links = (message.links || []).filter(link => !page.links.has(link));
     links.forEach(link => page.links.add(link));
@@ -321,7 +337,7 @@ browser.runtime.onMessage.addListener((message, sender) => {
 /** What the page's own player knows about a video. */
 function follow(tab, frame, element) {
   const page = pageOf(tab), isMade = !/^https?:/.test(element.src);
-  report({ event: 'about', tab, frame, url: isMade ? '' : element.src, duration: Math.round(element.duration * 1000), height: element.height, isPreview: isPreview(element) });
+  report({ event: 'about', tab, frame, url: isMade ? '' : element.src, duration: Math.round(element.duration * 1000), height: Math.min(element.width || element.height, element.height), isTall: element.width > 0 && element.width <= element.height, isPreview: isPreview(element) });
   // A script feeds this player, and nothing that it loaded looked like a video.
   if (isMade && !isPreview(element)) setTimeout(() => { if (pages.get(tab) === page && !hasVideo(tab)) report({ event: 'unknown', tab }); }, 5000);
 }

@@ -76,7 +76,9 @@ class SaveButton(
         button.removeCallbacks(tick)
         if (isAway) return
         val now = if (id in starting) null else Downloads.of(id)
-        val percent = now?.percentDownloaded?.toInt()?.coerceIn(0, 100) ?: 0
+        val known = now?.knownPercent()
+        val percent = known ?: 0
+        val soFar = readableSize(now?.bytesDownloaded ?: 0)
         val words = when (now?.state) {
             Download.STATE_QUEUED -> context.getString(R.string.save_queued)
             Download.STATE_STOPPED -> context.getString(if (now.stopReason == NO_WIFI) R.string.save_queued else R.string.save_continue)
@@ -85,8 +87,8 @@ class SaveButton(
             else -> context.getString(if (id in starting) R.string.save_starting else R.string.save)
         }
         // There is no room for a number beside "Continue", where the fill shows how far it got. A screen reader is told.
-        val spoken = if (now?.state == Download.STATE_STOPPED) context.getString(if (now.stopReason == NO_WIFI) R.string.save_for_wifi else R.string.save_paused, percent) else if (now?.state == Download.STATE_DOWNLOADING || now?.state == Download.STATE_RESTARTING) context.getString(R.string.save_running, percent) else words
-        showSaveState(button, label, R.color.white_fill, now?.state, id in starting, percent, words, spoken)
+        val spoken = if (now?.state == Download.STATE_STOPPED) if (now.stopReason == NO_WIFI) context.getString(R.string.save_for_wifi) else if (known == null) words else context.getString(R.string.save_paused, percent) else if (now?.state == Download.STATE_DOWNLOADING || now?.state == Download.STATE_RESTARTING) if (known == null) context.getString(R.string.save_running_unknown, soFar) else context.getString(R.string.save_running, percent) else words
+        showSaveState(button, label, R.color.white_fill, now?.state, id in starting, percent, words, spoken, if (now != null && known == null) soFar else context.getString(R.string.save_part, percent))
         val isMoving = now?.state == Download.STATE_DOWNLOADING || now?.state == Download.STATE_QUEUED || now?.state == Download.STATE_RESTARTING
         if (isMoving && isSeen()) button.postDelayed(tick, 1000)
     }

@@ -27,13 +27,13 @@ object Memory {
     private val store: SharedPreferences by lazy { App.context.getSharedPreferences("memory", Context.MODE_PRIVATE) }
     private val positions: SharedPreferences by lazy { App.context.getSharedPreferences("positions", Context.MODE_PRIVATE) }
 
-    /** [time] is 0 for the websites on the start screen, and for pages that an older version of Visor kept. */
+    /** [time] is 0 for the websites on the start screen, and for pages that an older version of Oriel kept. */
     data class Visit(val url: String, val title: String, val time: Long = 0)
 
     /** The film to continue on the start screen. It says where the film was, never the address of the video itself. */
     data class Film(val title: String, /** The page, the number of the download, or the place on the phone. */ val key: String, val isSaved: Boolean, val position: Long, val length: Long) {
         val isOnPhone get() = key.startsWith("content:")
-        val left get() = if (length > 0) readableTime(length - position) + " left" else ""
+        val left get() = if (length > 0) readableLength(length - position) + " left" else ""
         val part get() = if (length > 0) position.toFloat() / length else 0f
     }
 
@@ -94,6 +94,11 @@ object Memory {
         get() = store.getBoolean("locks_private", false)
         set(value) = store.edit { putBoolean("locks_private", value) }
 
+    /** Whether a film that is started on a website goes on in Oriel's player. */
+    var playsInOriel: Boolean
+        get() = store.getBoolean("in_oriel", true)
+        set(value) = store.edit { putBoolean("in_oriel", value) }
+
     /** Whether a video goes on as sound when the screen goes off. */
     var playsScreenOff: Boolean
         get() = store.getBoolean("screen_off", true)
@@ -114,7 +119,7 @@ object Memory {
         get() = CaptionSize.entries.getOrElse(store.getInt("captions", CaptionSize.NORMAL.ordinal)) { CaptionSize.NORMAL }
         set(value) = store.edit { putInt("captions", value.ordinal) }
 
-    /** The gestures on a video in Visor's player. All are on until one is switched off. */
+    /** The gestures on a video in Oriel's player. All are on until one is switched off. */
     enum class Gesture(val title: String, val detail: String) {
         SKIP("Double tap to skip", "Left or right side of the video"),
         HOLD("Hold for double speed", "While the finger rests on the video"),
@@ -134,9 +139,10 @@ object Memory {
         SHUFFLE("Shuffle", R.drawable.ic_shuffle),
         MUTE("Mute", R.drawable.ic_mute),
         PIP("Small window", R.drawable.ic_pip, "Small\nwindow"),
+        LISTEN("Only listen", R.drawable.ic_listen, "Listen"),
         QUALITY("Quality", R.drawable.ic_settings),
         JUMP("Jump to time", R.drawable.ic_clock, "Jump to\ntime"),
-        BOOKMARKS("Bookmarks and chapters", R.drawable.ic_later, "Bookmarks"),
+        BOOKMARKS("Bookmarks and chapters", R.drawable.ic_bookmark, "Bookmarks"),
         PICTURE("Save this picture", R.drawable.ic_camera, "Save\npicture"),
         ;
         // Up next, turning the screen and saving have places of their own on the player.
@@ -173,6 +179,11 @@ object Memory {
     var captionLanguage: String?
         get() = store.getString("caption_language", null)
         set(value) = store.edit { if (value == null) remove("caption_language") else putString("caption_language", value) }
+
+    /** "Off" was chosen among the subtitles. Until then, a video that asks for its own to be shown gets that. */
+    var isCaptionOff: Boolean
+        get() = store.getBoolean("captions_off", false)
+        set(value) = store.edit { putBoolean("captions_off", value) }
 
     /** The quality for saving: a height in lines, or [ORIGINAL]. */
     var downloadHeight: Int
@@ -266,7 +277,7 @@ object Memory {
         get() = store.getLong("ask_update", 0)
         set(value) = store.edit { putLong("ask_update", value) }
 
-    /** The update that waits until Android lets Visor install it. Android closes the app when that permission changes. */
+    /** The update that waits until Android lets Oriel install it. Android closes the app when that permission changes. */
     var waitingUpdate: Int
         get() = store.getInt("waiting_update", 0)
         set(value) = store.edit(commit = true) { putInt("waiting_update", value) }
@@ -282,7 +293,7 @@ object Memory {
     /** The websites on the start screen. */
     var sites: List<Visit>
         get() = if (store.contains("sites")) read("sites") else listOf(
-            Visit("https://www.mxplayer.in/", "MX Player"), Visit("https://m.youtube.com/", "YouTube"), Visit("https://archive.org/details/feature_films", "Archive"))
+            Visit("https://m.youtube.com/", "YouTube"), Visit("https://archive.org/details/feature_films", "Archive"))
         set(value) = write("sites", value)
 
     /** What is kept to watch later, the newest first. See [Later]. */
@@ -384,7 +395,7 @@ object Memory {
 
     // Videos that have not been played yet
 
-    /** When Visor started to tell new videos apart. */
+    /** When Oriel started to tell new videos apart. */
     val newSince: Long get() = store.getLong("new_since", 0).takeIf { it > 0 } ?: System.currentTimeMillis().also { store.edit { putLong("new_since", it) } }
     fun markSeen(of: String) = positions.edit { putBoolean("seen $of", true) }
     /** A saved video or one of the phone, that came at [added] and has not been played. */
@@ -400,11 +411,23 @@ object Memory {
     fun setProtected(site: String, players: List<String>) = store.edit { putStringSet("protected", protectedPlayers.filterNot { it.substringBefore(' ') == site }.toSet() + players) }
 
     fun position(of: String): Long = positions.getLong(of, 0)
-    fun setPosition(of: String, position: Long) = positions.edit { if (position > 0) putLong(of, position) else remove(of) }
+    fun setPosition(of: String, position: Long) {
+        positions.edit { if (position > 0) putLong(of, position) else remove(of) }
+        placesKept++
+    }
+    /** Goes up whenever a place in a video is kept, so that a screen knows whether what it has drawn is still true. */
+    var placesKept = 0
+        private set
+
+    /** What was chosen for one video. See [Choices]. */
+    fun choices(of: String): Choices = Choices.read(positions.getString("choices $of", null))
+    fun setChoices(of: String, choices: Choices) = positions.edit { choices.write()?.let { putString("choices $of", it) } ?: remove("choices $of") }
 
     /** Whether a video stood upright when it was last played, so that it opens so. Only those are noted, as most are wide. */
     fun isTall(of: String) = positions.getBoolean("tall $of", false)
-    fun setTall(of: String, isTall: Boolean) = positions.edit { if (isTall) putBoolean("tall $of", true) else remove("tall $of") }
+    fun setTall(of: String, isTall: Boolean) = positions.edit { putBoolean("tall $of", isTall) }
+    /** Whether it was ever seen to stand upright or not. */
+    fun knowsShape(of: String) = positions.contains("tall $of")
 
     /** How long a saved film is, in milliseconds. 0 until that is known. */
     fun length(of: String): Long = positions.getLong("length $of", 0)
@@ -424,7 +447,7 @@ object Memory {
         films = emptyList()
         later = emptyList()
         store.edit { remove("desktop_others"); remove("protected"); remove("files") }
-        positions.edit { positions.all.keys.filter { !it.startsWith("length ") && !it.startsWith("trouble ") && !it.startsWith("copy ") && !it.startsWith("converted ") && !it.startsWith("whole sound ") && !it.startsWith("words ") && !it.startsWith("name ") && !it.startsWith("fav ") && !it.startsWith("seen ") && !(it.startsWith("marks ") && !it.startsWith("marks http")) }.forEach(::remove) }
+        positions.edit { positions.all.keys.filter { !it.startsWith("length ") && !it.startsWith("trouble ") && !it.startsWith("copy ") && !it.startsWith("converted ") && !it.startsWith("whole sound ") && !it.startsWith("words ") && !it.startsWith("name ") && !it.startsWith("fav ") && !it.startsWith("seen ") && !(it.startsWith("marks ") && !it.startsWith("marks http")) && !(it.startsWith("choices ") && !it.startsWith("choices http")) }.forEach(::remove) }
     }
 
     // What goes into a backup, and comes back from one. See [Backup].
@@ -432,7 +455,7 @@ object Memory {
     /** The choices that travel to another phone. The lock for private videos is not one: it stays as each phone has it. */
     private val numbers = listOf("theme", "start", "captions", "caption_look", "skip", "sound_style", "height", "text", "order", "saved_order", "search", "parallel", "speed_limit")
     private val words = listOf("audio", "caption_language", "own_search")
-    private val switches get() = listOf("keeps_levels", "charging", "screen_off", "asks_on_data", "desktop", "suggests", "grid", "reversed", "saved_reversed", "time_left") + HomePart.entries.map { "home_$it" } + Gesture.entries.map { "gesture_$it" } + Pin.entries.map { "pin_$it" } + Rule.entries.map { "rule_$it" }
+    private val switches get() = listOf("keeps_levels", "charging", "screen_off", "asks_on_data", "desktop", "suggests", "captions_off", "in_oriel", "grid", "reversed", "saved_reversed", "time_left") + HomePart.entries.map { "home_$it" } + Gesture.entries.map { "gesture_$it" } + Pin.entries.map { "pin_$it" } + Rule.entries.map { "rule_$it" }
 
     fun settings(): Map<String, Any> = store.all.entries.mapNotNull { (key, value) ->
         if (value != null && (key in numbers || key in words || key in switches || key == "desktop_others")) key to (if (value is Set<*>) org.json.JSONArray(value) else value) else null
@@ -457,9 +480,9 @@ object Memory {
     fun restoreVideoMemory(from: Map<String, Any>) = positions.edit {
         from.filterKeys { !positions.contains(it) }.forEach { (key, value) ->
             when {
-                value is String && (key.startsWith("name ") || key.startsWith("marks ")) -> putString(key, value)
+                value is String && (key.startsWith("name ") || key.startsWith("marks ") || key.startsWith("choices ")) -> putString(key, value)
                 value is Boolean && (key.startsWith("fav ") || key.startsWith("done ")) -> putBoolean(key, value)
-                value is Number && !key.startsWith("name ") && !key.startsWith("marks ") -> putLong(key, value.toLong())
+                value is Number && !key.startsWith("name ") && !key.startsWith("marks ") && !key.startsWith("choices ") -> putLong(key, value.toLong())
             }
         }
     }

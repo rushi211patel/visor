@@ -1,4 +1,4 @@
-# Every push to main becomes a new version of Visor. The app on the phone finds it and offers the update.
+# Every push to main becomes a new version of Oriel. The app on the phone finds it and offers the update.
 name: New version
 on:
   push:
@@ -44,8 +44,8 @@ jobs:
 
       - name: Test and check the code
         run: |
-          # The tag "test" is at the last version of Visor Test. The very same files have passed every test on the way there.
-          if git diff --quiet refs/tags/test HEAD; then echo "::notice::Tested already, as Visor Test."; exit 0; fi
+          # The tag "test" is at the last version of Oriel Test. The very same files have passed every test on the way there.
+          if git diff --quiet refs/tags/test HEAD; then echo "::notice::Tested already, as Oriel Test."; exit 0; fi
           node --test tests/*.mjs
           sh gradlew --continue testDebugUnitTest lintDebug
 
@@ -67,22 +67,22 @@ jobs:
           rm "$VISOR_KEY_FILE"
           # Signed with another key, this version would never install as an update.
           signer=$("$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk)
-          grep -qi "SHA-256 digest: $(cat release/key.sha256)" <<< "$signer" || { echo "::error::The app is not signed with Visor's key."; exit 1; }
+          grep -qi "SHA-256 digest: $(cat release/key.sha256)" <<< "$signer" || { echo "::error::The app is not signed with Oriel's key."; exit 1; }
 
       - name: Pack
         run: |
           mkdir out earlier
-          cp app/build/outputs/apk/release/app-release.apk out/Visor.apk
-          # The tag "test" belongs to Visor Test.
+          cp app/build/outputs/apk/release/app-release.apk out/Oriel.apk
+          # The tag "test" belongs to Oriel Test.
           last=$(git describe --tags --match 'v*' --abbrev=0 2>/dev/null || true)
           git log --format=%s ${last:+"$last..HEAD"} -- $(cat release/app-files) > all.txt
           head -5 all.txt > notes.txt
           # Phones on one of the last three versions get only what changed. Older ones get the whole app.
           known=()
           for tag in $(gh release list --exclude-drafts --exclude-pre-releases --limit 3 --json tagName --jq '.[].tagName'); do
-            gh release download "$tag" --pattern Visor.apk --output "earlier/$tag.apk" && known+=("${tag#v}=earlier/$tag.apk")
+            gh release download "$tag" --pattern Oriel.apk --pattern Visor.apk --output "earlier/$tag.apk" && known+=("${tag#v}=earlier/$tag.apk")
           done
-          node release/pack.mjs out/Visor.apk "$NUMBER" "1.$NUMBER" out notes.txt "${known[@]}"
+          node release/pack.mjs out/Oriel.apk "$NUMBER" "1.$NUMBER" out notes.txt "${known[@]}"
 
       - name: Publish
-        run: gh release create "v$NUMBER" out/* --target "$GITHUB_SHA" --title "Visor 1.$NUMBER" --notes-file notes.txt
+        run: gh release create "v$NUMBER" out/* --target "$GITHUB_SHA" --title "Oriel 1.$NUMBER" --notes-file notes.txt

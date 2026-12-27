@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The mark in the status bar. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <group android:scaleX="0.275" android:scaleY="0.275" android:translateX="-1.75" android:translateY="-2.3">
-        <path android:pathData="M20.34 26H79.66L77.56 29.68Q50 36.32 22.44 29.68Z" android:fillColor="#FFFFFFFF" android:strokeColor="#FFFFFFFF" android:strokeWidth="12" android:strokeLineJoin="round" />
-        <path android:pathData="M34.3 50.42Q50 52.58 65.7 50.42L50 77.9Z" android:fillColor="#FFFFFFFF" android:strokeColor="#FFFFFFFF" android:strokeWidth="12" android:strokeLineJoin="round" />
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <group android:scaleX="0.172" android:scaleY="0.172" android:translateX="-5.2" android:translateY="-5.2">
+        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M53.5 90.6A46.5 46.5 0 0 1 146.5 90.6V144.6Q146.5 155.9 135.2 155.9H64.8Q53.5 155.9 53.5 144.6ZM88.98 75.49L125.18 97.79A5.3 5.3 0 0 1 125.18 106.81L88.98 129.11A5.3 5.3 0 0 1 80.90 124.60L80.90 80.00A5.3 5.3 0 0 1 88.98 75.49Z"/>
     </group>
 </vector>

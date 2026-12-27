@@ -31,8 +31,8 @@ import java.util.zip.ZipException
 import kotlin.concurrent.thread
 
 /**
- * Finds a newer Visor where its builds are published, and installs it without a cable.
- * The finished app must match the published checksum, and Android refuses any app that is not signed with Visor's own key.
+ * Finds a newer Oriel where its builds are published, and installs it without a cable.
+ * The finished app must match the published checksum, and Android refuses any app that is not signed with Oriel's own key.
  */
 object Updates {
     enum class Step { REST, GETTING, INSTALLING }
@@ -75,12 +75,12 @@ object Updates {
     /** Empty for an app built on the laptop, which has no place to look. */
     val isPossible get() = BuildConfig.UPDATES.isNotEmpty()
 
-    /** Where the list of the newest version is, or the files of version [code]. Visor Test has a place of its own, so neither app ever takes a version of the other. */
+    /** Where the list of the newest version is, or the files of version [code]. Oriel Test has a place of its own, so neither app ever takes a version of the other. */
     fun placeOf(code: Int? = null, isTest: Boolean = BuildConfig.BUILD_TYPE == "trial") = if (isTest) "download/test" else if (code == null) "latest/download" else "download/v$code"
 
     // Looking
 
-    /** Runs whenever Visor opens, but not again within minutes unless the user [isAsking]. [done] hears whether it worked. */
+    /** Runs whenever Oriel opens, but not again within minutes unless the user [isAsking]. [done] hears whether it worked. */
     fun check(isAsking: Boolean = false, done: (Boolean) -> Unit = {}) {
         val now = SystemClock.elapsedRealtime()
         if (!isPossible || step != Step.REST || !isAsking && checkedAt > 0 && now - checkedAt < PAUSE_BETWEEN_CHECKS) return
@@ -178,7 +178,7 @@ object Updates {
         val id = installer.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(context.packageName)
             setSize(version.size)
-            // Android asks the first time. After that, Visor may update itself.
+            // Android asks the first time. After that, Oriel may update itself.
             if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         })
         try {
@@ -246,7 +246,7 @@ object Updates {
             else -> go(Step.REST, when (status) {
                 PackageInstaller.STATUS_FAILURE_ABORTED -> ""
                 PackageInstaller.STATUS_FAILURE_STORAGE -> next?.let(::notEnoughSpace).orEmpty()
-                PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE, PackageInstaller.STATUS_FAILURE_INVALID -> "Android refused this update, because it does not fit the installed Visor."
+                PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE, PackageInstaller.STATUS_FAILURE_INVALID -> "Android refused this update, because it does not fit the installed Oriel."
                 else -> "Android did not install the update. Try again."
             })
         }
@@ -257,7 +257,7 @@ object Updates {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(UPDATE_CHANNEL, context.getString(R.string.updates), NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(context, 1, Intent().forBrowser(context), PendingIntent.FLAG_IMMUTABLE)
-        manager.notify(UPDATE_CHANNEL.hashCode(), NotificationCompat.Builder(context, UPDATE_CHANNEL).setSmallIcon(R.drawable.notification).setContentTitle("Visor ${BuildConfig.VERSION_NAME} is installed").setContentText("Tap to open it.").setContentIntent(open).setAutoCancel(true).build())
+        manager.notify(UPDATE_CHANNEL.hashCode(), NotificationCompat.Builder(context, UPDATE_CHANNEL).setSmallIcon(R.drawable.notification).setContentTitle("Oriel ${BuildConfig.VERSION_NAME} is installed").setContentText("Tap to open it.").setContentIntent(open).setAutoCancel(true).build())
     }
 }
 

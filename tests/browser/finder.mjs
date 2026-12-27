@@ -40,6 +40,28 @@ page('a video that loads only after a tap on Play', async () => {
   assert.equal((await firefox.waitFor('the video', from, isVideo)).url, site.first + '/film/film-720.mp4');
 });
 
+page('a film that a person starts with sound is told of, and one that plays muted is not', async () => {
+  const from = await firefox.open(site.first + '/html5');
+  await firefox.waitFor('the player', from, report => report.event === 'about');
+  await firefox.run("document.querySelector('video').muted = true, document.querySelector('video').play()");
+  await pause(600);
+  assert.equal(seen(from, 'watching').length, 0);
+  await firefox.run("document.querySelector('video').muted = false");
+  const watching = await firefox.waitFor('that it is watched', from, report => report.event === 'watching');
+  assert.deepEqual([watching.url, watching.duration], [site.first + '/film/film-1080.mp4', 8000]);
+});
+
+page('a film in a sealed player is told of after a tap starts it', async () => {
+  const from = await firefox.open(site.first + '/sealed');
+  await pause(1500);
+  // A tap on the player, as a person starts it. The page itself cannot reach the video in there.
+  await firefox.click(100, 60);
+  await pause(300);
+  await firefox.run('1');
+  const watching = await firefox.waitFor('that it is watched', from, report => report.event === 'watching');
+  assert.equal(watching.url, site.first + '/film/film-720.mp4');
+});
+
 page('HLS with its qualities, languages and rates, and none of its pieces', async () => {
   const from = await firefox.open(site.first + '/hls');
   await firefox.run('start()');
@@ -203,7 +225,7 @@ page('a sign-in on the website that has the pieces', async () => {
   assert.deepEqual([session.origin, session.cookie.includes('site=second')], [site.second, true]);
 });
 
-// Visor's controls over a page in full screen
+// Oriel's controls over a page in full screen
 
 const say = message => firefox.run(`dispatchEvent(new CustomEvent('visor', { detail: ${JSON.stringify(JSON.stringify(message))} }))`);
 const box = `(() => { const { left, top, right, bottom } = v.getBoundingClientRect(), high = (right - left) * 9 / 16; return JSON.stringify([left <= 1, right >= innerWidth - 1, (top + bottom - high) / 2 <= 1, (top + bottom + high) / 2 >= innerHeight - 1]); })()`;
@@ -229,7 +251,7 @@ page('a video in full screen follows the controls that the app lays over it', as
   await say({ isFilled: false });
   await firefox.waitFor('the whole picture', from, report => report.event === 'screen' && report.speed === 1.5 && !report.isFilled);
   assert.equal(await firefox.run('getComputedStyle(v).scale + getComputedStyle(v).translate'), 'nonenone');
-  // A finger on the menu scrolls it, and one on the video is for Visor.
+  // A finger on the menu scrolls it, and one on the video is for Oriel.
   const touch = id => firefox.run(`${id}.dispatchEvent(new Event('touchstart', { bubbles: true }))`), lists = () => seen(from, 'screen').filter(report => report.isInList).length;
   await touch('v'); await touch('box'); await pause(200);
   assert.equal(lists(), 0);

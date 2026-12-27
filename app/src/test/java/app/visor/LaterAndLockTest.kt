@@ -26,6 +26,28 @@ import org.robolectric.Shadows.shadowOf
 
 @RunWith(RobolectricTestRunner::class)
 class LaterAndLockTest {
+    @Test fun `the saved list goes back to one column once the screen is upright again`() {
+        Memory.isGrid = false
+        val activity = org.robolectric.Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).also { it.get().setTheme(R.style.Theme_Visor) }.setup().get()
+        val view = VideosBinding.inflate(activity.layoutInflater)
+        Saved(view.saved, activity, {}) { _, _, _ -> }
+        val grid = view.saved.layoutManager as androidx.recyclerview.widget.GridLayoutManager
+        val dp = activity.resources.displayMetrics.density
+        // Alone in the window, so that its width is what the test says.
+        (view.saved.parent as android.view.ViewGroup).removeView(view.saved)
+        view.saved.visibility = android.view.View.VISIBLE
+        val window = android.widget.FrameLayout(activity).also(activity::setContentView)
+        window.addView(view.saved, android.widget.FrameLayout.LayoutParams((411 * dp).toInt(), (800 * dp).toInt()))
+        fun lay(width: Int) {
+            view.saved.layoutParams = view.saved.layoutParams.apply { this.width = (width * dp).toInt() }
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
+        }
+        lay(900)
+        assertEquals(2, grid.spanCount)
+        lay(411)
+        assertEquals(1, grid.spanCount)
+    }
+
     private val app get() = RuntimeEnvironment.getApplication()
     private val asked = mutableListOf<String>()
     private var isOwner = true
@@ -81,7 +103,7 @@ class LaterAndLockTest {
         assertFalse("A private tab shows nothing of it", view.later.isVisible)
     }
 
-    @Test fun `the lock needs a screen lock, opens only for the owner and closes when Visor is left`() {
+    @Test fun `the lock needs a screen lock, opens only for the owner and closes when Oriel is left`() {
         assertFalse("Off until it is switched on", PrivateLock.isLocked)
         Memory.locksPrivate = true
         assertTrue(PrivateLock.isLocked)
@@ -98,7 +120,7 @@ class LaterAndLockTest {
         PrivateLock.unlock(screen.get()) { done++ }
         assertEquals(1, done)
         assertFalse(PrivateLock.isLocked)
-        // The player on top of it keeps it open. Only leaving Visor closes it.
+        // The player on top of it keeps it open. Only leaving Oriel closes it.
         val player = activity().start()
         screen.stop()
         assertFalse(PrivateLock.isLocked)

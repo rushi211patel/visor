@@ -210,6 +210,13 @@ test('reads the height of the picture from the file itself', () => {
   const late = new Uint8Array([...film.slice(0, first), ...body, ...film.slice(first)]), { height, next } = readIndex(late.slice(0, 65536));
   assert.deepEqual([height, next, readIndex(late.slice(next, next + 65536)).height], [0, first + 200_000, 720]);
   assert.ok(readIndex(media('film.webm').slice(0, 4000)).height > 0);
+  // A picture that stands upright is named by its width, as everywhere: 1080 by 1920 is 1080p.
+  const upright = media('film-1080.mp4'), head = Buffer.from(upright.buffer, upright.byteOffset, upright.byteLength), tkhd = head.indexOf('tkhd');
+  assert.ok(tkhd > 0);
+  const at = tkhd + 4 + (upright[tkhd + 4] === 1 ? 92 : 80), across = head.readUInt32BE(at - 4), down = head.readUInt32BE(at);
+  head.writeUInt32BE(down, at - 4);
+  head.writeUInt32BE(across, at);
+  assert.equal(readIndex(upright).height, 1080);
   for (const nothing of [new Uint8Array(0), new Uint8Array(5000), media('hls-720-0.ts').slice(0, 5000), new TextEncoder().encode('<html>'.repeat(100))]) assert.deepEqual(readIndex(nothing), { height: 0, next: 0 });
 });
 

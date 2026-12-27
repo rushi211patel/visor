@@ -4,7 +4,7 @@ const tell = message => browser.runtime.sendMessage(message).catch(() => {});
 
 function describe(item) {
   if (!(item instanceof HTMLVideoElement) || !item.currentSrc || !(item.duration > 0)) return;
-  const element = { src: item.currentSrc, duration: item.duration, height: item.videoHeight, muted: item.muted || item.volume === 0, loop: item.loop, controls: item.controls };
+  const element = { src: item.currentSrc, duration: item.duration, height: item.videoHeight, width: item.videoWidth, muted: item.muted || item.volume === 0, loop: item.loop, controls: item.controls };
   // The same element is told about again only when something about it is different.
   const text = JSON.stringify(element);
   if (told.get(item) === text) return;
@@ -12,6 +12,32 @@ function describe(item) {
   // An endless one is live, and has no length that could be sent.
   tell({ element: { ...element, duration: Number.isFinite(element.duration) ? element.duration : 0 } });
 }
+
+// A film that someone plays on purpose: with sound, in view, not going round, on a page that was tapped. Oriel may take it into its player.
+function watching({ target }) {
+  if (!(target instanceof HTMLVideoElement) || target.paused || target.muted || !target.volume || target.loop || !(target.duration > 0) || !navigator.userActivation?.hasBeenActive) return;
+  const { width, height } = target.getBoundingClientRect();
+  if (width && height) tell({ watching: { src: target.currentSrc, duration: Number.isFinite(target.duration) ? target.duration : 0, at: target.currentTime } });
+}
+for (const event of ['playing', 'volumechange']) addEventListener(event, watching, true);
+
+// A player may be sealed off in a part of its own, from which nothing is heard outside. After a tap, the videos in such parts
+// are looked for and listened to directly. Only after a tap, so that nothing is searched while a page is just read.
+const heard = new WeakSet();
+const sealedVideos = part => [...part.querySelectorAll('*')].flatMap(({ openOrClosedShadowRoot: inside }) => inside ? [...inside.querySelectorAll('video'), ...sealedVideos(inside)] : []);
+const hear = ({ target }) => { describe(target); watching({ target }); };
+let search;
+addEventListener('click', () => {
+  clearTimeout(search);
+  search = setTimeout(() => {
+    for (const video of sealedVideos(document)) {
+      if (heard.has(video)) continue;
+      heard.add(video);
+      for (const event of ['loadedmetadata', 'playing', 'volumechange']) video.addEventListener(event, hear);
+      hear({ target: video });
+    }
+  }, 500);
+}, { capture: true, passive: true });
 
 addEventListener('loadstart', ({ target }) => started.set(target, Date.now()), true);
 for (const event of ['loadedmetadata', 'playing', 'volumechange']) addEventListener(event, ({ target }) => describe(target), true);

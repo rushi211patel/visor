@@ -97,14 +97,16 @@ function readIndex(bytes) {
       const place = at + 2 + (bytes[at + 1] & 7), length = bytes[place + 1] & 7;
       if (bytes[place] !== 0xba || !/^8[1-3]$/.test(bytes[place + 1].toString(16)) || place + 2 + length > bytes.length) continue;
       const height = bytes.subarray(place + 2, place + 2 + length).reduce((sum, byte) => sum * 256 + byte, 0);
-      if (sensible(height)) return { height, next: 0 };
+      const width = bytes.subarray(at + 2, place).reduce((sum, byte) => sum * 256 + byte, 0);
+      if (sensible(height)) return { height: Math.min(height, width || height), next: 0 };
     }
     return { height: 0, next: 0 };
   }
   // Each track says how large it is. For sound that is 0.
   for (let at = 4; at + 100 < bytes.length; at++) if (bytes[at] === 0x74 && word(at) === 'tkhd') {
-    const height = view.getUint16(at + 4 + (bytes[at + 4] === 1 ? 92 : 80));
-    if (sensible(height)) return { height, next: 0 };
+    // The width stands right before the height, both with a fraction. A picture that stands upright is named by its width.
+    const place = at + 4 + (bytes[at + 4] === 1 ? 92 : 80), height = view.getUint16(place);
+    if (sensible(height)) return { height: Math.min(height, view.getUint16(place - 4) || height), next: 0 };
   }
   let at = 0;
   while (at + 16 <= bytes.length) {

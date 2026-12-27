@@ -33,7 +33,7 @@ object Recording {
         private set
     /** Told on the main thread when a recording begins, moves on or ends. */
     var onChange: () -> Unit = {}
-    /** A sentence for whoever looks at Visor when a recording ends. */
+    /** A sentence for whoever looks at Oriel when a recording ends. */
     var onDone: (String) -> Unit = {}
 
     private val folder get() = File(App.context.filesDir, "recordings")
@@ -46,7 +46,7 @@ object Recording {
         now = Now(video, System.currentTimeMillis())
         runCatching { context.startForegroundService(Intent(context, RecordingService::class.java)) }.onFailure {
             now = null
-            return "Recording could not start. Try again with Visor on the screen."
+            return "Recording could not start. Try again with Oriel on the screen."
         }
         onChange()
         return null
@@ -57,7 +57,7 @@ object Recording {
         video.isProtected -> "This video is protected, so it plays only on its own page."
         // It goes to the gallery, where others can see it. A private tab leaves nothing there.
         video.isPrivate -> "Recordings go to your gallery, so recording is off in private tabs."
-        video.kind != "hls" -> "Visor cannot record this kind of live stream yet."
+        video.kind != "hls" -> "Oriel cannot record this kind of live stream yet."
         now != null -> "One recording runs already. Stop it first."
         !Downloads.hasRoom -> "The phone is almost full."
         else -> null
@@ -83,7 +83,7 @@ object Recording {
         }
     }
 
-    /** Recordings that were cut off when Android closed Visor. What they hold is saved now. */
+    /** Recordings that were cut off when Android closed Oriel. What they hold is saved now. */
     fun recover() {
         if (now != null) return
         val left = folder.listFiles().orEmpty().filter { it.isDirectory }
@@ -123,7 +123,7 @@ object Recording {
     }
 }
 
-/** Keeps Visor awake while it records, with the time and a way to stop among the notifications. */
+/** Keeps Oriel awake while it records, with the time and a way to stop among the notifications. */
 class RecordingService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private var isRunning = false

@@ -81,7 +81,7 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
 
     private val visits = view.visits.showRows(asCards = true)
     private var shownSites: Triple<List<Memory.Visit>, Int, List<Bitmap?>>? = null
-    private var shownFilms: List<Pair<Memory.Film, Boolean>>? = null
+    private var shownFilms: List<Pair<Memory.Film, Bitmap?>>? = null
 
     init {
         view.searchOpen.setOnClickListener { actions.play(null) }
@@ -108,7 +108,7 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
         val watching = if (Memory.shows(Memory.HomePart.WATCHING)) films else emptyList()
         val pages = if (Memory.shows(Memory.HomePart.VISITED)) visited else emptyList()
         fillHero(watching.firstOrNull())
-        // Whoever has been to a page knows what Visor does. Then the pages visited lately matter more than the large picture.
+        // Whoever has been to a page knows what Oriel does. Then the pages visited lately matter more than the large picture.
         // What the user kept for later is a better invitation than any picture.
         fillInvite(isShown = films.isEmpty() && later.isEmpty(), isSmall = visited.isNotEmpty())
         fillLater(if (Memory.shows(Memory.HomePart.LATER)) later else emptyList())
@@ -192,8 +192,8 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
 
     private fun fillFilms(films: List<Memory.Film>) {
         view.filmsLine.isVisible = films.isNotEmpty()
-        // A still may arrive later than its film.
-        val next = films.map { it to (Pictures.of(it.key) != null) }
+        // A still may arrive later than its film, and a newer one takes the place of the one before.
+        val next = films.map { it to Pictures.of(it.key) }
         if (shownFilms == next) return
         shownFilms = next
         view.films.removeAllViews()
@@ -217,7 +217,8 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
 
     private fun fillSites(sites: List<Memory.Visit>) {
         val screen = minOf(view.root.resources.configuration.screenWidthDp, WIDEST)
-        val inLine = if (screen >= 576) 8 else 5
+        // With large text on a small phone, four in a line leave the names room.
+        val inLine = if (screen >= 576) 8 else if (view.root.resources.configuration.isNarrow) 4 else 5
         // A website's picture may arrive later than the screen.
         val next = Triple(sites, inLine, sites.map { SiteIcons.of(it.url) })
         if (shownSites == next) return

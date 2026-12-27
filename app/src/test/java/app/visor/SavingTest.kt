@@ -112,6 +112,8 @@ class SavingTest {
     }
 
     @After fun stop() {
+        // Media3 reads on one thread for everything. A read that the next test's pretended phone cut off would stop all later ones.
+        waitFor("the shapes to be read") { Pictures.shapesBeingRead == 0 }
         Downloads.all().forEach { Downloads.manager.removeDownload(it.request.id) }
         waitFor("an empty list") { Downloads.all().isEmpty() && Downloads.manager.isIdle }
         site.close()
@@ -187,6 +189,41 @@ class SavingTest {
         val count = site.asked.size
         Downloads.all().forEach(::formats)
         assertEquals(count, site.asked.size)
+    }
+
+    /** Cut into pieces, with no total length and no list of the pieces, as some websites serve their films. */
+    private fun inPieces(name: String): ByteArray {
+        fun bare(bytes: ByteArray): ByteArray {
+            val kept = java.io.ByteArrayOutputStream()
+            var at = 0
+            while (at < bytes.size) {
+                val size = java.nio.ByteBuffer.wrap(bytes, at, 4).int
+                if (String(bytes, at + 4, 4) !in setOf("styp", "sidx")) kept.write(bytes, at, size)
+                at += size
+            }
+            return kept.toByteArray()
+        }
+        return File("../tests/media/$name-init.mp4").readBytes() + bare(File("../tests/media/$name-1.m4s").readBytes()) + bare(File("../tests/media/$name-2.m4s").readBytes())
+    }
+
+    @Test fun `a film in pieces that names no length gets one, and can be jumped through, online and saved`() {
+        val film = inPieces("dash-0")
+        site.answer = { question -> if (question.path == "/pieces.mp4") Answer(body = film) else null }
+        val context = RuntimeEnvironment.getApplication()
+        val video = Video("${site.one}/pieces.mp4", "file", "video/mp4", film.size.toLong(), "In pieces", "${site.one}/film")
+        val player = androidx.media3.exoplayer.ExoPlayer.Builder(context).setMediaSourceFactory(mediaSources(context, Network.playing(video))).build()
+        try {
+            player.setMediaItem(androidx.media3.common.MediaItem.fromUri(video.url), 2000)
+            player.prepare()
+            waitFor("it to be ready") { player.playbackState == androidx.media3.common.Player.STATE_READY }
+            assertTrue("no length: ${player.duration}", player.duration in 3000..30000)
+            assertTrue("it cannot be jumped through", player.isCurrentMediaItemSeekable)
+            // It opens where it was left, not at the beginning.
+            assertEquals(2000, player.currentPosition)
+        } finally { player.release() }
+        val download = saved(video)
+        Pictures.prepare(download) {}
+        waitFor("its length") { Memory.length(download.request.id) > 0 }
     }
 
     @Test fun `a picture and a sound in two files are saved, played and copied as one video`() {
@@ -294,8 +331,8 @@ class SavingTest {
         val stream = stream("hls.m3u8", "hls")
         saved(stream)
         assertEquals("This video is already saved.", save(stream))
-        assertEquals("There is not enough free space for 90.0 GB.", save(video.copy(url = "${site.one}/large.mp4", size = 90_000_000_000)))
-        assertEquals("There is not enough free space for 90.0 GB.", save(stream.copy(url = "${site.one}/large.m3u8", rates = listOf(100_000_000), duration = 7_200_000)))
+        assertEquals("There is not enough free space for 90.0\u00a0GB.", save(video.copy(url = "${site.one}/large.mp4", size = 90_000_000_000)))
+        assertEquals("There is not enough free space for 90.0\u00a0GB.", save(stream.copy(url = "${site.one}/large.m3u8", rates = listOf(100_000_000), duration = 7_200_000)))
         assertEquals("This video is protected, so it plays only on its own page.", save(video.copy(url = "x", isProtected = true)))
     }
 
@@ -392,6 +429,19 @@ class SavingTest {
         assertTrue("/" !in download.request.id && "film" !in download.request.id)
     }
 
+    @Test fun `a saved film's shape is known before it is ever played`() {
+        // As phones film upright: stored wide, with a note to turn it by a quarter.
+        val film = File("../tests/media/film-720.mp4").readBytes()
+        val note = java.nio.ByteBuffer.allocate(36).apply { intArrayOf(0, 0x10000, 0, -0x10000, 0, 0, 0, 0, 0x40000000).forEach(::putInt) }.array()
+        for (at in 0..film.size - 80) if (String(film, at, 4, Charsets.ISO_8859_1) == "tkhd") note.copyInto(film, at + 44)
+        site.answer = { if (it.path == "/upright.mp4") Answer(body = film) else null }
+        val upright = saved(Video("${site.one}/upright.mp4", "file", "video/mp4", film.size.toLong(), "Upright", "${site.one}/a"))
+        val wide = saved(Video("${site.one}/media/film-720.mp4", "file", "video/mp4", title = "Wide", page = "${site.one}/b"))
+        waitFor("both shapes") { Memory.knowsShape(upright.request.id) && Memory.knowsShape(wide.request.id) }
+        assertTrue(Memory.isTall(upright.request.id))
+        assertFalse(Memory.isTall(wide.request.id))
+    }
+
     @Test fun `an expired link is renewed, or says so, and a fresh one goes on in its place`() {
         val film = File("../tests/media/film-720.mp4").readBytes()
         var token = 1
@@ -451,7 +501,7 @@ class SavingTest {
         site.answer = { if (it.path == "/large.mp4") Answer(body = film) else null }
         val video = Video("${site.one}/large.mp4", "file", "video/mp4", 0, "Film", "${site.one}/film")
         room(100_000_000)
-        // However fast this computer is, the file cannot be complete before Visor has looked at the room that is left.
+        // However fast this computer is, the file cannot be complete before Oriel has looked at the room that is left.
         site.gate = CountDownLatch(1)
         save(video)
         waitFor("it to stop") { Downloads.all().singleOrNull()?.run { state == Download.STATE_STOPPED && stopReason == NO_SPACE } == true }
@@ -873,7 +923,7 @@ class SavingTest {
         val question = org.robolectric.shadows.ShadowDialog.getLatestDialog()
         assertTrue(question.isShowing)
         assertEquals("", message)
-        assertEquals("The gallery copies of 2 do not hold everything. Once deleted, what is only in Visor has to be saved from the website again.",
+        assertEquals("The gallery copies of 2 do not hold everything. Once deleted, what is only in Oriel has to be saved from the website again.",
             question.window!!.decorView.findViewById<android.widget.TextView>(R.id.note).text.toString())
         question.dismiss()
         saved.picked.set(listOf("whole"))

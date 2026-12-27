@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.net.Uri
@@ -13,6 +14,7 @@ import android.text.style.TypefaceSpan
 import android.util.AttributeSet
 import android.view.View
 import android.view.View.MeasureSpec
+import android.view.Window
 import android.view.animation.DecelerateInterpolator
 import android.widget.ScrollView
 import android.widget.TextView
@@ -109,4 +111,25 @@ fun View.appear(from: Float = 8f) {
     alpha = 0f
     translationY = from * resources.displayMetrics.density
     animate().alpha(1f).translationY(0f).setStartDelay(0).setDuration(180).setInterpolator(DecelerateInterpolator(1.5f)).withEndAction(null)
+}
+
+/**
+ * A ring of [colour] round whatever a keyboard stands on. A finger moves no focus to a button, so it never shows to touch.
+ * Where a tap puts the focus, as in a text field, the field shows it itself.
+ */
+fun Window.showKeyboardFocus(colour: Int? = null) {
+    var ringed: Pair<View, Drawable?>? = null
+    decorView.viewTreeObserver.addOnGlobalFocusChangeListener { _, now ->
+        ringed?.let { (view, before) -> view.foreground = before }
+        ringed = now?.takeUnless { it.isFocusableInTouchMode }?.let { view ->
+            val before = view.foreground
+            val dp = view.resources.displayMetrics.density
+            view.foreground = GradientDrawable().apply {
+                // Rounder than half a button is drawn as a pill, so one shape serves pills and cards.
+                cornerRadius = 26 * dp
+                setStroke((2 * dp).toInt(), colour ?: view.context.getColor(R.color.text))
+            }
+            view to before
+        }
+    }
 }

@@ -20,7 +20,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/** Which touches on a video in full screen are for the page, and which are for Visor. */
+/** Which touches on a video in full screen are for the page, and which are for Oriel. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w860dp-h411dp-land-xhdpi")
 class PageControlsTest {

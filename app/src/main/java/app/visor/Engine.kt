@@ -82,7 +82,7 @@ object Engine {
 
     fun applyTextSize() { runtime.settings.setFontSizeFactor(Memory.textSize / 100f) }
 
-    /** Websites that have a light and a dark look follow Visor's choice. */
+    /** Websites that have a light and a dark look follow Oriel's choice. */
     fun applyTheme() {
         if (!::runtime.isInitialized) return
         runtime.settings.preferredColorScheme = when (Memory.theme) {

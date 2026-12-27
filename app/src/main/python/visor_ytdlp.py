@@ -1,12 +1,14 @@
-"""Asks yt-dlp which videos a page has. It only finds the addresses; Visor's own player and downloader do the rest.
+"""Asks yt-dlp which videos a page has. It only finds the addresses; Oriel's own player and downloader do the rest.
 
-Visor hands in a "bridge" with two methods: lookup(name) gives the addresses of a website, the way Visor itself looks them up,
+Oriel hands in a "bridge" with two methods: lookup(name) gives the addresses of a website, the way Oriel itself looks them up,
 and solve(script) runs a piece of JavaScript in a sealed engine and gives back its result.
 """
 import http.cookiejar
 import importlib
 import ipaddress
 import json
+import os
+import shutil
 import socket
 import sys
 from urllib.parse import urlsplit
@@ -17,6 +19,8 @@ _real_getaddrinfo = socket.getaddrinfo
 
 # The longest list of a playlist that is shown.
 _MOST_ENTRIES = 200
+# How many prepared players are kept. YouTube uses a few at a time and changes them every few days.
+_MOST_PLAYERS = 4
 
 
 def _is_address(name):
@@ -51,16 +55,18 @@ socket.getaddrinfo = _getaddrinfo
 
 
 def for_sandbox(script):
-    """The sealed engine hands back the value of the last expression, so what would be printed is collected.
-    The prepared player that comes back with the answers is large and not needed again."""
+    """The sealed engine hands back the value of the last expression, so what would be printed is collected."""
     return ('var __said = [];\n'
+            # Android's sealed engine is the bare language. The solver copies names and short texts of the script it reads with
+            # this function of browsers, and without it YouTube hands over only links of which some stop after the beginning.
+            'globalThis.structuredClone ??= value => JSON.parse(JSON.stringify(value));\n'
             'var console = { log: (...words) => { __said.push(words.join(" ")) }, error() {}, warn() {}, info() {}, debug() {} };\n'
             + script +
-            '\n;(() => { const out = JSON.parse(__said.join("\\n")); delete out.preprocessed_player; return JSON.stringify(out) })()')
+            '\n;__said.join("\\n")')
 
 
 def _register():
-    """Tells yt-dlp that Visor runs its JavaScript. Once for each copy of yt-dlp that is loaded."""
+    """Tells yt-dlp that Oriel runs its JavaScript. Once for each copy of yt-dlp that is loaded."""
     global _registered
     if _registered:
         return
@@ -72,6 +78,11 @@ def _register():
     class VisorJCP(EJSBaseJCP, BuiltinIEContentProvider):
         PROVIDER_NAME = 'visor'
         JS_RUNTIME_NAME = 'visor'
+        # YouTube's player is prepared once and kept, not prepared again for every video: that was half of the wait.
+        # yt-dlp leaves this off because it never deletes the old ones, which _tidy() does here.
+        _ENABLE_PREPROCESSED_PLAYER_CACHE = True
+        # One folder for each yt-dlp: what an older one prepared is not used, as the update may be the fix for it.
+        _CACHE_SECTION = _section()
 
         def is_available(self):
             return _bridge is not None and self._available
@@ -90,7 +101,7 @@ def _register():
 
 
 def use(path):
-    """Takes the newer yt-dlp that Visor has downloaded to [path] instead of the one that came with the app."""
+    """Takes the newer yt-dlp that Oriel has downloaded to [path] instead of the one that came with the app."""
     global _registered
     if path in sys.path:
         return
@@ -104,6 +115,24 @@ def use(path):
 def version():
     from yt_dlp.version import __version__
     return __version__
+
+
+def _section():
+    return f'challenge-solver-{version()}'
+
+
+def _tidy(cache):
+    """Deletes the prepared players of older yt-dlp versions, and all but the newest ones of this version."""
+    try:
+        for name in os.listdir(cache):
+            if name.startswith('challenge-solver') and name != _section():
+                shutil.rmtree(os.path.join(cache, name), ignore_errors=True)
+        folder = os.path.join(cache, _section())
+        players = [os.path.join(folder, name) for name in os.listdir(folder) if name.startswith('player')]
+        for old in sorted(players, key=os.path.getmtime, reverse=True)[_MOST_PLAYERS:]:
+            os.remove(old)
+    except OSError:
+        pass  # Nothing kept yet, or another search is tidying at the same moment.
 
 
 class _Quiet:
@@ -153,6 +182,7 @@ def _format(item, jar):
         'vcodec': item.get('vcodec') or '',
         'acodec': item.get('acodec') or '',
         'height': item.get('height') or 0,
+        'width': item.get('width') or 0,
         'tbr': item.get('tbr') or item.get('abr') or 0,
         'size': item.get('filesize') or item.get('filesize_approx') or 0,
         'language': item.get('language') or '',
@@ -236,3 +266,5 @@ def extract(address, bridge, cookies='', agent='', cache='', whole_list=False):
         return json.dumps({'error': _reason(problem)})
     finally:
         _bridge = None
+        if cache:
+            _tidy(cache)

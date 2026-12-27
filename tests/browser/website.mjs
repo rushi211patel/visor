@@ -28,6 +28,8 @@ const player = (list = "['0', '2']", name = "(id, part) => part ? `/media/dash-$
 
 const pages = {
   '/html5': () => `<video src="/film/film-1080.mp4" controls preload=auto></video>`,
+  // A player that is sealed off from the page, as many websites build theirs. What happens in there is not heard outside.
+  '/sealed': () => `<div id=box></div><script>const part = box.attachShadow({ mode: 'closed' }); part.innerHTML = '<button style="position:fixed;left:0;top:0;width:200px;height:100px">Play</button><video src=/film/film-720.mp4 preload=auto style="margin-top:120px;width:300px"></video>'; part.querySelector('button').onclick = () => part.querySelector('video').play();</script>`,
   '/webm': () => `<video src="/film/film.webm" controls preload=auto></video>`,
   '/tap': () => `<button onclick="document.body.innerHTML = '<video src=/film/film-720.mp4 autoplay controls></video>'">Play</button>`,
   '/hls': () => `<button onclick="start()">Play</button><script>const get = name => fetch('/media/' + name).then(answer => answer.arrayBuffer());

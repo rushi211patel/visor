@@ -65,7 +65,8 @@ class LiveRecorder(
         val first = parse(video.url.toUri(), null)
         if (first is HlsMediaPlaylist) return listOf(Track(video.url.toUri(), "v").also { it.playlist = first })
         val master = first as HlsMultivariantPlaylist
-        val fits = master.variants.filter { height == ORIGINAL || it.format.height <= height }.ifEmpty { listOf(master.variants.minBy { it.format.height }) }
+        val most = video.usual(height)
+        val fits = master.variants.filter { most == ORIGINAL || it.format.height <= most }.ifEmpty { listOf(master.variants.minBy { it.format.height }) }
         val best = fits.maxWith(compareBy({ it.format.height }, { it.format.bitrate }))
         val sounds = master.audios.filter { it.groupId == best.audioGroupId && it.url != null && it.url != best.url }
         val wanted = Memory.audioLanguage?.let(::languageName)

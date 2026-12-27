@@ -95,6 +95,7 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
     init {
         grid.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() { override fun getSpanSize(position: Int) = if (items.getItemViewType(position).let { it == Kind.FILM.ordinal || it == R.layout.video_tile }) 1 else grid.spanCount }
         list.layoutManager = grid
+        onNewWidth(list) { grid.spanCount = columns(list) }
         list.itemAnimator = null
         list.adapter = items
     }
@@ -128,7 +129,7 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         val present = all.filter { it.request.id !in leaving }
         // While they are locked, private videos are not on the list, not counted and not searched.
         val downloads = if (PrivateLock.isLocked) present.filterNot(::isPrivate) else present
-        grid.spanCount = activity.resources.configuration.screenWidthDp.let { width -> if (Memory.isGrid) (width / 170).coerceAtLeast(2) else (width / 360).coerceAtLeast(1) }
+        grid.spanCount = columns(list)
         val (ready, unfinished) = downloads.partition { it.state == Download.STATE_COMPLETED }
         val before = films.size to bytes
         films = ready
@@ -153,7 +154,8 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
             coming.forEach { add(unfinished(it)) }
             // With the lock on, private videos have a part of their own, which can be locked again from there.
             val (own, others) = shown.partition { PrivateLock.isOn && isPrivate(it) }
-            if (others.isNotEmpty()) add(Item(Kind.HEADING, "Ready offline"))
+            // Alone in the list, the tab says what they are.
+            if (others.isNotEmpty() && (coming.isNotEmpty() || own.isNotEmpty())) add(Item(Kind.HEADING, "Ready offline"))
             others.forEach { add(film(it)) }
             if (PrivateLock.isOn && PrivateLock.isOpen && (own.isNotEmpty() || coming.any(::isPrivate))) add(Item(Kind.HEADING, activity.getString(R.string.private_section), label = activity.getString(R.string.lock_now), onAction = ::lockNow))
             own.forEach { add(film(it)) }
@@ -206,6 +208,8 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
     private fun unfinished(download: Download): Item {
         val id = download.request.id
         val percent = download.percentDownloaded.coerceAtLeast(0f)
+        // A size that is not known gives no percentage, so none is written.
+        val at = if (download.percentDownloaded < 0) "" else " at ${percent.toInt()}%"
         val video = Downloads.video(download.request)
         val title = video.title
         fun item(kind: Kind, detail: String, sign: Int, label: String, action: () -> Unit) = Item(kind, title, detail, download, percent.toInt(), sign, "$label $title", video.isPrivate, action)
@@ -213,16 +217,17 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
             Download.STATE_FAILED -> {
                 val trouble = Memory.trouble(id)
                 if (trouble == Downloads.Trouble.LINK && video.page.startsWith("http"))
-                    item(Kind.WAITING, "Its link has expired. Open its page, start the video and tap Save" + if (video.kind == "file" && percent >= 1) ". Visor will try to go on from ${percent.toInt()}%." else if (percent >= 1) " again. It starts from the beginning." else " again.", R.drawable.ic_globe, "Open the page of") { openPage(video.page, video.isPrivate) }
-                else item(Kind.WAITING, "Stopped at ${percent.toInt()}%. " + reason(trouble), R.drawable.ic_reload, "Try again to save") { paces -= id; Downloads.start(download.request) }
+                    item(Kind.WAITING, "Link expired. Open the page, play the video, then Save." + if (percent < 1) "" else if (video.kind == "file") " Tries to go on from ${percent.toInt()}%." else " Starts over.", R.drawable.ic_globe, "Open the page of") { openPage(video.page, video.isPrivate) }
+                else item(Kind.WAITING, "Stopped$at. " + reason(trouble), R.drawable.ic_reload, "Try again to save") { paces -= id; Downloads.start(download.request) }
             }
             Download.STATE_STOPPED -> if (download.stopReason == NO_WIFI) item(Kind.WAITING, "Waiting for Wi-Fi" + if (percent >= 1) ", ${percent.toInt()}% saved" else "", R.drawable.ic_download, "Save now on mobile data") { askAboutData(activity, video.sizeIn(video.height) - download.bytesDownloaded) { waits -> if (!waits) Downloads.resume(id) } }
-                else if (download.stopReason == NO_SPACE) item(Kind.WAITING, "Paused at ${percent.toInt()}%. Your phone is almost full. Free some space, then continue.", R.drawable.ic_play, "Continue saving") { paces -= id; if (Downloads.hasRoom) Downloads.resume(id) else tell("There is still too little free space.") }
-                else item(Kind.WAITING, "Paused at ${percent.toInt()}%", R.drawable.ic_play, "Continue saving") { paces -= id; Downloads.resume(id) }
+                else if (download.stopReason == NO_SPACE) item(Kind.WAITING, "Paused$at. Your phone is almost full. Free some space, then continue.", R.drawable.ic_download, "Resume saving") { paces -= id; if (Downloads.hasRoom) Downloads.resume(id) else tell("There is still too little free space.") }
+                else item(Kind.WAITING, "Paused$at", R.drawable.ic_download, "Resume saving") { paces -= id; Downloads.resume(id) }
             Download.STATE_QUEUED -> item(Kind.WAITING, Downloads.waitingFor(), R.drawable.ic_pause, "Pause saving") { Downloads.pause(id) }
             else -> {
                 val pace = paces.getOrPut(id) { Pace() }.apply { add(SystemClock.elapsedRealtime(), download.bytesDownloaded, percent) }
-                val progress = "${percent.toInt()}%, " + (pace.describe() ?: "${readableSize(download.bytesDownloaded)} so far")
+                val soFar = "${readableSize(download.bytesDownloaded)} so far"
+                val progress = if (at.isEmpty()) listOfNotNull(soFar, pace.describe()).joinToString(", ") else "${percent.toInt()}%, " + (pace.describe() ?: soFar)
                 item(Kind.NOW, if (id in Downloads.startedAgain) "Started over, as the website changed it. $progress" else progress, R.drawable.ic_pause, "Pause saving") { Downloads.pause(id) }
             }
         }
@@ -231,7 +236,7 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
     private fun reason(trouble: Downloads.Trouble) = when (trouble) {
         Downloads.Trouble.LINK -> "The website no longer hands it over. Save it once more from its page."
         Downloads.Trouble.SPACE -> "Your phone is full. Free some space, then try again."
-        Downloads.Trouble.CONNECTION -> "The website or your internet did not answer. Visor tries again by itself when the internet is back."
+        Downloads.Trouble.CONNECTION -> "The website or your internet did not answer. Oriel tries again by itself when the internet is back."
         else -> "Try again, or save it once more from its page."
     }
 
@@ -242,7 +247,7 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         val position = Memory.position(id)
         val detail = when {
             id in copies -> "Copying to your phone, ${copies[id]}%"
-            length > 0 && position > 0 -> readableTime(length - position) + " left"
+            length > 0 && position > 0 -> readableLength(length - position) + " left"
             length > 0 -> readableLength(length)
             else -> readableSize(download.bytesDownloaded)
         }
@@ -273,8 +278,10 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         val sheet = Sheet(activity, video.title, if (video.isPrivate) "Private, not on the start screen\n$facts" else facts).setPicture(Pictures.shelf(download.request.id))
         sheet.isPrivate = video.isPrivate
         sheet.show(listOfNotNull(
-            if (isDone) Row("Play", icon = R.drawable.ic_play, onClick = { sheet.close(); play(download) }) else null,
-            if (download.request.id in copies) Row("Cancel the copy", "The video in Visor stays", R.drawable.ic_close, onClick = { sheet.close(); Work.cancel(download.request.id) })
+            // Also while it is being saved. Not once it has failed, as its link may be gone, nor on a full phone.
+            if (isDone) Row("Play", icon = R.drawable.ic_play, onClick = { sheet.close(); play(download) })
+            else if (download.state != Download.STATE_FAILED && download.stopReason != NO_SPACE) Row("Play", "The part that is not saved yet comes from the internet", R.drawable.ic_play, onClick = { sheet.close(); play(download) }) else null,
+            if (download.request.id in copies) Row("Cancel the copy", "The video in Oriel stays", R.drawable.ic_close, onClick = { sheet.close(); Work.cancel(download.request.id) })
             else if (isDone) copyRow(download, video, sheet) else null,
             if (isDone && !video.isAudio && !video.isSilent) Row("Save only the sound", "Puts it in your Music folder, for listening", R.drawable.ic_audio, onClick = { sheet.close(); copy(download, video.languages.distinct().firstOrNull(), isSoundOnly = true) }) else null,
             if (isDone) Row("Rename", icon = R.drawable.ic_text, onClick = { sheet.close(); rename(download, video) }) else null,
@@ -302,7 +309,7 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         sheet.isPrivate = video.isPrivate
     }
 
-    /** As with one film: those that are whole in the gallery go at once, with Undo. Otherwise Visor asks first. */
+    /** As with one film: those that are whole in the gallery go at once, with Undo. Otherwise Oriel asks first. */
     fun deletePicked() {
         val downloads = films.filter { it.request.id in picked }
         val chosen = downloads.map { it.request.id }
@@ -321,9 +328,9 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         val which = listOfNotNull(
             when {
                 onlyHere == 0 -> null
-                chosen.size == 1 -> "it is only in Visor"
-                onlyHere == chosen.size -> "they are only in Visor"
-                else -> "$onlyHere of them ${if (onlyHere == 1) "is" else "are"} only in Visor"
+                chosen.size == 1 -> "it is only in Oriel"
+                onlyHere == chosen.size -> "they are only in Oriel"
+                else -> "$onlyHere of them ${if (onlyHere == 1) "is" else "are"} only in Oriel"
             },
             when {
                 inPart == 0 -> null
@@ -331,7 +338,7 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
                 else -> "the gallery ${if (inPart == 1) "copy of 1 does" else "copies of $inPart do"} not hold everything"
             },
         ).joinToString(", and ").replaceFirstChar { it.uppercase() }
-        val sheet = Sheet(activity, "Delete ${videosWord(chosen.size)}?", "$which. Once deleted, what is only in Visor has to be saved from the website again.")
+        val sheet = Sheet(activity, "Delete ${videosWord(chosen.size)}?", "$which. Once deleted, what is only in Oriel has to be saved from the website again.")
         val buttons = ConfirmBinding.inflate(activity.layoutInflater)
         buttons.keep.setOnClickListener { sheet.close() }
         buttons.delete.setOnClickListener { sheet.close(); delete() }
@@ -344,7 +351,7 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         return when {
             !Export.hasCopy(download.request.id) -> copying("Copy to phone", if (video.isPrivate) "Puts it in your gallery, where others can see it" else "Puts it in your gallery, for other apps and sharing")
             video.kind != "file" && video.languages.distinct().size > 1 && !Memory.hasAllSound(download.request.id) -> copying("Copy another language", "One copy is in your gallery already")
-            else -> Row("Already on your phone", "In your gallery, in the ${if (video.isAudio) "Music" else "Movies"} folder under Visor", R.drawable.ic_check)
+            else -> Row("Already on your phone", "In your gallery, in the ${if (video.isAudio) "Music" else "Movies"} folder under Oriel", R.drawable.ic_check)
         }
     }
 
@@ -371,7 +378,7 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         view.name.post { activity.getSystemService(InputMethodManager::class.java).showSoftInput(view.name, 0) }
     }
 
-    /** A film that is whole in the gallery goes at once, with Undo. Whatever is only here would be gone for good, so Visor asks first. */
+    /** A film that is whole in the gallery goes at once, with Undo. Whatever is only here would be gone for good, so Oriel asks first. */
     private fun askToRemove(download: Download, video: Video) {
         val id = download.request.id
         if (download.state != Download.STATE_COMPLETED) return remove(download, video.title)
@@ -379,7 +386,7 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         // Null when there is no copy at all.
         val lacks = if (Export.hasCopy(id)) Export.lacking(download, video) else null
         if (lacks?.isEmpty() == true) return remove(download, video.title)
-        val note = if (lacks == null) "“${video.title}” is only in Visor. Once deleted, it has to be saved from its website again."
+        val note = if (lacks == null) "“${video.title}” is only in Oriel. Once deleted, it has to be saved from its website again."
             else "The copy of “${video.title}” in your gallery lacks ${if (lacks.size == 1) lacks.first() else lacks.dropLast(1).joinToString() + " and " + lacks.last()}. Once deleted, that has to be saved from the website again."
         val sheet = Sheet(activity, "Delete this video?", note).setPicture(Pictures.shelf(id))
         sheet.isPrivate = video.isPrivate
@@ -399,13 +406,13 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         val id = download.request.id
         leaving += id
         reload.run()
-        offerUndo((if (download.state == Download.STATE_COMPLETED) "Deleted " else "Canceled ") + title, { leaving -= id; reload.run() }) { leaving -= id; Downloads.remove(id) }
+        offerUndo((if (download.state == Download.STATE_COMPLETED) "Deleted " else "Cancelled ") + title, { leaving -= id; reload.run() }) { leaving -= id; Downloads.remove(id) }
     }
 
     private fun chooseLanguage(download: Download, video: Video) {
         val languages = video.languages.distinct()
         if (video.kind == "file" || languages.size < 2) return copy(download, languages.firstOrNull())
-        val sheet = Sheet(activity, "Which language?", "The video in Visor keeps them all.")
+        val sheet = Sheet(activity, "Which language?", "The video in Oriel keeps them all.")
         sheet.isPrivate = video.isPrivate
         val all = Row("All ${languages.size} languages", "One file, in which players let you choose. It takes longer.", R.drawable.ic_check, onClick = { sheet.close(); copy(download, languages.first(), others = languages.drop(1)) })
         sheet.show(listOf(all) + languages.map { language -> Row(languageName(language), "Only this one", R.drawable.ic_voice, onClick = { sheet.close(); copy(download, language) }) })
@@ -470,19 +477,27 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         fillBar(bar, item.id, item.percent, if (isNow) R.color.mark else R.color.soft)
         val still = Pictures.shelf(item.id)
         showPicture(frame, picture, still)
-        // For one that was begun before its picture could be fetched, or before Visor kept it.
+        // For one that was begun before its picture could be fetched, or before Oriel kept it.
         if (still == null) item.download?.let { Pictures.keepPoster(item.id, Video.from(it.request.data)) { items.notifyItemRangeChanged(0, items.itemCount, Unit) } }
         title.text = item.title
+        val isLong = item.download?.run { state == Download.STATE_FAILED || stopReason == NO_SPACE } == true
+        detail.isVisible = !isLong
+        reason.isVisible = isLong
         detail.text = item.words
+        reason.text = item.words
         val quiet = root.context.getColor(if (isNow) R.color.text else R.color.soft)
         // Saving that failed says so in the colour of what went wrong, beside the words and the sign.
-        detail.setTextColor(if (item.download?.state == Download.STATE_FAILED) root.context.getColor(R.color.bad) else quiet)
-        mark(detail, item.isPrivate, quiet)
+        val colour = if (item.download?.state == Download.STATE_FAILED) root.context.getColor(R.color.bad) else quiet
+        detail.setTextColor(colour)
+        reason.setTextColor(colour)
+        mark(if (isLong) reason else detail, item.isPrivate, quiet)
         action.setImageResource(item.sign)
         action.setBackgroundResource(if (isNow) R.drawable.round_accent else R.drawable.round_solid)
         action.setColorFilter(root.context.getColor(if (isNow) R.color.on_accent else R.color.on_solid))
         action.contentDescription = item.label
         action.setOnClickListener { item.onAction(); start() }
+        menu.contentDescription = "More for ${item.title}"
+        menu.setOnClickListener { more(item.download!!) }
         root.setOnClickListener { more(item.download!!) }
     }
 
@@ -550,4 +565,4 @@ class Pace {
     }
 }
 
-fun readableSpeed(bytes: Long) = if (bytes >= 1_000_000) String.format(java.util.Locale.US, "%.1f MB/s", bytes / 1e6) else "${(bytes / 1000).coerceAtLeast(1)} KB/s"
+fun readableSpeed(bytes: Long) = if (bytes >= 1_000_000) String.format(java.util.Locale.US, "%.1f\u00a0MB/\u2060s", bytes / 1e6) else "${(bytes / 1000).coerceAtLeast(1)}\u00a0KB/\u2060s"

@@ -29,9 +29,10 @@ class PlaybackService : MediaSessionService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = current
 
-    /** Visor was swiped away. */
+    /** Oriel was swiped away. */
     override fun onTaskRemoved(rootIntent: Intent?) {
         current?.player?.pause()
+        Listening.stop()
         stopSelf()
     }
 
@@ -48,7 +49,7 @@ class PlaybackService : MediaSessionService() {
         }
 
         fun open(context: Context, player: Player): MediaSession {
-            // A tap on the controls brings Visor back as it was left.
+            // A tap on the controls brings Oriel back as it was left.
             val back = context.packageManager.getLaunchIntentForPackage(context.packageName)
             val session = MediaSession.Builder(context, player).setId("visor ${System.nanoTime()}")
                 .setMediaButtonPreferences(ImmutableList.of(
@@ -69,6 +70,8 @@ class PlaybackService : MediaSessionService() {
             if (current !== session) return
             current = null
             service?.stopSelf()
+            // It is on its way out. A player that opens now starts a new one, and does not join this one.
+            service = null
         }
     }
 }

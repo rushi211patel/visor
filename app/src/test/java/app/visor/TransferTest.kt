@@ -40,12 +40,15 @@ class TransferTest {
     private val film = ByteArray(24 shl 20).also { Random(7).nextBytes(it) }
 
     /** Sends each connection at most [speed] bytes a second. With [most] connections in use, others are refused. Like many websites, it counts one for a moment longer than it lasts. */
-    private inner class Website(val knowsParts: Boolean = true, val most: Int = 99, val speed: Int = 6 shl 20, val breaksOnce: Boolean = false, private val film: ByteArray = this@TransferTest.film) : AutoCloseable {
+    private inner class Website(val knowsParts: Boolean = true, val most: Int = 99, val speed: Int = 6 shl 20, val breaksOnce: Boolean = false, /** Sends every request for the film on to another address first, as large archives do. */ val forwards: Boolean = false, private val film: ByteArray = this@TransferTest.film) : AutoCloseable {
         private val door = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
         private val inUse = AtomicInteger()
         private val requests = AtomicInteger()
         val mostAtOnce = AtomicInteger()
         val sent = java.util.concurrent.atomic.AtomicLong()
+        /** How often a request was sent on. Only the address it was last sent to still works. */
+        val detours = AtomicInteger()
+        @Volatile var here = 1
         val video = Video("http://127.0.0.1:${door.localPort}/film.mp4", "file", "video/mp4", agent = "test")
 
         init { thread(isDaemon = true) { runCatching { while (true) { val visitor = door.accept(); thread(isDaemon = true) { runCatching { visitor.use(::serve) } } } } } }
@@ -58,6 +61,9 @@ class TransferTest {
                 val range = lines.firstNotNullOfOrNull { Regex("range: bytes=(\\d+)-(\\d*)", RegexOption.IGNORE_CASE).find(it) }?.takeIf { knowsParts }
                 val start = range?.groupValues?.get(1)?.toInt() ?: 0
                 val end = minOf(range?.groupValues?.get(2)?.toIntOrNull() ?: (film.size - 1), film.size - 1)
+                val path = lines.first().split(' ')[1]
+                if (forwards && path == "/film.mp4") { detours.incrementAndGet(); output.write("HTTP/1.1 302 Found\r\nLocation: /at-$here.mp4\r\nContent-Length: 0\r\n\r\n".toByteArray()); continue }
+                if (forwards && path != "/at-$here.mp4") { output.write("HTTP/1.1 403 Gone\r\nContent-Length: 0\r\n\r\n".toByteArray()); continue }
                 val now = inUse.incrementAndGet()
                 try {
                     if (now > most) { output.write("HTTP/1.1 503 Busy\r\nContent-Length: 0\r\n\r\n".toByteArray()); continue }
@@ -111,6 +117,13 @@ class TransferTest {
         println("24 MB with 6 MB a second per connection: $many s over ${fast.mostAtOnce} connections, $one s over one")
         assertEquals(CONNECTIONS, fast.mostAtOnce.get())
         assertTrue("$many s against $one s", many < one * 0.6)
+    }
+
+    @Test fun `saving from a website that sends every request on does not take the detour for each piece`() {
+        val website = Website(speed = 40 shl 20, forwards = true)
+        save(website)
+        // One for asking the size, and one for each piece that began before the way was known.
+        assertTrue("${website.detours}", website.detours.get() <= CONNECTIONS + 1)
     }
 
     @Test fun `a website that allows three connections gets three`() {
@@ -222,6 +235,18 @@ class TransferTest {
         }
     }
 
+    // The index that stands at the end of many films is read before the first picture, so its two halves must not wait for each other.
+    @Test fun `a short rest is asked for at once, beside the first piece`() {
+        FastSource.oneByOne.clear()
+        Website(speed = 1 shl 20).use { website ->
+            val source = Network.playing(website.video).createDataSource()
+            source.open(DataSpec.Builder().setUri(website.video.url).setPosition(film.size - 600_000L).build())
+            Thread.sleep(300)
+            assertEquals(2, website.mostAtOnce.get())
+            source.close()
+        }
+    }
+
     @Test fun `a website that wants one connection, or knows no parts, is watched as before`() {
         for (website in listOf(Website(most = 1, speed = 40 shl 20), Website(knowsParts = false, speed = 40 shl 20))) website.use {
             FastSource.oneByOne.clear()
@@ -238,6 +263,22 @@ class TransferTest {
         FastSource.oneByOne.clear()
         Website(breaksOnce = true, speed = 40 shl 20).use { assertArrayEquals(film, watch(it)) }
         assertTrue("A lost connection is no refusal", FastSource.oneByOne.isEmpty())
+    }
+
+    @Test fun `a website that sends every request on is asked the way there only once`() {
+        FastSource.oneByOne.clear()
+        Website(speed = 40 shl 20, forwards = true).use { website ->
+            val player = Network.playing(website.video)
+            fun read(from: Long) = DataSourceInputStream(player.createDataSource(), DataSpec.Builder().setUri(website.video.url).setPosition(from).build()).use { it.readBytes() }
+            assertArrayEquals(film, read(0))
+            assertArrayEquals(film.copyOfRange(9_000_000, film.size), read(9_000_000))
+            assertEquals("Every piece went straight there", 1, website.detours.get())
+            // Such an address holds only for a while. The first one then leads to the new one.
+            website.here = 2
+            assertArrayEquals(film, read(0))
+            assertTrue("${website.detours}", website.detours.get() in 2..CONNECTIONS + 1)
+            assertTrue("An old address is no refusal", FastSource.oneByOne.isEmpty())
+        }
     }
 
     // Updates
@@ -261,7 +302,7 @@ class TransferTest {
         assertThrows(Updates.Mismatch::class.java) { Updates.build(file("whole").inputStream(), file("old"), ByteArrayOutputStream(), 100, hash(next)) }
     }
 
-    @Test fun `Visor and Visor Test look for their versions in different places`() {
+    @Test fun `Oriel and Oriel Test look for their versions in different places`() {
         assertEquals(listOf("latest/download", "download/v7"), listOf(Updates.placeOf(isTest = false), Updates.placeOf(7, isTest = false)))
         assertEquals(listOf("download/test", "download/test"), listOf(Updates.placeOf(isTest = true), Updates.placeOf(7, isTest = true)))
         // This is how the names of their files look.

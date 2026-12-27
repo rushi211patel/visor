@@ -11,7 +11,7 @@ import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.scheduler.Requirements
 
 /**
- * Goes on with unfinished saving after the phone was restarted or Android closed Visor. Android runs it when there is a
+ * Goes on with unfinished saving after the phone was restarted or Android closed Oriel. Android runs it when there is a
  * connection, for some minutes at a time, and again until nothing is left.
  */
 class ResumeService : JobService() {
