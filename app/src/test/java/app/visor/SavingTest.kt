@@ -680,13 +680,11 @@ class SavingTest {
         button.show(video)
         assertEquals("Save", words.text.toString())
         button.tap(video)
-        // Only the moving sign. A screen reader is told in words.
+        // Only the sign. A screen reader is told in words.
         assertEquals("", words.text.toString())
         assertEquals("Starting…", frame.contentDescription.toString())
-        // An animation begins once it is on the screen.
         main.idle()
-        frame.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(frame.width, frame.height, android.graphics.Bitmap.Config.ARGB_8888)))
-        assertTrue("The sign moves", (words.compoundDrawablesRelative[0] as android.graphics.drawable.Animatable).isRunning)
+        assertTrue("The arrow stands still, as the fill is what moves", words.compoundDrawablesRelative[0] !is android.graphics.drawable.Animatable)
         // Tapped again before anything is on the list.
         button.tap(video)
         assertEquals(1, saves)

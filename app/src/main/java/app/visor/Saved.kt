@@ -456,24 +456,22 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         }
     }
 
+    /** The bar glides while it is the same video's, and stands at once for another, as rows are used again. */
+    private fun fillBar(bar: View, id: String, percent: Int, color: Int) {
+        val isNew = bar.tag != id
+        bar.tag = id
+        bar.filling(color)?.color = bar.context.getColor(color)
+        bar.background.level = percent * 100
+        if (isNew) bar.filling(color)?.jump()
+    }
+
     private fun SavedCardBinding.fill(item: Item) {
         val isNow = item.kind == Kind.NOW
-        // The card fills as the video comes in, with the water of the Save button. A new background only for another video, so that the water glides on.
-        val isNew = root.tag != item.id
-        if (isNew) {
-            root.tag = item.id
-            root.background = root.context.getDrawable(R.drawable.card_saving)
-        }
-        root.water(R.color.saving_fill, root.resources.getDimension(R.dimen.radius_l), swell = 5f)?.let { water ->
-            water.color = root.context.getColor(if (isNow) R.color.saving_fill else R.color.paused_fill)
-            water.isMoving = isNow
-            // Over the picture too, or the first part of the way would be hidden behind it.
-            water.over = frame
-            if (isNew) frame.foreground = Through(water, frame)
-        }
-        root.background.level = item.percent * 100
-        if (isNew) (root.background as LayerDrawable).findDrawableByLayerId(R.id.water).let { (it as Water).jump() }
-        showPicture(frame, picture, Pictures.of(item.id))
+        fillBar(bar, item.id, item.percent, if (isNow) R.color.mark else R.color.soft)
+        val still = Pictures.shelf(item.id)
+        showPicture(frame, picture, still)
+        // For one that was begun before its picture could be fetched, or before Visor kept it.
+        if (still == null) item.download?.let { Pictures.keepPoster(item.id, Video.from(it.request.data)) { items.notifyItemRangeChanged(0, items.itemCount, Unit) } }
         title.text = item.title
         detail.text = item.words
         val quiet = root.context.getColor(if (isNow) R.color.text else R.color.soft)
@@ -497,6 +495,10 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         progress.progress = watched
         title.text = item.title
         detail.text = item.words
+        // Also how far a copy to the phone has got.
+        val copied = copies[item.id]
+        bar?.isVisible = copied != null
+        if (copied != null) bar?.let { fillBar(it, item.id, copied, R.color.mark) }
         detail.signs(root.context.getColor(R.color.soft), item.isPrivate, Memory.isFavourite(item.id))
         fresh.isVisible = item.isNew
         more.contentDescription = "More for ${item.title}"

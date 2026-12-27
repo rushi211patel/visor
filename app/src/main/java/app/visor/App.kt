@@ -119,11 +119,35 @@ object Memory {
         SKIP("Double tap to skip", "Left or right side of the video"),
         HOLD("Hold for double speed", "While the finger rests on the video"),
         SLIDE("Slide sideways to move", "To find a place in the video"),
-        LEVELS("Slide for brightness and volume", "Full screen: left and right side"),
-        SWIPE("Swipe for full screen", "Up and down on the video, in the middle when it fills the screen"),
+        LEVELS("Slide for brightness and volume", "Left and right side of the video"),
+        SWIPE("Swipe up and down", "In the middle of the video: up for what is next, down for a small window"),
     }
     fun has(gesture: Gesture) = store.getBoolean("gesture_$gesture", true)
     fun set(gesture: Gesture, on: Boolean) = store.edit { putBoolean("gesture_$gesture", on) }
+
+    /** What can stand on the film in full screen, one tap away, besides being under the three dots. The order here is their order on the film. */
+    enum class Pin(val title: String, val icon: Int, /** As it is written below its sign, where it is chosen. */ val short: String = title) {
+        FILL("Zoom", R.drawable.ic_fit),
+        SPEED("Speed", R.drawable.ic_speed),
+        TIMER("Sleep timer", R.drawable.ic_timer, "Sleep"),
+        REPEAT("Repeat", R.drawable.ic_repeat),
+        SHUFFLE("Shuffle", R.drawable.ic_shuffle),
+        MUTE("Mute", R.drawable.ic_mute),
+        PIP("Small window", R.drawable.ic_pip, "Small\nwindow"),
+        QUALITY("Quality", R.drawable.ic_settings),
+        JUMP("Jump to time", R.drawable.ic_clock, "Jump to\ntime"),
+        BOOKMARKS("Bookmarks and chapters", R.drawable.ic_later, "Bookmarks"),
+        PICTURE("Save this picture", R.drawable.ic_camera, "Save\npicture"),
+        ;
+        // Up next, turning the screen and saving have places of their own on the player.
+    }
+    fun has(pin: Pin) = store.getBoolean("pin_$pin", pin == Pin.FILL)
+    fun set(pin: Pin, on: Boolean) = store.edit { putBoolean("pin_$pin", on) }
+
+    /** Whether the time at the end of the bar says how much is left, not how long the video is. */
+    var showsTimeLeft: Boolean
+        get() = store.getBoolean("time_left", false)
+        set(value) = store.edit { putBoolean("time_left", value) }
 
     /** How far one skip goes, in seconds. */
     val SKIPS = listOf(5, 10, 15, 30)
@@ -378,6 +402,10 @@ object Memory {
     fun position(of: String): Long = positions.getLong(of, 0)
     fun setPosition(of: String, position: Long) = positions.edit { if (position > 0) putLong(of, position) else remove(of) }
 
+    /** Whether a video stood upright when it was last played, so that it opens so. Only those are noted, as most are wide. */
+    fun isTall(of: String) = positions.getBoolean("tall $of", false)
+    fun setTall(of: String, isTall: Boolean) = positions.edit { if (isTall) putBoolean("tall $of", true) else remove("tall $of") }
+
     /** How long a saved film is, in milliseconds. 0 until that is known. */
     fun length(of: String): Long = positions.getLong("length $of", 0)
     fun setLength(of: String, length: Long) = positions.edit { if (length > 0) putLong("length $of", length) else remove("length $of") }
@@ -404,7 +432,7 @@ object Memory {
     /** The choices that travel to another phone. The lock for private videos is not one: it stays as each phone has it. */
     private val numbers = listOf("theme", "start", "captions", "caption_look", "skip", "sound_style", "height", "text", "order", "saved_order", "search", "parallel", "speed_limit")
     private val words = listOf("audio", "caption_language", "own_search")
-    private val switches get() = listOf("keeps_levels", "charging", "screen_off", "asks_on_data", "desktop", "suggests", "grid", "reversed", "saved_reversed") + HomePart.entries.map { "home_$it" } + Gesture.entries.map { "gesture_$it" } + Rule.entries.map { "rule_$it" }
+    private val switches get() = listOf("keeps_levels", "charging", "screen_off", "asks_on_data", "desktop", "suggests", "grid", "reversed", "saved_reversed", "time_left") + HomePart.entries.map { "home_$it" } + Gesture.entries.map { "gesture_$it" } + Pin.entries.map { "pin_$it" } + Rule.entries.map { "rule_$it" }
 
     fun settings(): Map<String, Any> = store.all.entries.mapNotNull { (key, value) ->
         if (value != null && (key in numbers || key in words || key in switches || key == "desktop_others")) key to (if (value is Set<*>) org.json.JSONArray(value) else value) else null

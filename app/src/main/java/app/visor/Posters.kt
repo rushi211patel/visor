@@ -16,7 +16,8 @@ import java.util.concurrent.Executors
 
 /**
  * The picture that a page shows for its video, for the card and the list of choices. Fetched the way the page did,
- * kept in memory only, so nothing of a private tab is left behind.
+ * kept in memory only, so nothing of a private tab is left behind. Only the picture of a video that is saved goes
+ * on the phone with it, see [Pictures.keepPoster].
  */
 object Posters {
     private const val LARGEST = 3_000_000
@@ -24,6 +25,8 @@ object Posters {
     private val kept = LruCache<String, Bitmap>(12)
     /** Asked for already, so that one that fails is not asked for again and again. */
     private val asked = mutableSetOf<String>()
+    /** Who waits for a picture that is on its way. */
+    private val waiting = HashMap<String, MutableList<() -> Unit>>()
     private val worker = Executors.newSingleThreadExecutor()
     private val main by lazy { Handler(Looper.getMainLooper()) }
 
@@ -32,14 +35,23 @@ object Posters {
         val address = video.poster.ifEmpty { return null }
         kept.get(address)?.let { return it }
         // The website of the picture is not the phone's own network.
-        if (!address.startsWith("http") || Address.isAtHome(address) || !asked.add(address)) return null
+        if (!address.startsWith("http") || Address.isAtHome(address)) return null
+        waiting[address]?.let { it += arrived; return null }
+        if (!asked.add(address)) return null
         if (asked.size > 200) asked.clear()
+        waiting[address] = mutableListOf(arrived)
         worker.execute {
-            val picture = runCatching { fetch(video, address) }.getOrNull() ?: return@execute
-            main.post { kept.put(address, picture); arrived() }
+            val picture = runCatching { fetch(video, address) }.getOrNull()
+            main.post {
+                val those = waiting.remove(address).orEmpty()
+                if (picture != null) { kept.put(address, picture); those.forEach { it() } }
+            }
         }
         return null
     }
+
+    /** A picture that is here without being fetched. For tests. */
+    internal fun put(address: String, picture: Bitmap) { kept.put(address, picture) }
 
     private fun fetch(video: Video, address: String): Bitmap? {
         val source = Network.source(video.copy(asked = "")).createDataSource()

@@ -14,4 +14,5 @@
     </FrameLayout>
     <TextView android:id="@+id/title" style="@style/Text.Item" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:paddingHorizontal="4dp" android:textSize="14sp" android:lines="2" android:ellipsize="end" />
     <TextView android:id="@+id/detail" style="@style/Text.Detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:paddingHorizontal="4dp" android:paddingBottom="2dp" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" />
+    <View android:id="@+id/bar" android:layout_width="match_parent" android:layout_height="5dp" android:layout_marginTop="8dp" android:layout_marginHorizontal="4dp" android:layout_marginBottom="4dp" android:background="@drawable/card_progress" android:importantForAccessibility="no" android:visibility="gone" />
 </LinearLayout>

@@ -6,7 +6,7 @@ name: Try on a phone
 on:
   push:
     branches: [try]
-    paths-ignore: ['**.md', 'licenses/**']
+    paths-ignore: ['**.md', 'licenses/**', 'tests/**', 'app/src/test/**', '.gitignore']
   workflow_dispatch:
 permissions:
   contents: read

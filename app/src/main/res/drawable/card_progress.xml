@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A slim bar under the words of a card: its level is the part done, up to 10000. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape><solid android:color="@color/track" /><corners android:radius="@dimen/radius_full" /></shape></item>
+    <item android:id="@+id/filled"><clip android:clipOrientation="horizontal" android:gravity="start"><shape><solid android:color="@color/mark" /><corners android:radius="@dimen/radius_full" /></shape></clip></item>
+</layer-list>
