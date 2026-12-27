@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One button to put on the film or take off it: its sign, its name, and a tick while it is on. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingVertical="6dp" android:background="@drawable/press" android:focusable="true">
+    <FrameLayout android:layout_width="56dp" android:layout_height="48dp" android:duplicateParentState="true">
+        <FrameLayout android:id="@+id/tile" android:layout_width="48dp" android:layout_height="48dp" android:layout_gravity="center" android:background="@drawable/tile_film">
+            <ImageView android:id="@+id/icon" android:layout_width="22dp" android:layout_height="22dp" android:layout_gravity="center" android:tint="@color/text" android:importantForAccessibility="no" />
+            <!-- Said in the disc in place of the sign, such as "1.5×". -->
+            <TextView android:id="@+id/value" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:fontFamily="@font/urbanist" android:textFontWeight="800" android:textSize="13dp" android:textColor="@color/white" android:maxLines="1" android:visibility="gone" android:importantForAccessibility="no" tools:ignore="SpUsage" xmlns:tools="http://schemas.android.com/tools" />
+        </FrameLayout>
+        <ImageView android:id="@+id/tick" android:layout_width="18dp" android:layout_height="18dp" android:layout_gravity="top|end" android:padding="2dp" android:background="@drawable/badge_tick" android:src="@drawable/ic_check" android:tint="@color/on_accent" android:importantForAccessibility="no" />
+    </FrameLayout>
+    <TextView android:id="@+id/name" style="@style/Text.Detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:gravity="center" android:textSize="12sp" android:textFontWeight="700" android:textColor="@color/text" android:lines="2" android:importantForAccessibility="no" />
+</LinearLayout>

@@ -24,7 +24,7 @@ import java.util.concurrent.Executors
 /** One still per film, taken from the film itself. They stay inside the app, where no other app can read them. */
 object Pictures {
     private const val WIDTH = 720
-    private val folder by lazy { File(App.context.filesDir, "pictures").apply { mkdirs() } }
+    private val folder get() = File(App.context.filesDir, "pictures").apply { mkdirs() }
     private val loaded = object : LruCache<String, Bitmap>(16_000_000) { override fun sizeOf(key: String, picture: Bitmap) = picture.byteCount }
     private val missing = mutableSetOf<String>()
     /** One thread for writing and removing stills, so that the screen never waits and nothing overtakes anything. */
@@ -44,6 +44,17 @@ object Pictures {
         val picture = BitmapFactory.decodeFile(file(key).path, BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 })
         if (picture == null) missing += key else loaded.put(key, picture)
         picture
+    }
+
+    /**
+     * The website's picture of a video that is being saved, so that its card shows what it is from the start, and goes on
+     * showing it once saved. Where the website gives none, a still is taken from the film later, see [prepare].
+     */
+    fun keepPoster(id: String, video: Video, done: () -> Unit = {}) {
+        // Not only whether the file is there: one that is empty is no picture.
+        if (video.poster.isEmpty() || file(SHELF + id).length() > 0) return
+        fun keepIt() { Posters.of(video)?.let { keepLater(SHELF + id, it, done) } }
+        Posters.of(video, ::keepIt)?.let { keepIt() }
     }
 
     /** The still as it is stored, a JPEG. Small enough to read straight away. */

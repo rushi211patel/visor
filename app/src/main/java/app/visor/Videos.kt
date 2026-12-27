@@ -318,7 +318,7 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
         val phone = clips.associateBy { it.key }
         return keys.mapNotNull { key ->
             ready[key]?.let { PlayerActivity.Item(Downloads.video(it.request), it.request) }
-                ?: phone[key]?.let { clip -> PlayerActivity.Item(clip.toVideo(), null).apply { file = clip.title; folder = clip.folder } }
+                ?: phone[key]?.let { clip -> PlayerActivity.Item(clip.toVideo(), null).apply { file = clip.title; folder = clip.folder; isTall = clip.isTall } }
         }
     }
 
@@ -402,7 +402,7 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
 
     /** The others in the list come after it, in the order of the screen. */
     private fun play(clip: Clip, from: View? = null) {
-        val list = (if (clip in shown) shown else listOf(clip)).map { each -> PlayerActivity.Item(each.toVideo(), null).apply { file = each.title; folder = each.folder } }
+        val list = (if (clip in shown) shown else listOf(clip)).map { each -> PlayerActivity.Item(each.toVideo(), null).apply { file = each.title; folder = each.folder; isTall = each.isTall } }
         PlayerActivity.open(activity, list.first { it.key == clip.key }.apply { list.forEach { it.list = list } }, from = from)
     }
 

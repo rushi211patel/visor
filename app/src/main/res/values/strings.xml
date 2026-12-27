@@ -43,7 +43,8 @@
     <string name="replay">Back 10 seconds</string>
     <string name="ahead">Forward 10 seconds</string>
     <string name="pip">Keep playing in a small window</string>
-    <string name="full">Full screen</string>
+    <string name="rotate">Turn the screen</string>
+    <string name="sleep_timer">Sleep timer</string>
     <string name="lock">Lock the screen</string>
     <string name="unlock">Unlock</string>
     <string name="sound_on_at">Turn sound on\u00A0·\u00A0%1$d%%</string>

@@ -236,8 +236,9 @@ class Sheet(private val activity: Activity, title: String, note: String = "", /*
                 // Wide enough to read, and never more than half of a small screen leaves.
                 val width = (screen.widthPixels * 45 / 100).coerceIn((300 * screen.density).toInt(), (400 * screen.density).toInt())
                 setLayout(minOf(width, screen.widthPixels), WindowManager.LayoutParams.MATCH_PARENT)
-                // The video beside it stays as bright as it was, nearly.
-                setDimAmount(0.2f)
+                // The video beside it stays as bright as it was. The panel is nearly solid, so that it stays dark over a bright scene.
+                setDimAmount(0f)
+                view.panel.background = view.panel.background.mutate().apply { alpha = 0xF5 }
                 attributes = attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
                 view.panel.layoutParams = view.panel.layoutParams.apply { height = ViewGroup.LayoutParams.MATCH_PARENT }
                 view.list.layoutParams = (view.list.layoutParams as LinearLayout.LayoutParams).apply { height = 0; weight = 1f }

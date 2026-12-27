@@ -46,23 +46,44 @@ class PlayerTest {
         assertEquals(View.VISIBLE, light(video.copy(type = "audio/mpeg")))
     }
 
-    @Test fun `the layout follows the phone and nothing is lost on the way`() {
+    @Test fun `one player for both ways of holding the phone, and back leaves it`() {
         val screen = open()
         val activity = screen.get()
-        assertNotNull(activity.has(R.id.stage))
-        assertNull(activity.has(R.id.lock))
-        activity.has(R.id.full)!!.performClick()
+        val controls = activity.has(R.id.controls)
+        assertNotNull(activity.has(R.id.lock))
+        activity.has(R.id.rotate)!!.performClick()
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, activity.requestedOrientation)
         screen.turn("w860dp-h411dp-land")
-        assertNull(activity.has(R.id.stage))
+        assertTrue("Turning keeps the same screen", controls === activity.has(R.id.controls))
         assertEquals("Sintel", activity.findViewById<android.widget.TextView>(R.id.title).text)
-        activity.has(R.id.back)!!.performClick()
+        activity.has(R.id.rotate)!!.performClick()
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, activity.requestedOrientation)
         screen.turn("w411dp-h860dp-port")
-        assertNotNull(activity.has(R.id.stage))
         activity.has(R.id.back)!!.performClick()
         assertTrue(activity.isFinishing)
         screen.pause().stop().destroy()
+    }
+
+    @Test fun `a video opens the right way at once, before it has loaded`() {
+        fun way(item: PlayerActivity.Item): Int {
+            PlayerActivity.open(Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).get(), item)
+            // Only created: nothing of the film is known yet.
+            val screen = Robolectric.buildActivity(PlayerActivity::class.java).create()
+            return screen.get().requestedOrientation.also { screen.destroy() }
+        }
+        assertEquals("Most are wide", ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, way(PlayerActivity.Item(video, null)))
+        assertEquals("The phone says it stands upright", ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, way(PlayerActivity.Item(video, null).apply { isTall = true }))
+        val item = PlayerActivity.Item(video, null)
+        Memory.setTall(item.place, true)
+        assertEquals("It stood upright last time", ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, way(item))
+        Memory.setTall(item.place, false)
+        assertEquals("Sound has no shape", ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, way(PlayerActivity.Item(video.copy(type = "audio/mpeg"), null)))
+    }
+
+    @Test fun `a wide video is turned sideways, a tall or square one stays upright`() {
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, wayFor(1920f, 1080f))
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, wayFor(1080f, 1920f))
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, wayFor(1080f, 1080f))
     }
 
     @Test fun `a screen that is built anew goes on with its video, and a closed one keeps nothing`() {
@@ -176,14 +197,14 @@ class PlayerTest {
                 androidx.media3.exoplayer.offline.Download(request, state, 0, 0, 100, stopReason, androidx.media3.exoplayer.offline.Download.FAILURE_REASON_NONE, progress))
             val screen = open()
             val button = screen.get().has(R.id.download)!!
-            val told = screen.get().findViewById<android.widget.TextView>(R.id.download_label).text.toString() to button.background.level
-            assertEquals(told.first, button.contentDescription.toString())
+            val told = button.contentDescription.toString() to button.background.level
             screen.pause().stop().destroy()
             return told
         }
         val download = androidx.media3.exoplayer.offline.Download.STATE_STOPPED
         assertEquals("Paused at 42% · Continue" to 4200, words(download, 42f, PAUSED_BY_USER))
-        assertEquals("Saved" to 0, words(androidx.media3.exoplayer.offline.Download.STATE_COMPLETED, 100f))
+        // All there, the ring round the button is whole.
+        assertEquals("Saved" to 10_000, words(androidx.media3.exoplayer.offline.Download.STATE_COMPLETED, 100f))
     }
 
     @Test fun `looking for stills does not read them all into memory`() {
@@ -261,6 +282,7 @@ class PlayerTest {
         val screen = open()
         val activity = screen.get()
         screen.turn("w860dp-h411dp-land")
+        val before = activity.requestedOrientation
         activity.has(R.id.lock)!!.performClick()
         assertEquals(false, activity.has(R.id.controls)!!.isVisible)
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_LOCKED, activity.requestedOrientation)
@@ -269,7 +291,7 @@ class PlayerTest {
         assertEquals(true, activity.has(R.id.unlock)!!.isVisible)
         activity.has(R.id.unlock)!!.performClick()
         assertEquals(true, activity.has(R.id.controls)!!.isVisible)
-        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, activity.requestedOrientation)
+        assertEquals("It turns again as it did before", before, activity.requestedOrientation)
         screen.pause().stop().destroy()
     }
 }

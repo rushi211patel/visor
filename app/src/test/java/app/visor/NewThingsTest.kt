@@ -275,24 +275,31 @@ class NewThingsTest {
         val screen = watch()
         val button = screen.get().findViewById<View>(R.id.repeat)
         assertEquals(Player.REPEAT_MODE_OFF, screen.player().repeatMode)
-        button.performClick()
-        assertEquals(Player.REPEAT_MODE_ONE, screen.player().repeatMode)
-        assertTrue(button.isActivated)
-        fun timer(row: Int) {
-            screen.get().findViewById<View>(R.id.timer).performClick()
+        fun panel(): RecyclerView {
             shadowOf(android.os.Looper.getMainLooper()).idle()
             val list = ShadowDialog.getLatestDialog().window!!.decorView.findViewById<RecyclerView>(R.id.list)
             list.measure(View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(4000, View.MeasureSpec.EXACTLY))
             list.layout(0, 0, 1000, 4000)
-            list.findViewHolderForAdapterPosition(row)!!.itemView.performClick()
+            return list
         }
-        timer(1)
+        fun repeat(row: Int) { button.performClick(); panel().findViewHolderForAdapterPosition(row)!!.itemView.performClick() }
+        repeat(1)
+        assertEquals(Player.REPEAT_MODE_ONE, screen.player().repeatMode)
+        assertTrue(button.isActivated)
+        fun timer(name: String) {
+            screen.get().findViewById<View>(R.id.timer).performClick()
+            fun all(of: View): List<View> = listOf(of) + if (of is android.view.ViewGroup) (0 until of.childCount).flatMap { all(of.getChildAt(it)) } else emptyList()
+            all(panel()).first { (it as? android.widget.TextView)?.text?.toString() == name }.performClick()
+        }
+        timer("End of video")
         assertEquals("At the end of this video: it has to end", Player.REPEAT_MODE_OFF, screen.player().repeatMode)
-        timer(0)
+        timer("Off")
         assertEquals(Player.REPEAT_MODE_ONE, screen.player().repeatMode)
         screen.newIntent(android.content.Intent())
         assertEquals("Stays on for the next video", Player.REPEAT_MODE_ONE, screen.player().repeatMode)
         screen.get().findViewById<View>(R.id.repeat).performClick()
+        panel().findViewHolderForAdapterPosition(0)!!.itemView.performClick()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
         assertEquals(Player.REPEAT_MODE_OFF, screen.player().repeatMode)
         screen.pause().stop().destroy()
     }

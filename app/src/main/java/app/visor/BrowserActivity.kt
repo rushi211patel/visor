@@ -954,7 +954,7 @@ class BrowserActivity : ComponentActivity() {
             foundSmallText.setText(if (Services.isYouTubeList(tab.url)) R.string.get_videos else R.string.get_video)
             foundSmall.contentDescription = "${foundSmallText.text}. Asks yt-dlp for this page"
         } else if (isQuiet && videos.isEmpty()) {
-            foundSmallText.text = if (isWaiting) listProgress?.let { "$it · Stop" } ?: "Looking… Stop" else if (isSearching) getString(R.string.look_harder) else if (note == Found.Note.PROTECTED) "Protected video" else "Plays here only"
+            foundSmallText.text = if (isWaiting) listProgress?.let { "$it · Stop" } ?: "Looking · Stop" else if (isSearching) getString(R.string.look_harder) else if (note == Found.Note.PROTECTED) "Protected video" else "Plays here only"
             foundSmall.contentDescription = if (isWaiting) "Looking for the video. Tap to stop" else if (isSearching) "${foundSmallText.text}. Tries once more to find the video" else "${foundSmallText.text}. Why it cannot be saved"
         }
         // Orange is for what can be done. A note stays as quiet as the bar below it.
@@ -962,7 +962,10 @@ class BrowserActivity : ComponentActivity() {
         foundSmallText.setBackgroundResource(if (!isQuiet) R.drawable.pill_accent else R.drawable.pill_card)
         foundSmallText.setTextColor(ink)
         foundSmallText.compoundDrawableTintList = ColorStateList.valueOf(ink)
-        foundSmallText.setCompoundDrawablesRelativeWithIntrinsicBounds(if (isWaiting && videos.isEmpty()) R.drawable.ic_close else if (isToGet) R.drawable.ic_film else if (isSearching) R.drawable.ic_search else when (note) { Found.Note.NONE -> R.drawable.ic_play; Found.Note.PROTECTED -> R.drawable.ic_secure; Found.Note.UNKNOWN -> R.drawable.ic_globe }, 0, 0, 0)
+        // While it looks, a ring turns where the sign is, so that it never looks stuck.
+        val density = resources.displayMetrics.density
+        if (isWaiting && videos.isEmpty()) foundSmallText.setCompoundDrawablesRelativeWithIntrinsicBounds(Ring(ink, 2 * density, (18 * density).toInt()), null, null, null)
+        else foundSmallText.setCompoundDrawablesRelativeWithIntrinsicBounds(if (isToGet) R.drawable.ic_film else if (isSearching) R.drawable.ic_search else when (note) { Found.Note.NONE -> R.drawable.ic_play; Found.Note.PROTECTED -> R.drawable.ic_secure; Found.Note.UNKNOWN -> R.drawable.ic_globe }, 0, 0, 0)
         if (isDrawerOpen != isLarge) { isDrawerOpen = isLarge; moveDrawer(isLarge, isMoving); saveButton.draw() }
         if (foundSmall.isVisible != isSmall) {
             foundSmall.isVisible = isSmall

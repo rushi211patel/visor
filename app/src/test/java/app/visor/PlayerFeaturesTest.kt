@@ -11,6 +11,7 @@ import android.widget.EditText
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.media3.common.C
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.recyclerview.widget.RecyclerView
@@ -69,6 +70,11 @@ class PlayerFeaturesTest {
     }
 
     private fun titles(list: RecyclerView) = (0 until list.childCount).mapNotNull { list.getChildAt(it).findViewById<TextView>(R.id.title)?.text?.toString() }
+    /** The signs with names below them, of the panel that is open. */
+    private fun choices(): List<View> {
+        fun all(of: View): List<View> = listOf(of) + if (of is android.view.ViewGroup) (0 until of.childCount).flatMap { all(of.getChildAt(it)) } else emptyList()
+        return all(rows()).filter { it.isClickable && it.contentDescription != null }
+    }
     private fun tapRow(title: String) {
         val list = rows()
         val row = (0 until list.childCount).map(list::getChildAt).firstOrNull { it.findViewById<TextView>(R.id.title)?.text?.toString() == title }
@@ -77,30 +83,30 @@ class PlayerFeaturesTest {
         idle()
     }
 
-    @Test fun `repeat turns through this video, the list and off, and a repeated list leads round`() {
+    @Test fun `repeat is chosen from a list, and a repeated list leads round`() {
         val screen = watch(items(video("One"), video("Two")).first())
-        val repeat = screen.on<View>(R.id.repeat)
+        fun choose(name: String) { screen.on<View>(R.id.repeat).performClick(); tapRow(name) }
         assertFalse(screen.on<View>(R.id.previous).isEnabled)
-        repeat.performClick()
+        choose("This video")
         assertEquals(Player.REPEAT_MODE_ONE, screen.player().repeatMode)
-        repeat.performClick()
+        choose("The whole list")
         assertEquals("The list is played round by Visor, not by the player", Player.REPEAT_MODE_OFF, screen.player().repeatMode)
-        assertTrue(repeat.isActivated)
+        assertTrue(screen.on<View>(R.id.repeat).isActivated)
         assertTrue("Before the first lies the last", screen.on<View>(R.id.previous).isEnabled)
         screen.on<View>(R.id.previous).performClick()
         assertEquals("Two", screen.text(R.id.title))
-        screen.on<View>(R.id.repeat).performClick()
+        choose("Off")
         assertFalse(screen.on<View>(R.id.repeat).isActivated)
         screen.close()
     }
 
-    @Test fun `a long name is shown in full by a tap on it or on the line under it`() {
+    @Test fun `a long name is shown in full by a tap on it`() {
         val screen = watch(items(video("One")).first())
         val title = screen.on<TextView>(R.id.title)
         val lines = title.maxLines
-        (title.parent as View).performClick()
-        assertEquals("One line of a title alone is too thin for a finger", 4, title.maxLines)
-        (title.parent as View).performClick()
+        title.performClick()
+        assertEquals(4, title.maxLines)
+        title.performClick()
         assertEquals(lines, title.maxLines)
         screen.close()
     }
@@ -108,9 +114,9 @@ class PlayerFeaturesTest {
     @Test fun `a video on its own repeats without a list to go round`() {
         val screen = watch(items(video("Alone")).first())
         screen.on<View>(R.id.repeat).performClick()
-        screen.on<View>(R.id.repeat).performClick()
-        assertFalse(screen.on<View>(R.id.repeat).isActivated)
-        assertEquals(Player.REPEAT_MODE_OFF, screen.player().repeatMode)
+        assertFalse("No list, no choice of it", "The whole list" in titles(rows()))
+        tapRow("This video")
+        assertEquals(Player.REPEAT_MODE_ONE, screen.player().repeatMode)
         screen.close()
     }
 
@@ -145,16 +151,16 @@ class PlayerFeaturesTest {
         val right = touch.width * 0.85f
         tap(touch, right, touch.height / 2f)
         tap(touch, right, touch.height / 2f)
-        assertEquals("Forward 15 seconds", screen.text(R.id.hint))
+        assertEquals("+15\nseconds", screen.text(R.id.skipped))
         tap(touch, right, touch.height / 2f)
-        assertEquals("Forward 30 seconds", screen.text(R.id.hint))
+        assertEquals("+30\nseconds", screen.text(R.id.skipped))
         idle(2000)
 
         Memory.set(Memory.Gesture.SKIP, false)
-        screen.on<TextView>(R.id.hint).text = ""
+        screen.on<TextView>(R.id.skipped).text = ""
         tap(touch, right, touch.height / 2f)
         tap(touch, right, touch.height / 2f)
-        assertEquals("", screen.text(R.id.hint))
+        assertEquals("", screen.text(R.id.skipped))
         screen.close()
     }
 
@@ -167,15 +173,15 @@ class PlayerFeaturesTest {
         idle()
     }
 
-    @Test fun `swiping up on the upright film fills the screen, unless that is switched off`() {
-        val screen = watch(items(film).first())
+    @Test fun `swiping up in the middle of the video shows what is next, unless that is switched off`() {
+        val screen = watch(items(film, video("Two")).first())
         val touch = screen.on<View>(R.id.touch)
         Memory.set(Memory.Gesture.SWIPE, false)
-        slide(touch, touch.height - 10f, 10f)
-        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, screen.get().requestedOrientation)
+        slide(touch, touch.height * 0.8f, touch.height * 0.2f)
+        assertNull(ShadowDialog.getLatestDialog())
         Memory.set(Memory.Gesture.SWIPE, true)
-        slide(touch, touch.height - 10f, 10f)
-        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, screen.get().requestedOrientation)
+        slide(touch, touch.height * 0.8f, touch.height * 0.2f)
+        assertTrue(ShadowDialog.getLatestDialog().isShowing)
         screen.close()
     }
 
@@ -186,17 +192,22 @@ class PlayerFeaturesTest {
         for (i in 1..300) if (player.duration == C.TIME_UNSET) { idle(20); Thread.sleep(10) }
         assertTrue("The film's length never came", player.duration > 2000)
 
+        // Held still, so that both taps fall on one moment however slow the computer is.
+        player.pause()
         player.seekTo(500)
         screen.on<View>(R.id.more).performClick()
-        tapRow("Bookmarks")
+        choices().first { it.contentDescription == "Bookmarks and chapters" }.performClick()
+        idle()
         tapRow("Add a bookmark")
         tapRow("Add a bookmark")
         assertEquals("One for each moment", listOf(500L), Memory.marks(item.place))
+        player.play()
         assertTrue(titles(rows()).toString(), titles(rows()).contains("0:01"))
 
         ShadowDialog.getLatestDialog().dismiss()
-        screen.on<View>(R.id.more).performClick()
-        tapRow("Repeat a part")
+        screen.on<View>(R.id.repeat).performClick()
+        tapRow("Only a part")
+        assertTrue("A part counts as repeating", screen.on<View>(R.id.repeat).isActivated)
         val button = screen.on<TextView>(R.id.restart)
         assertEquals("End the part here", button.text.toString())
         button.performClick()
@@ -251,8 +262,7 @@ class PlayerFeaturesTest {
         listOf(R.id.audio, R.id.captions, R.id.lock, R.id.more).forEach { assertTrue(screen.get().resources.getResourceEntryName(it), shows(it) || it == R.id.audio) }
         // Nothing that is not in use: no speed, no timer, no repeat, no save.
         listOf(R.id.speed, R.id.timer, R.id.repeat, R.id.download).forEach { assertFalse(screen.get().resources.getResourceEntryName(it), shows(it)) }
-        assertNull(screen.get().findViewById<View>(R.id.quality))
-        assertNull(screen.get().findViewById<View>(R.id.pip))
+        listOf(R.id.coming, R.id.rotate).forEach { assertTrue(screen.get().resources.getResourceEntryName(it), shows(it)) }
 
         screen.on<View>(R.id.more).performClick()
         idle()
@@ -260,20 +270,182 @@ class PlayerFeaturesTest {
         assertEquals(android.view.Gravity.END, panel.attributes.gravity)
         assertTrue("Narrower than the film", panel.attributes.width < screen.get().resources.displayMetrics.widthPixels / 2 + 1)
         assertTrue("Dark over a film", ShadowDialog.getLatestDialog().context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES)
-        val tools = rows().findViewById<android.view.ViewGroup>(R.id.tools)
-        val names = (0 until tools.childCount).map { (tools.getChildAt(it) as TextView).text.toString() }
-        assertTrue(names.toString(), names.any { it.startsWith("Speed") } && names.any { it.startsWith("Timer") } && names.any { it.startsWith("Repeat") })
-        assertTrue(titles(rows()).containsAll(listOf("Up next", "Shuffle", "Fill the screen", "Small window")))
-        assertFalse("A part is chosen under Repeat", titles(rows()).contains("Repeat a part"))
+        fun names() = choices().map { it.contentDescription.toString() }
+        assertTrue(names().toString(), names().containsAll(listOf("Zoom: Best fit", "Speed: Normal", "Sleep timer: Off", "Repeat: Off", "Shuffle", "Mute", "Small window")))
+        assertTrue("Jumping is here", "Jump to time" in names())
+        // A switch stays in view and says how it is.
+        choices().first { it.contentDescription == "Shuffle" }.performClick()
+        idle()
+        assertEquals("On", androidx.core.view.ViewCompat.getStateDescription(choices().first { it.contentDescription == "Shuffle" }).toString())
 
         // What was chosen shows on the film, and a tap on it opens the choices again.
-        tools.getChildAt(names.indexOfFirst { it.startsWith("Repeat") }).performClick()
+        choices().first { it.contentDescription == "Repeat: Off" }.performClick()
+        idle()
         tapRow("This video")
         assertTrue(shows(R.id.repeat))
-        assertEquals("This video", screen.text(R.id.repeat))
+        assertEquals("This video", androidx.core.view.ViewCompat.getStateDescription(screen.on(R.id.repeat)).toString())
         screen.on<View>(R.id.repeat).performClick()
         tapRow("Off")
         assertFalse(shows(R.id.repeat))
+        screen.close()
+    }
+
+    @Test fun `buttons that the user puts on the film stand there, say what is changed, and are not shown twice`() {
+        RuntimeEnvironment.setQualifiers("w860dp-h411dp-land-xhdpi")
+        val screen = watch(items(film, video("Two")).first())
+        val pins = screen.on<android.view.ViewGroup>(R.id.pins)
+        fun shown() = (0 until pins.childCount).map { pins.getChildAt(it) as TextView }.filter { it.visibility == View.VISIBLE }
+        fun names() = shown().map { it.contentDescription.toString() }
+        fun tap(name: String) { shown().first { it.contentDescription == name }.performClick(); idle() }
+        val view = screen.on<androidx.media3.ui.PlayerView>(R.id.video)
+        assertEquals("Only this one until another is chosen", listOf("Zoom"), names())
+        tap("Zoom")
+        assertEquals(AspectRatioFrameLayout.RESIZE_MODE_ZOOM, view.resizeMode)
+        tap("Zoom")
+        assertEquals(AspectRatioFrameLayout.RESIZE_MODE_FILL, view.resizeMode)
+        assertEquals("Stretch", androidx.core.view.ViewCompat.getStateDescription(shown()[0]).toString())
+        assertFalse("The zoom says it by its own shape, without a disc", shown()[0].isActivated)
+        tap("Zoom")
+        assertEquals(AspectRatioFrameLayout.RESIZE_MODE_FIT, view.resizeMode)
+
+        screen.on<View>(R.id.more).performClick()
+        idle()
+        ShadowDialog.getLatestDialog().findViewById<TextView>(R.id.word).performClick()
+        idle()
+        fun choose(name: String) {
+            val choice = choices().first { it.contentDescription == name }
+            choice.performClick()
+            idle()
+            assertEquals("On", androidx.core.view.ViewCompat.getStateDescription(choice).toString())
+        }
+        // Two stand there, so one makes room for another.
+        choices().first { it.contentDescription == "Zoom" }.performClick()
+        idle()
+        choose("Repeat")
+        choose("Shuffle")
+        assertEquals(listOf("Repeat", "Shuffle"), names())
+        ShadowDialog.getLatestDialog().dismiss()
+        idle()
+        tap("Repeat")
+        tapRow("This video")
+        assertEquals("This video", androidx.core.view.ViewCompat.getStateDescription(shown()[0]).toString())
+        assertTrue("On a disc while it repeats", shown()[0].isActivated)
+        assertEquals("Not also beside the bar", View.GONE, screen.on<View>(R.id.repeat).visibility)
+        tap("Shuffle")
+        assertEquals("On", androidx.core.view.ViewCompat.getStateDescription(shown()[1]).toString())
+        assertTrue("Kept for another phone too", Memory.settings().keys.containsAll(listOf("pin_REPEAT", "pin_SHUFFLE")))
+        Memory.Pin.entries.forEach { Memory.set(it, it == Memory.Pin.FILL) }
+        screen.close()
+    }
+
+    @Test fun `the time at the end of the bar turns to the time left, and stays so`() {
+        RuntimeEnvironment.setQualifiers("w860dp-h411dp-land-xhdpi")
+        val screen = watch(items(film).first())
+        val player = screen.player()
+        for (i in 1..300) if (player.duration == C.TIME_UNSET) { idle(20); Thread.sleep(10) }
+        player.pause()
+        idle(600)
+        val end = screen.on<TextView>(R.id.duration)
+        assertFalse(end.text.toString(), end.text.startsWith("-"))
+        end.performClick()
+        assertTrue(end.text.toString(), end.text.startsWith("-"))
+        assertTrue(end.contentDescription.toString(), "left" in end.contentDescription)
+        assertTrue(Memory.showsTimeLeft)
+        assertFalse("The time at the start is only the time", screen.on<View>(R.id.position).hasOnClickListeners())
+        end.performClick()
+        assertFalse(Memory.showsTimeLeft)
+        screen.close()
+    }
+
+    @Test fun `the bottom takes three buttons and no more, and turning has a button of its own`() {
+        RuntimeEnvironment.setQualifiers("w860dp-h411dp-land-xhdpi")
+        Memory.set(Memory.Pin.SPEED, true)
+        Memory.set(Memory.Pin.MUTE, true)
+        val screen = watch(items(film).first())
+        screen.on<View>(R.id.more).performClick()
+        idle()
+        ShadowDialog.getLatestDialog().findViewById<TextView>(R.id.word).performClick()
+        idle()
+        choices().first { it.contentDescription == "Sleep timer" }.performClick()
+        assertFalse("A fourth does not fit", Memory.has(Memory.Pin.TIMER))
+        ShadowDialog.getLatestDialog().dismiss()
+        idle()
+        screen.on<View>(R.id.rotate).performClick()
+        assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, screen.get().requestedOrientation)
+        Memory.Pin.entries.forEach { Memory.set(it, it == Memory.Pin.FILL) }
+        screen.close()
+    }
+
+    @Test fun `of more buttons chosen before, the first three stay`() {
+        RuntimeEnvironment.setQualifiers("w860dp-h411dp-land-xhdpi")
+        listOf(Memory.Pin.SPEED, Memory.Pin.REPEAT, Memory.Pin.PIP).forEach { Memory.set(it, true) }
+        val screen = watch(items(film).first())
+        assertEquals(listOf(Memory.Pin.FILL, Memory.Pin.SPEED, Memory.Pin.REPEAT), Memory.Pin.entries.filter(Memory::has))
+        Memory.Pin.entries.forEach { Memory.set(it, it == Memory.Pin.FILL) }
+        screen.close()
+    }
+
+    @Test fun `a skip is answered on the picture and not on the black around it`() {
+        val strip = android.graphics.Rect(0, 974, 1080, 1424)
+        assertEquals(android.graphics.Rect(648, 974, 1080, 1424), skipArea(1080, 2400, strip, true, 250))
+        assertEquals(android.graphics.Rect(0, 974, 432, 1424), skipArea(1080, 2400, strip, false, 250))
+        // A tall video held sideways: the side of the picture, not of the screen.
+        assertEquals(android.graphics.Rect(1210, 0, 1460, 1080), skipArea(2400, 1080, android.graphics.Rect(940, 0, 1460, 1080), true, 250))
+        // A strip too thin for the number still gets room for it, inside the screen.
+        assertEquals(android.graphics.Rect(648, 0, 1080, 250), skipArea(1080, 2400, android.graphics.Rect(0, 0, 1080, 100), true, 250))
+    }
+
+    @Test fun `a second finger is a pinch and nothing else`() {
+        RuntimeEnvironment.setQualifiers("w860dp-h411dp-land-xhdpi")
+        val screen = watch(items(film).first())
+        val player = screen.player()
+        for (i in 1..300) if (player.duration == C.TIME_UNSET) { idle(20); Thread.sleep(10) }
+        player.pause()
+        val before = player.currentPosition
+        val touch = screen.on<View>(R.id.touch)
+        val start = SystemClock.uptimeMillis()
+        var time = start
+        fun send(action: Int, vararg at: Pair<Float, Float>) {
+            val who = Array(at.size) { i -> MotionEvent.PointerProperties().apply { id = i; toolType = MotionEvent.TOOL_TYPE_FINGER } }
+            val where = Array(at.size) { i -> MotionEvent.PointerCoords().apply { x = at[i].first; y = at[i].second; pressure = 1f; size = 1f } }
+            time += 20
+            touch.dispatchTouchEvent(MotionEvent.obtain(start, time, action, at.size, who, where, 0, 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0))
+            idle(20)
+        }
+        val middle = touch.height / 2f
+        val left = touch.width * 0.3f
+        // One finger slides sideways, which would move in the video, and then the other comes.
+        send(MotionEvent.ACTION_DOWN, left to middle)
+        send(MotionEvent.ACTION_MOVE, left + 60f to middle)
+        send(MotionEvent.ACTION_MOVE, left + 300f to middle)
+        val second = MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+        send(second, left + 300f to middle, touch.width * 0.7f to middle)
+        send(MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), left + 300f to middle, touch.width * 0.7f to middle)
+        // The finger that stays goes on moving, and that is no slide either.
+        send(MotionEvent.ACTION_MOVE, left + 500f to middle)
+        send(MotionEvent.ACTION_UP, left + 500f to middle)
+        assertTrue("It slid to ${player.currentPosition}", player.currentPosition < before + 1000)
+        screen.close()
+    }
+
+    @Test fun `over the film a skip is said on its side, and the picture can be shaped`() {
+        RuntimeEnvironment.setQualifiers("w860dp-h411dp-land-xhdpi")
+        val screen = watch(items(film).first())
+        val touch = screen.on<View>(R.id.touch)
+        val right = touch.width * 0.85f
+        tap(touch, right, touch.height / 2f)
+        tap(touch, right, touch.height / 2f)
+        assertEquals("+10\nseconds", screen.text(R.id.skipped))
+        assertEquals("Forward 10 seconds", screen.on<View>(R.id.skipped).contentDescription)
+
+        idle(2000)
+        screen.on<View>(R.id.more).performClick()
+        idle()
+        choices().first { it.contentDescription == "Zoom: Best fit" }.performClick()
+        idle()
+        tapRow("4:3")
+        val film = screen.on<View>(R.id.video).layoutParams
+        assertEquals(4f / 3, film.width.toFloat() / film.height, 0.01f)
         screen.close()
     }
 
@@ -296,7 +468,9 @@ class PlayerFeaturesTest {
         val player = screen.player()
         for (i in 1..300) if (player.duration == C.TIME_UNSET) { idle(20); Thread.sleep(10) }
         player.pause()
-        screen.on<View>(R.id.position).performClick()
+        screen.on<View>(R.id.more).performClick()
+        choices().first { it.contentDescription == "Jump to time" }.performClick()
+        idle()
         rows()
         val panel = ShadowDialog.getLatestDialog().window!!.decorView
         assertEquals("A short video has no hours to type", View.GONE, panel.findViewById<View>(R.id.hours_box).visibility)
@@ -311,7 +485,7 @@ class PlayerFeaturesTest {
         idle()
         assertEquals(2000L, player.currentPosition)
         screen.on<View>(R.id.more).performClick()
-        assertTrue(titles(rows()).toString(), "Jump to time" in titles(rows()))
+        assertTrue(choices().any { it.contentDescription == "Jump to time" })
         screen.close()
     }
 
@@ -352,17 +526,20 @@ class PlayerFeaturesTest {
         }
     }
 
-    @Test fun `the upright film stays below the clock, also with something up next or a tall picture`() {
-        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
-        for ((shape, isListed) in listOf(16f / 9 to true, 16f / 9 to false, 9f / 16 to false, 9f / 16 to true)) {
-            val view = app.visor.databinding.PlayerBinding.inflate(activity.layoutInflater)
-            view.fitUpright(androidx.core.graphics.Insets.of(0, 130, 0, 60))
-            view.queue!!.visibility = if (isListed) View.VISIBLE else View.GONE
-            view.column!!.shape = shape
-            view.root.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.EXACTLY))
-            view.root.layout(0, 0, 1080, 2400)
-            assertTrue("shape $shape, listed $isListed: the film starts at ${view.stage!!.top}", view.stage!!.top >= 130)
-        }
+    @Test fun `muting is a switch that says so, and turning the sound up ends it`() {
+        RuntimeEnvironment.setQualifiers("w860dp-h411dp-land-xhdpi")
+        val screen = watch(items(film).first())
+        screen.on<View>(R.id.more).performClick()
+        idle()
+        fun mute() = choices().first { it.contentDescription == "Mute" }
+        mute().performClick()
+        idle()
+        assertEquals("On", androidx.core.view.ViewCompat.getStateDescription(mute()).toString())
+        assertEquals(0f, screen.player().volume)
+        mute().performClick()
+        idle()
+        assertEquals(1f, screen.player().volume)
+        screen.close()
     }
 
     @Test fun `the box being typed in shows no number behind the cursor`() {

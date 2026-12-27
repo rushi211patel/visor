@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A video that is being saved. The card itself fills with how far it got. -->
+<!-- A video that is being saved, with how far it got on a bar under its words. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="6dp" android:layout_marginBottom="10dp" android:gravity="center_vertical" android:padding="14dp">
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="6dp" android:layout_marginBottom="10dp" android:gravity="center_vertical" android:padding="14dp" android:background="@drawable/card">
     <FrameLayout android:id="@+id/frame" android:layout_width="64dp" android:layout_height="64dp" android:layout_marginEnd="14dp" android:background="@drawable/picture_small">
         <ImageView android:id="@+id/sign" android:layout_width="24dp" android:layout_height="24dp" android:layout_gravity="center" android:src="@drawable/ic_film" android:tint="@color/text" android:importantForAccessibility="no" />
         <ImageView android:id="@+id/picture" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:importantForAccessibility="no" />
@@ -9,6 +9,7 @@
     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
         <TextView android:id="@+id/title" style="@style/Text.Item" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="17sp" android:textFontWeight="800" android:maxLines="2" android:ellipsize="end" />
         <TextView android:id="@+id/detail" style="@style/Text.Detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:textFontWeight="600" />
+        <View android:id="@+id/bar" android:layout_width="match_parent" android:layout_height="5dp" android:layout_marginTop="8dp" android:background="@drawable/card_progress" android:importantForAccessibility="no" />
     </LinearLayout>
     <ImageButton android:id="@+id/action" android:contentDescription="@string/options" android:layout_width="52dp" android:layout_height="52dp" android:layout_marginStart="10dp" android:scaleType="center" android:stateListAnimator="@animator/press" />
 </LinearLayout>

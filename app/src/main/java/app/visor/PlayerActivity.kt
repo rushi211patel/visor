@@ -1,5 +1,9 @@
 package app.visor
 
+import android.text.Spanned
+import android.text.SpannableString
+import android.graphics.PointF
+import android.view.Gravity
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.ActivityOptions
@@ -23,6 +27,7 @@ import android.provider.Settings
 import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
 import android.util.Rational
+import android.util.TypedValue
 import android.view.ContextThemeWrapper
 import android.view.GestureDetector
 import android.view.HapticFeedbackConstants
@@ -36,6 +41,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.Space
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.view.accessibility.AccessibilityManager
@@ -50,16 +57,17 @@ import androidx.core.graphics.Insets
 import androidx.core.text.buildSpannedString
 import androidx.core.text.inSpans
 import androidx.core.view.ViewCompat
-import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isInvisible
+import androidx.core.view.children
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import androidx.lifecycle.Lifecycle
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.text.Cue
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
@@ -84,6 +92,8 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.SubtitleView
+import app.visor.databinding.PinBinding
+import app.visor.databinding.PinChoiceBinding
 import app.visor.databinding.PlayerBinding
 import app.visor.databinding.SubtitleSizeBinding
 import java.util.Formatter
@@ -103,6 +113,8 @@ class PlayerActivity : ComponentActivity() {
         /** For a video of this phone's list: the name of its file, and the folder that it lies in. */
         var file: String? = null
         var folder: String? = null
+        /** Known before it plays to stand upright, as the phone's own list of videos says. */
+        var isTall = false
         /** A saved private video while the lock is closed. It is neither shown nor offered until the owner of the phone has been seen. */
         val isShut get() = isPrivate && download != null && PrivateLock.isLocked
         /** The next one along the list towards [step], passing over what is locked. */
@@ -125,6 +137,16 @@ class PlayerActivity : ComponentActivity() {
         var last: Item? = null
         /** What counts as having begun to watch. */
         private const val STEP = 10_000L
+        /** How many buttons stand side by side where they are chosen. */
+        private const val PIN_COLUMNS = 4
+        /** How many buttons of the user's own stand at the bottom at most. */
+        private const val MOST_PINS = 3
+        /** How long the controls stay over a playing film, unless the phone asks for longer. */
+        private const val CONTROLS_STAY = 3500
+        /** A screen that is narrower than this, in dp, has its buttons on two lines. */
+        private const val NARROW = 720
+        /** The sleep timer's choice that is not a number of minutes. */
+        private const val AT_END = -1
         private const val SAVED_VIDEO = "video"
 
         /** A video of this phone was renamed meanwhile. The list that is still in memory goes by the new name. */
@@ -185,6 +207,7 @@ class PlayerActivity : ComponentActivity() {
         super.onCreate(state)
         item = next ?: restored(state) ?: return finish()
         hidePrivate()
+        expectShape()
         window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
         lay()
         start()
@@ -216,67 +239,72 @@ class PlayerActivity : ComponentActivity() {
     /** The list of open apps shows a picture of each. A private film stays out of it. */
     private fun hidePrivate() = keepOutOfRecents(item.isPrivate)
 
-    // Upright and full screen
+    // Held sideways or upright
 
-    /** Full screen with the phone upright: for a tall video, and on screens that do not turn. */
-    private var isForcedFull = false
-    private var laidOut: Pair<Boolean, Int>? = null
     private var space = Insets.NONE
-    private val isFull get() = isForcedFull || isInPictureInPictureMode || resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    private var wasSideways = false
+    private val isSideways get() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     private val isLargeScreen get() = resources.configuration.smallestScreenWidthDp >= 600
-    private val isTall get() = player.videoSize.run { height > 0 && width * pixelWidthHeightRatio < height }
 
+    /** One layout for every way of holding the phone, always dark, as the video is what is looked at. */
     private fun lay() {
-        val isFull = isFull
-        val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        if (laidOut == isFull to night) return
-        laidOut = isFull to night
-        // A panel of the old shape would not fit the new one.
-        panel?.close()
-        if (!isFull) isLocked = false
-        updateBack()
-        val old = if (::view.isInitialized) view else null
-        // Full screen is always dark, whatever the phone's theme.
-        val shape = Configuration(resources.configuration).apply {
-            orientation = if (isFull) Configuration.ORIENTATION_LANDSCAPE else Configuration.ORIENTATION_PORTRAIT
-            if (isFull) uiMode = uiMode and Configuration.UI_MODE_NIGHT_MASK.inv() or Configuration.UI_MODE_NIGHT_YES
-        }
-        old?.root?.run { removeCallbacks(tick); removeCallbacks(hideControls); removeCallbacks(hideHint); removeCallbacks(countDown) }
+        val shape = Configuration(resources.configuration).apply { uiMode = uiMode and Configuration.UI_MODE_NIGHT_MASK.inv() or Configuration.UI_MODE_NIGHT_YES }
         view = PlayerBinding.inflate(LayoutInflater.from(ContextThemeWrapper(createConfigurationContext(shape), R.style.Theme_Visor)))
         setContentView(view.root)
         ViewCompat.setOnApplyWindowInsetsListener(view.root) { _, insets ->
-            space = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            view.inside?.setPadding(space.left, space.top, space.right, space.bottom)
-            view.column?.updatePadding(left = space.left, right = space.right)
-            view.fitUpright(space)
+            val edges = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            // The bars are hidden. Sideways it keeps clear only of what is there, such as the camera. Upright, also of where the bars come back.
+            space = if (isSideways) insets.getInsets(edges) else insets.getInsetsIgnoringVisibility(edges)
+            view.inside.setPadding(space.left, space.top, space.right, space.bottom)
+            arrange()
             insets
         }
         WindowInsetsControllerCompat(window, view.root).run {
-            // Upright, the top of the screen is in the colours of the theme. Full screen is dark.
-            isAppearanceLightStatusBars = !isFull && resources.getBoolean(R.bool.is_light)
-            isAppearanceLightNavigationBars = !isFull && resources.getBoolean(R.bool.is_light)
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
         }
+        wasSideways = isSideways
         connectButtons()
+        addPins()
+        arrange()
         connectGestures()
-        // Subtitles keep clear of the bar, also once the video's shape, the phone's edges or "Fill the screen" move one of them.
+        // Also when a button is added or taken off, or the screen changes its width.
+        listOf(view.buttons, view.centre, view.right).forEach { part -> part.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> view.buttons.post(::fitRight) } }
+        // Subtitles keep clear of the bar, also once the video's shape, the phone's edges or the zoom move one of them.
         listOfNotNull(view.video.subtitleView, view.filmBar).forEach { it.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> view.liftSubtitles() } }
-        if (!::player.isInitialized) return
-        PlayerView.switchTargetView(player, old?.video, view.video)
-        old?.let { view.video.resizeMode = if (isFull) it.video.resizeMode else AspectRatioFrameLayout.RESIZE_MODE_FIT }
-        view.video.holdPicture(lastPicture)
-        view.root.keepScreenOn = player.isPlaying
-        fillIn()
-        // Built anew while the owner is being asked, it stays covered.
-        view.root.isInvisible = isHeld
+        // Also after a turn or in a split screen, where the screen has another size.
+        view.touch.addOnLayoutChangeListener { it, _, _, _, _, _, _, _, _ -> it.post(::applyZoom) }
+    }
+
+    /** The video that the screen was turned for, so that it happens once, and what the user turns it to stays. */
+    private var turnedFor: Item? = null
+
+    /**
+     * Turns the screen as the video is opened, so that it does not start one way and change once the film has loaded.
+     * Most videos are wide. One that is known to stand upright opens so, and what turns out otherwise is put right
+     * by [turnToVideo].
+     */
+    private fun expectShape() {
+        if (item.video.isAudio || isLargeScreen) return
+        turn(if (item.isTall || Memory.isTall(item.place)) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE)
+    }
+
+    /** A wide video opens sideways and a tall one upright. It is about this screen alone, not about the phone's own setting. */
+    private fun turnToVideo() {
+        val size = player.videoSize
+        if (turnedFor === item || size.width <= 0 || size.height <= 0 || isLocked || isLargeScreen || isInPictureInPictureMode) return
+        turnedFor = item
+        val way = wayFor(size.width * size.pixelWidthHeightRatio, size.height.toFloat())
+        // Remembered for the next time. Nothing is kept about a private video.
+        if (!item.isPrivate) Memory.setTall(item.place, way == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT)
+        turn(way)
     }
 
     private fun fillIn() {
         view.title.text = breakable(item.video.title)
-        view.title.maxLines = titleLines
-        showShape()
-        showFrom()
+        view.title.maxLines = 1
         // Around a film it is black, so that its picture is seen as it is. Sound has no picture, so it lies in a soft light.
-        view.glow?.isVisible = item.video.isAudio
+        view.glow.isVisible = item.video.isAudio
         view.download.isVisible = canSave
         showSaving()
         showRepeat()
@@ -287,6 +315,7 @@ class PlayerActivity : ComponentActivity() {
         showPlaying()
         showChoices()
         showProblem()
+        turnToVideo()
         showControls(true)
         showOffer()
         tick.run()
@@ -302,69 +331,15 @@ class PlayerActivity : ComponentActivity() {
         view.next.isVisible = isList
         mark(view.previous, beside(-1))
         mark(view.next, beside(1))
-        // Without a list, a live stream has nothing behind "More".
-        view.more.isVisible = isList || !item.video.live
-        showComing()
-    }
-
-    /** The box of the upright player takes the shape of the film, once that is known. A sound has none. */
-    private fun showShape() {
-        val column = view.column ?: return
-        if (item.video.isAudio) { column.shape = 0f; return }
-        // A new video has no size for a moment, and the box keeps its shape meanwhile.
-        val size = if (::player.isInitialized) player.videoSize else return
-        if (size.width > 0 && size.height > 0) column.shape = size.width * size.pixelWidthHeightRatio / size.height
-    }
-
-    /** The next videos along the list, the nearest first. */
-    private fun comingUp(): List<Item> {
-        val coming = mutableListOf<Item>()
-        var at = item
-        while (coming.size < 8) {
-            at = order.beside(at, 1, repeating == Repeat.ALL) ?: break
-            if (at === item || at in coming) break
-            coming += at
-        }
-        return coming
-    }
-
-    private fun showComing() {
-        val into = view.queue ?: return
-        val coming = comingUp()
-        into.isVisible = coming.isNotEmpty()
-        // The first view is the heading.
-        into.removeViews(1, into.childCount - 1)
-        coming.forEach { next ->
-            VideoCard(LayoutInflater.from(into.context).inflate(R.layout.saved_film, into, false).also(into::addView)).run {
-                val name = next.file ?: next.video.title
-                val length = if (next.download != null) Memory.length(next.key) else 0
-                val place = if (length > 0) readableLength(length) else if (next.video.isOnPhone) next.folder.orEmpty() else ""
-                frame.clipToOutline = true
-                sign?.setImageResource(if (next.video.isAudio) R.drawable.ic_audio else R.drawable.ic_film)
-                val still = if (next.isPrivate && next.download == null) null else Pictures.shelf(next.key)
-                picture.setImageBitmap(still)
-                picture.isVisible = still != null
-                if (still == null && next.video.isOnPhone) PhoneVideos.paint(Uri.parse(next.key), picture)
-                title.text = breakable(name)
-                detail.text = place
-                detail.isVisible = place.isNotEmpty()
-                progress.isVisible = false
-                more.isVisible = false
-                root.contentDescription = listOf("Play $name", place).filter { it.isNotEmpty() }.joinToString(", ")
-                root.setOnClickListener { change(next) }
-            }
-        }
+        view.coming.isVisible = isList
+        showPins()
     }
 
     /** At the end of the list, its button stays in place but does nothing. */
     private fun mark(button: View, item: Item?) { button.isEnabled = item != null; button.alpha = if (item != null) 1f else 0.35f }
 
-    /** A long name is cut off after this. A tap on it shows the rest. */
-    private val titleLines get() = if (resources.configuration.isShort) 1 else 2
-
-    /** Where the film is from and how sharp it is, below its name. */
-    private fun showFrom() {
-        val from = view.from ?: return
+    /** Where the video is from and how sharp it is. */
+    private fun aboutVideo(): String {
         val video = item.video
         val place = when {
             video.isOnPhone -> listOfNotNull(item.folder?.ifEmpty { null }, "On this phone").joinToString(" · ")
@@ -372,43 +347,48 @@ class PlayerActivity : ComponentActivity() {
             else -> Uri.parse(video.page).host?.removePrefix("www.")
         }
         // The same number as "Quality" names.
-        val lines = if (::player.isInitialized) player.videoFormat?.height?.takeIf { it > 0 }?.let { "${sharpness(it)}p" } else null
-        from.text = listOfNotNull(place, lines).joinToString(" · ")
-        from.isVisible = from.text.isNotEmpty()
+        val lines = player.videoFormat?.height?.takeIf { it > 0 }?.let { "${sharpness(it)}p" }
+        return listOfNotNull(place, lines).joinToString(" · ")
     }
 
     /** [height] as the number to call it by. A video of this phone is named by its shorter side, as in the list, also when it stands upright. */
     private fun sharpness(height: Int): Int {
-        if (!item.video.isOnPhone || !::player.isInitialized) return height
+        if (!item.video.isOnPhone) return height
         return player.videoSize.run { minOf(width, this.height) }.takeIf { it > 0 } ?: height
     }
 
     override fun onConfigurationChanged(config: Configuration) {
         super.onConfigurationChanged(config)
-        if (::view.isInitialized) lay()
+        if (!::view.isInitialized) return
+        if (wasSideways != isSideways) {
+            wasSideways = isSideways
+            // A panel of the old shape would not fit the new one, and a picture that filled a wide screen would be cut to a strip.
+            panel?.close()
+            if (!isSideways) zoom = Zoom.FIT
+            ViewCompat.requestApplyInsets(view.root)
+        }
+        arrange()
+        if (::player.isInitialized) { applyZoom(); showChoices(); showRepeat() }
     }
 
-    private fun enterFull() {
-        if (isTall || isLargeScreen) { isForcedFull = true; lay() } else turn(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE)
-    }
-
-    /** Where "back" only leaves the player, Android does that itself, and shows where it leads while the finger is still moving. */
-    private fun updateBack() { backHandler?.isEnabled = !isHeld && (isLocked || isForcedFull || isFull && !isLargeScreen) }
+    /** "Back" leaves the player, and Android does that itself, so that it shows where it leads while the finger is still moving. */
+    private fun updateBack() { backHandler?.isEnabled = !isHeld && isLocked }
 
     private fun goBack() {
-        when {
-            isHeld -> finish()
-            isLocked -> showControls(true)
-            isForcedFull -> { isForcedFull = false; lay() }
-            isFull && !isLargeScreen -> turn(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT)
-            else -> finish()
-        }
+        if (isLocked && !isHeld) showControls(true) else finish()
     }
 
     /** Turns the screen now. Once the phone itself is held that way, it follows the user's hand again. */
     private fun turn(way: Int) {
         requestedOrientation = way
         if (Settings.System.getInt(contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1) hand.enable()
+    }
+
+    /** Held the other way, until the phone itself is held so. */
+    private fun rotate() {
+        // The user's own choice. A film that is still loading does not turn it back.
+        turnedFor = item
+        turn(if (isSideways) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE)
     }
 
     private var wayBeforeLock = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -455,6 +435,7 @@ class PlayerActivity : ComponentActivity() {
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setPreferredAudioLanguages(*preferredLanguages()).build()
         player.setPlaybackSpeed(chosenSpeed)
         applyRepeat()
+        player.volume = if (isMuted) 0f else 1f
         quality = item.wish.height ?: ORIGINAL
         stops = 0
         applyQuality()
@@ -464,6 +445,8 @@ class PlayerActivity : ComponentActivity() {
             override fun onPlaybackStateChanged(state: Int) {
                 showWaiting()
                 countStop(state)
+                // The length is known by now, and with it what can be jumped to.
+                showPins()
                 if (state == Player.STATE_ENDED) { remember(); showControls(true); offerNext(); keepLastPicture() }
                 else { lastPicture = null; view.video.holdPicture(null) }
                 showPlaying()
@@ -482,7 +465,7 @@ class PlayerActivity : ComponentActivity() {
                 val sound = groups(C.TRACK_TYPE_AUDIO)
                 if (sound.isNotEmpty() && sound.none { it.isSupported }) hint("This phone cannot play the sound of this video", 6000)
             }
-            override fun onVideoSizeChanged(size: VideoSize) { showChoices(); showFrom(); showShape(); readySmallWindow() }
+            override fun onVideoSizeChanged(size: VideoSize) { showChoices(); turnToVideo(); applyZoom(); readySmallWindow() }
             override fun onAudioSessionIdChanged(audioSessionId: Int) { applySound() }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = showPlaying()
             override fun onPlayerError(error: PlaybackException) = explain(error)
@@ -534,7 +517,7 @@ class PlayerActivity : ComponentActivity() {
     private fun showOffer() {
         val now = offer
         // A part that is repeating needs no button over the film until the controls are asked for.
-        val isQuiet = partEnd != null && isFull && !view.controls.isVisible
+        val isQuiet = partEnd != null && !view.controls.isVisible
         view.restart.isVisible = now != null && !isInPictureInPictureMode && !isLocked && !isQuiet
         if (now == null) return
         view.restart.text = now.first
@@ -575,13 +558,13 @@ class PlayerActivity : ComponentActivity() {
     private fun askWhereToStart(stopped: Long) {
         keepControls()
         val asked = item
-        val sheet = Sheet(this, "Start where you left off?", item.video.title, isDark = isFull).also { asking = it }
+        val sheet = Sheet(this, "Start where you left off?", item.video.title, isDark = true).also { asking = it }
         sheet.isPrivate = item.isPrivate
         // Closing the question without an answer goes on where the video was.
         sheet.onClose {
             // A private question closes by itself when Visor is left. Nothing starts to play behind the user's back.
             if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) || item !== asked) return@onClose
-            showBars(!isFull || view.controls.isVisible)
+            showBars(false)
             player.play()
         }
         sheet.show(listOf(
@@ -711,10 +694,7 @@ class PlayerActivity : ComponentActivity() {
         val state = if (isPreparing) null else now?.state
         val percent = now?.percentDownloaded?.toInt()?.coerceIn(0, 100) ?: 0
         val words = saveWords()
-        // Over the film it is only there while there is something to tell. Saving starts under the three dots.
-        if (view.downloadLabel == null) view.download.isVisible = isPreparing || state != null && state != Download.STATE_COMPLETED
-        // The round button of full screen lies on the film, the wide one below it is solid.
-        showSaveState(view.download, view.downloadLabel, if (view.downloadLabel == null) R.color.film_water else R.color.solid_fill, state, isPreparing, percent, words, words)
+        showSaveState(view.download, null, R.color.accent, state, isPreparing, percent, words, words)
     }
 
     private fun tapSave() {
@@ -804,25 +784,17 @@ class PlayerActivity : ComponentActivity() {
         player.repeatMode = if (isThis && !isTimerAtEnd) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
     }
 
+    /** A sign of its own on a disc, only while something repeats and no button of the user's own says so. */
     private fun showRepeat() {
         val button = view.repeat
-        // Over the film it only shows while something repeats.
-        button.isVisible = !item.video.live && (!isFull || repeating != Repeat.OFF)
-        button.isActivated = repeating != Repeat.OFF
-        val icon = if (repeating == Repeat.ONE) R.drawable.ic_repeat_one else R.drawable.ic_repeat
-        if (button is ImageButton) button.setImageResource(icon) else if (button is TextView) {
-            button.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0)
-            button.text = repeatName()
-        }
+        button.isVisible = !item.video.live && (repeating != Repeat.OFF || partStart != null) && !isInFooter(Memory.Pin.REPEAT)
+        button.isActivated = repeating != Repeat.OFF || partStart != null
+        button.setCompoundDrawablesRelativeWithIntrinsicBounds(0, if (repeating == Repeat.ONE) R.drawable.ic_repeat_one else R.drawable.ic_repeat, 0, 0)
         ViewCompat.setStateDescription(button, repeatName())
+        showPins()
     }
 
-    private fun repeatName() = when (repeating) { Repeat.OFF -> "Off"; Repeat.ONE -> "This video"; Repeat.ALL -> "The list" }
-
-    /** Off, this video, and with a list to go through also the list. */
-    private fun turnRepeat() {
-        setRepeat(when (repeating) { Repeat.OFF -> Repeat.ONE; Repeat.ONE -> if (isList) Repeat.ALL else Repeat.OFF; Repeat.ALL -> Repeat.OFF })
-    }
+    private fun repeatName() = if (partStart != null) "A part" else when (repeating) { Repeat.OFF -> "Off"; Repeat.ONE -> "This video"; Repeat.ALL -> "The list" }
 
     private fun setRepeat(way: Repeat) {
         repeating = way
@@ -860,6 +832,7 @@ class PlayerActivity : ComponentActivity() {
         offer = if (end == null) Triple("End the part here", R.drawable.ic_part, ::closePart)
             else Triple("Stop repeating ${clock(start)} – ${clock(end)}", R.drawable.ic_close, ::endPart)
         showOffer()
+        showRepeat()
     }
 
     private fun closePart() {
@@ -881,6 +854,7 @@ class PlayerActivity : ComponentActivity() {
         partStart = null
         partEnd = null
         withdrawOffer.run()
+        showRepeat()
     }
 
     // More: what comes next, and places in this video
@@ -891,50 +865,95 @@ class PlayerActivity : ComponentActivity() {
     /** A video with a length, which has places to go to. */
     private val isSeekable get() = !player.isCurrentMediaItemLive && player.duration > 0
 
-    /** What is not used all the time. Upright, the screen itself has the quality, the speed and the timer, so they are left out here. */
+    /** What is not used all the time, as a grid with everything in view at once, under a line about the video. */
     private fun showMore() {
-        val sheet = playerSheet(getString(R.string.more))
-        if (isFull) {
-            fun tool(name: String, value: String, icon: Int, open: () -> Unit) = Sheet.Tool(nameAndValue(sheet.context, name, value), icon, onClick = open)
-            sheet.setTools(*listOfNotNull(
-                if (heights().size > 1) tool("Quality", qualityLabel(), R.drawable.ic_settings) { chooseQuality() } else null,
-                tool("Speed", speedName(chosenSpeed), R.drawable.ic_speed) { chooseSpeed() },
-                tool("Timer", timerName(), R.drawable.ic_timer) { chooseTimer() },
-                if (item.video.live) null else tool("Repeat", if (partStart != null) "A part" else repeatName(), R.drawable.ic_repeat) { chooseRepeat() },
-            ).toTypedArray())
+        val sheet = playerSheet(getString(R.string.more), aboutVideo())
+        sheet.setWord("Edit buttons") { sheet.close(); choosePins() }
+        sheet.addAbove(moreGrid(sheet)).show(emptyList())
+    }
+
+    /** Signs with their names below, side by side, so that many choices need little room. */
+    private fun choiceGrid(sheet: Sheet, pins: List<Memory.Pin>, connect: (PinChoiceBinding, Memory.Pin) -> Unit): View {
+        val grid = LinearLayout(sheet.context).apply {
+            orientation = LinearLayout.VERTICAL
+            val edge = (8 * resources.displayMetrics.density).toInt()
+            setPadding(edge, 0, edge, 0)
         }
-        fun fill() {
-            val rows = mutableListOf<Row>()
-            if (isList) {
-                rows += Row("Up next", beside(1)?.video?.title ?: "This is the last one", R.drawable.ic_next, onClick = { sheet.close(); showQueue() })
-                rows += Row("Shuffle", "Play the list in a mixed order", R.drawable.ic_sort, isOn = order.isShuffled, onClick = {
-                    if (order.isShuffled) order.straight() else order.shuffle(item)
-                    showNeighbours()
-                    fill()
-                })
-            }
-            val parts = chapters
-            val marks = if (keepsMarks) Memory.marks(item.place) else emptyList()
-            if (isSeekable) rows += Row("Jump to time", "Or tap the time by the bar", R.drawable.ic_clock, onClick = { sheet.close(); showJump() })
-            if (isSeekable && (keepsMarks || parts.isNotEmpty())) {
-                val held = listOfNotNull(parts.size.takeIf { it > 0 }?.let { if (it == 1) "1 chapter" else "$it chapters" }, marks.size.takeIf { it > 0 }?.let { if (it == 1) "1 bookmark" else "$it bookmarks" })
-                rows += Row(if (parts.isEmpty()) "Bookmarks" else "Chapters and bookmarks", held.joinToString(" · ").ifEmpty { "Mark a moment to come back to it" }, R.drawable.ic_later, onClick = { sheet.close(); showPlaces() })
-            }
-            if (isFull) {
-                val isFilled = view.video.resizeMode == AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                rows += Row(getString(R.string.fill_screen), "No black bars. The edges are cut off.", R.drawable.ic_fit, isOn = isFilled, onClick = { switchFit(); fill() })
-                rows += Row("Small window", "Watch while you do other things", R.drawable.ic_pip, onClick = { sheet.close(); shrink() })
-                if (canSave) rows += Row(saveWords(), icon = R.drawable.ic_download, onClick = { sheet.close(); tapSave() })
-            } else if (isSeekable) {
-                // Full screen has this under "Repeat".
-                rows += if (partStart == null) Row("Repeat a part", "Starts here. You choose where it ends.", R.drawable.ic_part, onClick = { sheet.close(); startPart() })
-                    else Row("Stop repeating the part", "From ${clock(partStart!!)}", R.drawable.ic_part, onClick = { sheet.close(); endPart() })
-            }
-            if (player.videoSize.width > 0) rows += Row("Save this picture", if (item.isPrivate) "Your gallery will show it, also from a private video" else "The frame you see, as a photo in your gallery",
-                R.drawable.ic_picture, onClick = { sheet.close(); saveFrame() })
-            sheet.show(rows)
+        pins.chunked(PIN_COLUMNS).forEach { some ->
+            val line = LinearLayout(sheet.context).apply { isBaselineAligned = false }.also(grid::addView)
+            some.forEach { connect(PinChoiceBinding.inflate(sheet.inflater, line, true), it) }
+            // The last line keeps the same columns as the others.
+            repeat(PIN_COLUMNS - some.size) { line.addView(Space(sheet.context), LinearLayout.LayoutParams(0, 0, 1f)) }
         }
-        fill()
+        return grid
+    }
+
+    /** Everything else that can be done with this video. A switch stays in view after a tap, anything else takes the panel's place. */
+    private fun moreGrid(sheet: Sheet) = choiceGrid(sheet, Memory.Pin.entries.filter(::isOffered)) { choice, pin ->
+        val button = choice.root
+        choice.tick.isVisible = false
+        val isSwitch = pin == Memory.Pin.SHUFFLE || pin == Memory.Pin.MUTE
+        fun mark() {
+            val value = when (pin) {
+                Memory.Pin.FILL -> zoom.title
+                Memory.Pin.SPEED -> speedName(chosenSpeed)
+                Memory.Pin.QUALITY -> qualityLabel()
+                Memory.Pin.TIMER -> timerName()
+                Memory.Pin.REPEAT -> repeatName()
+                else -> null
+            }
+            val isOn = isChanged(pin)
+            val name = if (pin == Memory.Pin.BOOKMARKS && chapters.isNotEmpty()) "Chapters" else pin.short
+            val words = wordsFor(pin)
+            choice.icon.setImageResource(iconFor(pin))
+            choice.icon.isVisible = words == null
+            choice.value.text = words
+            choice.value.isVisible = words != null
+            choice.name.text = if (value == null) name else nameAndValue(sheet.context, name, value)
+            choice.tile.isActivated = isOn
+            button.contentDescription = if (value == null) pin.title else "${pin.title}: $value"
+            ViewCompat.setStateDescription(button, if (isSwitch) (if (isOn) "On" else "Off") else null)
+        }
+        mark()
+        choice.name.squeezeToFit()
+        button.setOnClickListener {
+            tick(button)
+            if (isSwitch) { use(pin); mark() } else { sheet.close(); if (pin == Memory.Pin.FILL) chooseZoom() else use(pin) }
+        }
+    }
+
+    /** Whether something was changed from the usual, which a disc behind its sign says. The zoom says it by its own shape. */
+    private fun isChanged(pin: Memory.Pin) = when (pin) {
+        Memory.Pin.SPEED -> chosenSpeed != 1f
+        Memory.Pin.QUALITY -> quality != ORIGINAL
+        Memory.Pin.TIMER -> isTimerAtEnd || stopAt > 0
+        Memory.Pin.REPEAT -> repeating != Repeat.OFF || partStart != null
+        Memory.Pin.SHUFFLE -> order.isShuffled
+        Memory.Pin.MUTE -> isMuted
+        else -> false
+    }
+
+    /** What stands in place of the sign, or null while the sign stands. */
+    private fun wordsFor(pin: Memory.Pin) = when (pin) {
+        Memory.Pin.FILL -> zoom.word
+        Memory.Pin.SPEED -> speedName(chosenSpeed).takeIf { chosenSpeed != 1f }
+        Memory.Pin.QUALITY -> qualityLabel().takeIf { quality != ORIGINAL }
+        Memory.Pin.TIMER -> timerShort().takeIf { isChanged(pin) }
+        else -> null
+    }
+
+    private fun iconFor(pin: Memory.Pin) = when {
+        pin == Memory.Pin.FILL -> zoom.icon
+        pin == Memory.Pin.REPEAT && repeating == Repeat.ONE -> R.drawable.ic_repeat_one
+        else -> pin.icon
+    }
+
+    private var isMuted = false
+
+    private fun mute(on: Boolean) {
+        isMuted = on
+        player.volume = if (on) 0f else 1f
+        showPins()
     }
 
     /** A place typed as a time, for a long video in which the bar is too coarse. */
@@ -1013,17 +1032,32 @@ class PlayerActivity : ComponentActivity() {
         hint("Paused by the sleep timer", 4000)
     }
 
+    /** As it fits in a disc: minutes left, or that it stops at the end. */
+    private fun timerShort() = if (isTimerAtEnd) "End" else "${(stopAt - SystemClock.elapsedRealtime() + 59_999) / 60_000}m"
+
     private fun timerName() = when { isTimerAtEnd -> "At the end"; stopAt > 0 -> "${(stopAt - SystemClock.elapsedRealtime() + 59_999) / 60_000} min"; else -> "Off" }
 
-    private fun chooseTimer() = choose("Sleep timer", "Pauses the video, and Visor remembers where you were.") { close ->
-        fun row(title: String, isChosen: Boolean, minutes: Int, atEnd: Boolean = false) = Row(title, isChosen = isChosen, onClick = {
-            close()
-            isTimerAtEnd = atEnd
-            stopAt = if (minutes > 0) SystemClock.elapsedRealtime() + minutes * 60_000L else 0
-            applyRepeat()
-            showChoices()
-        })
-        listOf(row("Off", !isTimerAtEnd && stopAt == 0L, 0), row("At the end of this video", isTimerAtEnd, 0, atEnd = true)) + listOf(15, 30, 45, 60).map { row("$it minutes", false, it) }
+    private fun chooseTimer() {
+        val running = if (stopAt > 0) "Stops in ${timerName()}. " else ""
+        val sheet = playerSheet("Sleep timer", running + "Pauses the video, and Visor remembers where you were.")
+        val lines = LinearLayout(sheet.context).apply {
+            orientation = LinearLayout.VERTICAL
+            val edge = (12 * resources.displayMetrics.density).toInt()
+            setPadding(edge, 0, edge, 0)
+        }
+        // Minutes, or one of the two that are not.
+        val chosen = if (isTimerAtEnd) AT_END else if (stopAt == 0L) 0 else null
+        listOf(listOf(0, 15, 30), listOf(45, 60, AT_END)).forEach { some ->
+            val line = LinearLayout(sheet.context).apply { isBaselineAligned = false }.also(lines::addView)
+            showChoiceLine<Int?>(line, some, chosen, { if (it == 0) "Off" else if (it == AT_END) "End of video" else "$it min" }) { minutes ->
+                sheet.close()
+                isTimerAtEnd = minutes == AT_END
+                stopAt = if (minutes != null && minutes > 0) SystemClock.elapsedRealtime() + minutes * 60_000L else 0
+                applyRepeat()
+                showChoices()
+            }
+        }
+        sheet.addAbove(lines).show(emptyList())
     }
 
     private fun preferredLanguages(): Array<String> {
@@ -1046,8 +1080,6 @@ class PlayerActivity : ComponentActivity() {
     private fun showWaiting() {
         val isWaiting = player.playbackState == Player.STATE_BUFFERING
         view.waiting.isVisible = isWaiting && problem == null
-        // Over the film, the circle takes the place of the buttons. Below the film, they stay where they are.
-        if (view.inside != null) view.centre.isVisible = !isWaiting
     }
 
     private fun explain(error: PlaybackException) {
@@ -1249,7 +1281,7 @@ class PlayerActivity : ComponentActivity() {
         if (!::player.isInitialized) return
         // Leaving the small window while the screen is not visible means it was closed.
         if (!isSmall && lifecycle.currentState == Lifecycle.State.CREATED) return finish()
-        lay()
+        applyZoom()
         showControls(!isSmall)
         if (!isSmall) guard()
     }
@@ -1257,10 +1289,9 @@ class PlayerActivity : ComponentActivity() {
     // Controls
 
     private fun connectButtons() = view.run {
-        if (!isFull) listOf(audio, captions, quality, speed, timer).filterIsInstance<TextView>().forEach { it.squeezeToFit() }
         back.setOnClickListener { goBack() }
-        // The name and the line under it take the tap together: one line of a name alone is too thin for a finger.
-        if (!isFull) (title.parent as View).setOnClickListener { title.maxLines = if (title.maxLines == titleLines) 4 else titleLines }
+        // A long name is cut off after one line. A tap on it shows the rest.
+        title.setOnClickListener { title.maxLines = if (title.maxLines == 1) 4 else 1 }
         play.setOnClickListener { togglePlay() }
         video.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (::player.isInitialized) readySmallWindow() }
         val seconds = Memory.skipSeconds
@@ -1275,31 +1306,31 @@ class PlayerActivity : ComponentActivity() {
         more.setOnClickListener { showMore() }
         upNext.setOnClickListener { upcoming?.let(::change) }
         timer.setOnClickListener { chooseTimer() }
-        position.setOnClickListener { showJump() }
-        ViewCompat.replaceAccessibilityAction(position, AccessibilityActionCompat.ACTION_CLICK, "Jump to a time", null)
-        pip?.setOnClickListener { shrink() }
-        full?.setOnClickListener { enterFull() }
-        // Over the film it stands for the choice that was made, and a tap opens the choices.
-        repeat.setOnClickListener { if (this@PlayerActivity.isFull) chooseRepeat() else turnRepeat() }
-        lock?.setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); lock(true); showControls(false); hint("Locked") }
-        unlock?.setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); lock(false); showControls(true) }
+        duration.setOnClickListener { Memory.showsTimeLeft = !Memory.showsTimeLeft; showEnd(player.currentPosition); hideSoon() }
+        rotate.isVisible = !isLargeScreen
+        rotate.setOnClickListener { rotate() }
+        coming.setOnClickListener { showQueue() }
+        // It stands for the choice that was made, and a tap opens the choices.
+        repeat.setOnClickListener { chooseRepeat() }
+        lock.setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); lock(true); showControls(false); hint("Locked") }
+        unlock.setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); lock(false); showControls(true) }
         download.setOnClickListener { tapSave() }
         audio.setOnClickListener { chooseAudio() }
         captions.setOnClickListener { chooseCaptions() }
-        quality?.setOnClickListener { chooseQuality() }
         speed.setOnClickListener { chooseSpeed() }
         problemRetry.setOnClickListener { this@PlayerActivity.problem = null; showProblem(); player.prepare(); player.play() }
         problemBack.setOnClickListener { finish() }
         time.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onStartTrackingTouch(bar: SeekBar) { isScrubbing = true; keepControls() }
+            override fun onStartTrackingTouch(bar: SeekBar) { isScrubbing = true; keepControls(); holdBar(true) }
             override fun onProgressChanged(bar: SeekBar, position: Int, isByUser: Boolean) {
                 if (!isByUser) return
                 view.position.text = clock(position.toLong())
+                showEnd(position.toLong())
                 if (isScrubbing) preview(position.toLong())
                 // The keyboard and a screen reader move the bar without touching it.
                 if (!isScrubbing) { player.seekTo(position.toLong()); hideSoon() }
             }
-            override fun onStopTrackingTouch(bar: SeekBar) { isScrubbing = false; endPreview(); player.seekTo(bar.progress.toLong()); hideSoon() }
+            override fun onStopTrackingTouch(bar: SeekBar) { isScrubbing = false; holdBar(false); endPreview(); player.seekTo(bar.progress.toLong()); hideSoon() }
         })
     }
 
@@ -1311,13 +1342,14 @@ class PlayerActivity : ComponentActivity() {
         var target = -1L
         val pinch = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
             override fun onScaleEnd(detector: ScaleGestureDetector) {
-                if (!isFull || isLocked) return
-                val isFilled = view.video.resizeMode == AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                if (spread > 1.15f && !isFilled || spread < 0.87f && isFilled) switchFit()
+                if (isLocked) return
+                if (spread > 1.15f && zoom != Zoom.FILL) setZoom(Zoom.FILL) else if (spread < 0.87f && zoom != Zoom.FIT) setZoom(Zoom.FIT)
             }
             override fun onScaleBegin(detector: ScaleGestureDetector): Boolean { spread = 1f; return true }
             override fun onScale(detector: ScaleGestureDetector): Boolean { spread *= detector.scaleFactor; return true }
-        })
+        // A pinch takes two fingers. Android would also take a double tap and drag with one.
+        }).apply { isQuickScaleEnabled = false }
+        var isPinch = false
         var isFast = false
         /** The touch was a slide or a pinch already, so it is not also a swipe. */
         var isUsed = false
@@ -1334,11 +1366,13 @@ class PlayerActivity : ComponentActivity() {
             /** A third tap on the same side, right after a double tap, goes one step further. */
             override fun onSingleTapUp(event: MotionEvent): Boolean {
                 if (!isSkipping() || side(event.x) != skipSide || isLocked) return false
+                skippedFrom.set(event.x, event.y)
                 skip(skipSide)
                 return true
             }
 
             override fun onDoubleTap(event: MotionEvent): Boolean {
+                skippedFrom.set(event.x, event.y)
                 val side = side(event.x)
                 when {
                     isLocked -> tapScreen()
@@ -1370,8 +1404,7 @@ class PlayerActivity : ComponentActivity() {
                     preview(target)
                     return true
                 }
-                // In the small picture of the upright layout, slides up and down would mostly happen by accident.
-                if (!isFull || !Memory.has(Memory.Gesture.LEVELS)) return false
+                if (!Memory.has(Memory.Gesture.LEVELS)) return false
                 // The middle is for swiping up and down.
                 if (!isAdjusting && Memory.has(Memory.Gesture.SWIPE) && side(first.x) == 0) return false
                 // The edges belong to the phone's own gestures.
@@ -1382,15 +1415,24 @@ class PlayerActivity : ComponentActivity() {
                     isAdjusting = true
                     levels.begin(isLeft = first.x < view.touch.width / 2)
                 }
-                hint(levels.move((first.y - event.y) / view.touch.height))
+                val said = levels.move((first.y - event.y) / view.touch.height)
+                showLevel(said, first.x < view.touch.width / 2)
                 return true
             }
         })
         view.touch.setOnTouchListener { touched, event ->
             pinch.onTouchEvent(event)
             when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> isUsed = false
-                MotionEvent.ACTION_POINTER_DOWN -> isUsed = true
+                MotionEvent.ACTION_DOWN -> { isUsed = false; isPinch = false }
+                // A second finger makes it a pinch and nothing else. What the first one had begun is taken back.
+                MotionEvent.ACTION_POINTER_DOWN -> if (!isPinch) {
+                    isPinch = true
+                    isUsed = true
+                    if (isAdjusting) { levels.undo(); isAdjusting = false; view.level.root.isVisible = false }
+                    if (target >= 0) { target = -1; endPreview(); hideHint.run() }
+                    if (isFast) { isFast = false; player.setPlaybackSpeed(chosenSpeed); hideHint.run() }
+                    MotionEvent.obtain(event).let { it.action = MotionEvent.ACTION_CANCEL; gestures.onTouchEvent(it); it.recycle() }
+                }
                 MotionEvent.ACTION_UP -> if (isAdjusting || target >= 0) isUsed = true
             }
             if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
@@ -1401,12 +1443,32 @@ class PlayerActivity : ComponentActivity() {
                 target = -1
                 if (isFast) { isFast = false; player.setPlaybackSpeed(chosenSpeed); hideHint.run() }
             }
-            gestures.onTouchEvent(event)
+            // Until every finger is up, so that the one that stays does not start to slide.
+            if (!isPinch) gestures.onTouchEvent(event)
             if (event.actionMasked == MotionEvent.ACTION_UP) touched.isPressed = false
             true
         }
         // A screen reader sends a plain click instead of a touch.
         view.touch.setOnClickListener { tapScreen() }
+    }
+
+    private val hideLevel = Runnable { view.level.root.isVisible = false }
+
+    /** A bar on the side of the finger. */
+    private fun showLevel(words: String, isLeft: Boolean) {
+        val shown = view.level
+        // Whoever turns the sound up wants to hear it.
+        if (!isLeft && isMuted) mute(false)
+        view.root.removeCallbacks(hideLevel)
+        view.hint.isVisible = false
+        val percent = (levels.level * 100).toInt()
+        shown.root.updateLayoutParams<FrameLayout.LayoutParams> { gravity = Gravity.CENTER_VERTICAL or if (isLeft) Gravity.LEFT else Gravity.RIGHT }
+        shown.levelValue.text = "$percent%"
+        shown.levelBar.progress = percent
+        shown.levelSign.setImageResource(if (isLeft) R.drawable.ic_brightness else R.drawable.ic_sound)
+        shown.root.contentDescription = words
+        shown.root.isVisible = true
+        view.root.postDelayed(hideLevel, 900)
     }
 
     // Skips that add up
@@ -1423,25 +1485,56 @@ class PlayerActivity : ComponentActivity() {
         skippedAt = SystemClock.uptimeMillis()
         if (side < 0) player.seekBack() else player.seekForward()
         tick(view.touch)
-        hint("${if (side < 0) "Back" else "Forward"} $skipped seconds")
+        showSkipped(side)
+    }
+
+    /** Where the latest skipping tap touched the film. */
+    private val skippedFrom = PointF()
+
+    /** Said on the side that was tapped, where the eyes already are. */
+    private fun showSkipped(side: Int) {
+        val words = "${if (side < 0) "Back" else "Forward"} $skipped seconds"
+        val shown = view.skipped
+        // On the picture only, so that the black around it stays black.
+        val area = skipArea(view.touch.width, view.touch.height, pictureArea(), side > 0, (96 * resources.displayMetrics.density).toInt())
+        shown.updateLayoutParams<FrameLayout.LayoutParams> {
+            width = area.width()
+            height = area.height()
+            gravity = Gravity.TOP or Gravity.LEFT
+            leftMargin = area.left
+            topMargin = area.top
+        }
+        shown.contentDescription = words
+        val jumped = "${if (side < 0) "−" else "+"}$skipped"
+        // The number is what is wanted at a glance. The unit stands small below it.
+        val said = SpannableString("$jumped\nseconds").apply { setSpan(RelativeSizeSpan(1.83f), 0, jumped.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+        // The wave starts under the finger, or at the edge of the picture nearest to it.
+        shown.show(side > 0, said, (skippedFrom.x - area.left).coerceIn(0f, area.width().toFloat()), (skippedFrom.y - area.top).coerceIn(0f, area.height().toFloat()))
+    }
+
+    /** Where the picture is on the screen, however it is zoomed. The whole screen where there is none to be seen. */
+    private fun pictureArea(): Rect {
+        val whole = Rect(0, 0, view.touch.width, view.touch.height)
+        val surface = view.video.videoSurfaceView ?: return whole
+        val picture = Rect()
+        val screen = Rect()
+        if (!surface.getGlobalVisibleRect(picture) || !view.touch.getGlobalVisibleRect(screen)) return whole
+        picture.offset(-screen.left, -screen.top)
+        return picture.takeIf { it.intersect(whole) } ?: whole
     }
 
     private fun tick(of: View) { of.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
 
-    /** Up for more of the film, down for less of it: full screen, the small picture, or in full screen the list and the way back. */
+    /** Up in the middle for what is next, down for less of the video: its small window. */
     private fun swipe(first: MotionEvent, last: MotionEvent): Boolean {
         if (isLocked || !Memory.has(Memory.Gesture.SWIPE)) return false
         val x = last.x - first.x
         val y = last.y - first.y
         if (abs(y) < 60 * resources.displayMetrics.density || abs(y) < abs(x) * 2) return false
-        if (!isFull) {
-            if (y < 0) enterFull() else shrink()
-            return true
-        }
         // The sides change brightness and volume, and the top and bottom edges belong to the phone.
         val margin = view.touch.height / 10f
         if (first.x < view.touch.width / 3f || first.x > view.touch.width * 2 / 3f || first.y < margin || first.y > view.touch.height - margin) return false
-        if (y < 0) showQueue() else if (isForcedFull || !isLargeScreen) goBack()
+        if (y < 0) showQueue() else shrink()
         return true
     }
 
@@ -1467,7 +1560,8 @@ class PlayerActivity : ComponentActivity() {
         if (!canPreview || isInPictureInPictureMode || player.duration <= 0) return
         val pictures = frames ?: runCatching { openFrames() }.getOrNull()?.also { frames = it } ?: return
         previewAt = position
-        view.preview.previewTime.text = clock(position)
+        val chapter = chapters.lastOrNull { it.at <= position }?.title.orEmpty()
+        view.preview.previewTime.text = if (chapter.isEmpty()) clock(position) else "${clock(position)} · $chapter"
         if (view.preview.root.isVisible) view.placePreview(position.toFloat() / player.duration)
         pictures.want(position)
     }
@@ -1512,12 +1606,12 @@ class PlayerActivity : ComponentActivity() {
     private fun showControls(visible: Boolean) {
         val show = visible && !isInPictureInPictureMode
         view.controls.isVisible = show && !isLocked
-        view.unlock?.isVisible = show && isLocked
+        view.unlock.isVisible = show && isLocked
         view.liftSubtitles()
         showOffer()
         showSoundOffer()
         view.touch.contentDescription = if (view.controls.isVisible) "Hide controls" else getString(R.string.show_controls)
-        showBars(!isFull || view.controls.isVisible)
+        showBars(false)
         if (show) { showTime(); hideSoon() }
     }
 
@@ -1525,22 +1619,43 @@ class PlayerActivity : ComponentActivity() {
 
     private fun hideSoon() {
         keepControls()
-        val isExplored = getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled
-        if (player.isPlaying && !isScrubbing && !isExplored) view.root.postDelayed(hideControls, 3500)
+        val access = getSystemService(AccessibilityManager::class.java)
+        // The phone's "Time to take action" says how long this person needs.
+        val wait = access.getRecommendedTimeoutMillis(CONTROLS_STAY, AccessibilityManager.FLAG_CONTENT_CONTROLS)
+        if (player.isPlaying && !isScrubbing && !access.isTouchExplorationEnabled) view.root.postDelayed(hideControls, wait.toLong())
+    }
+
+    /** The bar is thin, and grows under the finger that holds it. */
+    private fun holdBar(isHeld: Boolean) {
+        view.time.maxHeight = ((if (isHeld) 8 else 4) * resources.displayMetrics.density).toInt()
+        view.time.thumb = getDrawable(if (isHeld) R.drawable.knob_held else R.drawable.knob_film)
     }
 
     private fun showTime() {
-        if (isFull && !view.controls.isVisible) return
+        if (!view.controls.isVisible) return
         val length = player.duration.takeIf { it != C.TIME_UNSET } ?: 0
         val isLive = player.isCurrentMediaItemLive
         view.time.max = length.toInt()
         view.time.secondaryProgress = player.bufferedPosition.toInt()
         view.time.keyProgressIncrement = STEP.toInt()
-        view.duration.text = if (isLive) "Live" else if (length > 0) clock(length) else ""
+        (view.time as? MarkedSeekBar)?.mark(chapters.map { it.at }, if (keepsMarks) Memory.marks(item.place) else emptyList())
         if (isScrubbing) return
+        showEnd(player.currentPosition)
         view.time.progress = player.currentPosition.toInt()
         view.position.text = clock(player.currentPosition)
-        view.time.contentDescription = "${view.position.text}, " + if (isLive) "live" else if (length > 0) "of ${view.duration.text}" else "length not known"
+        view.time.contentDescription = "${view.position.text}, " + if (isLive) "live" else if (length > 0) "of ${clock(length)}" else "length not known"
+    }
+
+    /** At the end of the bar: how long the video is, or how much is left from [at]. A tap changes between them. */
+    private fun showEnd(at: Long) {
+        val length = player.duration.takeIf { it != C.TIME_UNSET } ?: 0
+        val isLive = player.isCurrentMediaItemLive
+        val isLeft = Memory.showsTimeLeft
+        val words = if (isLive) "Live" else if (length <= 0) "" else if (isLeft) "-" + clock((length - at).coerceAtLeast(0)) else clock(length)
+        view.duration.text = words
+        view.duration.isClickable = !isLive && length > 0
+        view.duration.contentDescription = if (!view.duration.isClickable) words
+            else if (isLeft) "${words.drop(1)} left. Tap to show the whole length" else "$words in all. Tap to show the time left"
     }
 
     private val clockText = StringBuilder()
@@ -1605,23 +1720,196 @@ class PlayerActivity : ComponentActivity() {
         label(view.audio, "Audio", heard, audio.isNotEmpty())
         val written = captions.firstOrNull { it.isSelected }?.let { trackName(it, "On") }
         label(view.captions, "Subtitles", written ?: "Off", !item.video.live)
-        // Over the film, the sign itself turns orange while subtitles are on.
-        (view.captions as? ImageButton)?.imageTintList = ColorStateList.valueOf(getColor(if (written != null) R.color.accent else R.color.white))
-        view.quality?.let { label(it, "Quality", qualityLabel(), heights().size > 1) }
-        label(view.speed, "Speed", speedName(chosenSpeed), true, isShown = !isFull || chosenSpeed != 1f)
+        // The badge is solid while subtitles are on, and hollow while they are off.
+        view.captions.setImageResource(if (written != null) R.drawable.ic_captions_on else R.drawable.ic_captions)
+        changed(view.speed, "Speed", speedName(chosenSpeed), speedName(chosenSpeed), chosenSpeed != 1f && !isInFooter(Memory.Pin.SPEED))
         showTimer()
     }
 
-    /** Upright, every choice keeps its place, and one without anything to choose only says how it is. Over the film, it leaves. */
-    private fun label(button: View, name: String, value: String, isChoice: Boolean, isShown: Boolean = true) {
-        button.isVisible = isShown && (isChoice || !isFull)
-        button.isClickable = isChoice
-        button.isFocusable = isChoice
+    private fun label(button: View, name: String, value: String, isShown: Boolean) {
+        button.isVisible = isShown
         button.contentDescription = "$name: $value"
-        if (button is TextView) button.text = if (isFull) value else nameAndValue(button.context, name, value)
     }
 
-    private fun showTimer() = label(view.timer, "Timer", timerName(), true, isShown = !isFull || isTimerAtEnd || stopAt > 0)
+    /** What was changed from the usual, said in a disc by the bottom edge until it is back to the usual. */
+    private fun changed(button: TextView, name: String, value: String, words: String, isShown: Boolean) {
+        button.isVisible = isShown
+        button.isActivated = true
+        button.contentDescription = "$name: $value"
+        button.text = words
+    }
+
+    private fun showTimer() {
+        val isRunning = isTimerAtEnd || stopAt > 0
+        changed(view.timer, "Sleep timer", timerName(), if (isRunning) timerShort() else "", isRunning && !isInFooter(Memory.Pin.TIMER))
+        showPins()
+    }
+
+    // The buttons that the user put on the film
+
+    private var pins = emptyMap<Memory.Pin, TextView>()
+
+    /** Made once for a layout and only changed afterwards, so that a screen reader stays on the one it used. */
+    private fun addPins() {
+        val into = view.pins
+        // More may have been chosen when more fitted. The first of them stay.
+        Memory.Pin.entries.filter(Memory::has).drop(MOST_PINS).forEach { Memory.set(it, false) }
+        pins = Memory.Pin.entries.associateWith { pin ->
+            PinBinding.inflate(LayoutInflater.from(into.context), into, true).root.apply {
+                contentDescription = pin.title
+                tooltipText = pin.title
+                setOnClickListener { use(pin) }
+            }
+        }
+    }
+
+    private fun isOffered(pin: Memory.Pin) = when (pin) {
+        Memory.Pin.FILL -> !item.video.isAudio
+        Memory.Pin.PIP, Memory.Pin.SPEED, Memory.Pin.TIMER, Memory.Pin.MUTE -> true
+        Memory.Pin.QUALITY -> heights().size > 1
+        Memory.Pin.REPEAT -> !item.video.live
+        Memory.Pin.JUMP -> isSeekable
+        Memory.Pin.BOOKMARKS -> isSeekable && (keepsMarks || chapters.isNotEmpty())
+        Memory.Pin.PICTURE -> player.videoSize.width > 0
+        Memory.Pin.SHUFFLE -> isList
+    }
+
+    private fun use(pin: Memory.Pin) {
+        hideSoon()
+        when (pin) {
+            Memory.Pin.FILL -> nextZoom()
+            Memory.Pin.PIP -> shrink()
+            Memory.Pin.SPEED -> chooseSpeed()
+            Memory.Pin.QUALITY -> chooseQuality()
+            Memory.Pin.REPEAT -> chooseRepeat()
+            Memory.Pin.TIMER -> chooseTimer()
+            Memory.Pin.BOOKMARKS -> showPlaces()
+            Memory.Pin.JUMP -> showJump()
+            Memory.Pin.PICTURE -> saveFrame()
+            Memory.Pin.SHUFFLE -> { turnShuffle(); hint(if (order.isShuffled) "Shuffle on" else "Shuffle off") }
+            Memory.Pin.MUTE -> { mute(!isMuted); hint(if (isMuted) "Sound off" else "Sound on") }
+        }
+    }
+
+    private fun turnShuffle() {
+        if (order.isShuffled) order.straight() else order.shuffle(item)
+        showNeighbours()
+    }
+
+    /** One line of buttons where the screen is wide, and two where it is held upright, with the name on a line of its own. */
+    private fun arrange() {
+        // Room for the line that stands above another.
+        val extra = if (isStacked) 48 else 0
+        val isNarrow = resources.configuration.screenWidthDp < NARROW
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        view.buttons.updateLayoutParams { height = dp((if (isNarrow) 112 else 56) + extra) }
+        // Playing is on top where there are two lines, and level with the rest where there is one.
+        view.centre.updateLayoutParams<FrameLayout.LayoutParams> { gravity = (if (isNarrow) Gravity.TOP else Gravity.BOTTOM) or Gravity.CENTER_HORIZONTAL }
+        view.shadeBottom.updateLayoutParams { height = dp((if (isNarrow) 232 else 176) + extra) }
+        view.shadeTop.updateLayoutParams { height = dp(if (isNarrow) 128 else 96) }
+        val home = if (isNarrow) view.head else view.topRow
+        if (view.title.parent !== home) {
+            (view.title.parent as ViewGroup).removeView(view.title)
+            if (isNarrow) view.head.addView(view.title, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
+            else view.topRow.addView(view.title, 1, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        view.title.setPadding(dp(if (isNarrow) 8 else 0), 0, dp(if (isNarrow) 8 else 0), 0)
+        view.titleRoom.isVisible = isNarrow
+        // What is offered for a moment stands above the footer, and what is said at the top stands below the name.
+        // They lie beside what keeps clear of the phone's edges, so they keep clear of them by themselves.
+        listOf(view.restart, view.upNext).forEach { it.updateLayoutParams<ViewGroup.MarginLayoutParams> { bottomMargin = space.bottom + dp((if (isNarrow) 168 else 112) + extra) } }
+        view.restart.updateLayoutParams<ViewGroup.MarginLayoutParams> { marginStart = space.left + dp(24) }
+        view.upNext.updateLayoutParams<ViewGroup.MarginLayoutParams> { marginEnd = space.right + dp(24) }
+        listOf(view.hint, view.sound).forEach { it.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = space.top + dp(if (isNarrow) 104 else 66) } }
+    }
+
+    private var isStacked = false
+
+    /** What was changed stands beside the user's buttons, and above them where the screen has no room for both. */
+    private fun fitRight() {
+        val inner = view.buttons.width - view.buttons.paddingLeft - view.buttons.paddingRight
+        if (inner <= 0) return
+        val density = resources.displayMetrics.density
+        val one = (48 * density).toInt()
+        val count = view.changed.children.count { it.isVisible } + view.pins.children.count { it.isVisible }
+        // Held upright, the lock and turning take their side. Sideways, playing takes the middle.
+        val isNarrow = resources.configuration.screenWidthDp < NARROW
+        val room = if (isNarrow) inner - 2 * one else (inner - view.centre.width) / 2
+        val stacks = count * one > room
+        if (stacks == isStacked) return
+        isStacked = stacks
+        view.right.orientation = if (stacks) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        view.right.gravity = Gravity.END or Gravity.CENTER_VERTICAL
+        arrange()
+    }
+
+    /** Whether this button is on the film now: chosen, and offered for this video. */
+    private fun isInFooter(pin: Memory.Pin) = pin in pins.keys.filter { Memory.has(it) && isOffered(it) }.take(MOST_PINS)
+
+    /** A sign alone says what a button is for. What was changed from the usual stands on a disc, in words where words say more. */
+    private fun showPins() {
+        if (pins.isEmpty() || !::player.isInitialized) return
+        var room = MOST_PINS
+        val density = resources.displayMetrics.density
+        pins.forEach { (pin, button) ->
+            val isShown = room > 0 && Memory.has(pin) && isOffered(pin)
+            button.isVisible = isShown
+            if (!isShown) return@forEach
+            room--
+            val words = wordsFor(pin)
+            val isOn = isChanged(pin)
+            button.text = words.orEmpty()
+            button.isActivated = isOn
+            // A sign stands in the middle of its button, and words do by themselves.
+            button.gravity = if (words == null) Gravity.CENTER_HORIZONTAL else Gravity.CENTER
+            button.setPadding(0, if (words == null) (12 * density).toInt() else 0, 0, 0)
+            button.setCompoundDrawablesRelativeWithIntrinsicBounds(0, if (words == null) iconFor(pin) else 0, 0, 0)
+            val said = when (pin) {
+                Memory.Pin.FILL -> zoom.title
+                Memory.Pin.SPEED -> speedName(chosenSpeed).takeIf { isOn }
+                Memory.Pin.QUALITY -> qualityLabel().takeIf { isOn }
+                Memory.Pin.TIMER -> timerName().takeIf { isOn }
+                Memory.Pin.REPEAT -> repeatName().takeIf { isOn }
+                Memory.Pin.SHUFFLE, Memory.Pin.MUTE -> if (isOn) "On" else "Off"
+                else -> null
+            }
+            ViewCompat.setStateDescription(button, said)
+        }
+    }
+
+    /** Which buttons stand on the film. All of them are in view at once, and each change shows at once, beside the panel. */
+    private fun choosePins() {
+        val sheet = playerSheet("Your buttons")
+        fun note() = sheet.setNote("${chosenPins()} of $MOST_PINS on")
+        note()
+        sheet.addAbove(choiceGrid(sheet, Memory.Pin.entries) { choice, pin -> addChoice(choice, pin, ::note) { sheet.setNote("$MOST_PINS fit at the bottom. Take one off first.") } }).show(emptyList())
+    }
+
+    private fun chosenPins() = Memory.Pin.entries.count(Memory::has)
+
+    private fun addChoice(choice: PinChoiceBinding, pin: Memory.Pin, changed: () -> Unit, full: () -> Unit) {
+        val button = choice.root
+        choice.icon.setImageResource(pin.icon)
+        choice.name.text = pin.short
+        choice.name.squeezeToFit()
+        button.contentDescription = pin.title
+        fun mark() {
+            val isOn = Memory.has(pin)
+            choice.tile.isActivated = isOn
+            choice.tick.isVisible = isOn
+            ViewCompat.setStateDescription(button, if (isOn) "On" else "Off")
+        }
+        mark()
+        button.setOnClickListener {
+            tick(button)
+            if (!Memory.has(pin) && chosenPins() >= MOST_PINS) return@setOnClickListener full()
+            Memory.set(pin, !Memory.has(pin))
+            mark()
+            changed()
+            showRepeat()
+            showChoices()
+        }
+    }
 
     /** The list or panel that is open over the player. */
     private var panel: Sheet? = null
@@ -1629,10 +1917,11 @@ class PlayerActivity : ComponentActivity() {
     /** Keeps the controls and the full screen steady while it is open. In full screen it is dark, and sideways it stands beside the film. */
     private fun playerSheet(title: String, note: String = ""): Sheet {
         keepControls()
-        val sheet = Sheet(this, title, note, isDark = isFull, isSide = isFull && resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
+        val sheet = Sheet(this, title, note, isDark = true, isSide = isSideways)
         sheet.isPrivate = item.isPrivate
         panel = sheet
-        return sheet.onClose { showBars(!isFull || view.controls.isVisible); hideSoon() }
+        // Where one panel leads to the next, the controls stay as they are.
+        return sheet.onClose { if (panel?.isOpen != true) { showBars(false); hideSoon() } }
     }
 
     private fun choose(title: String, note: String = "", above: ((LayoutInflater) -> View?)? = null, rows: (close: () -> Unit) -> List<Row>): Sheet {
@@ -1691,44 +1980,58 @@ class PlayerActivity : ComponentActivity() {
             .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, if (quality == AUTO) (0 until group.length).toList() else listOf(best(group)))).build()
     }
 
-    private fun showCaptionStyle() {
-        val shown = view.video.subtitleView ?: return
+    private fun showCaptionStyle() = styleCaptions(view.video.subtitleView)
+
+    /** [usual] is the size for "Normal" as a part of the view's height, where the view is not the video. */
+    private fun styleCaptions(shown: SubtitleView?, usual: Float? = null) {
+        if (shown == null) return
         val look = Memory.captionLook
         // "Usual" is what the phone's own caption settings say, and keeps the colours that a subtitle file brings.
         shown.setApplyEmbeddedStyles(look == Memory.CaptionLook.PHONE)
         if (look == Memory.CaptionLook.PHONE) shown.setUserDefaultStyle() else shown.setStyle(captionStyle(look))
         val size = Memory.captionSize
+        val scale = size.scale * (getSystemService(CaptioningManager::class.java)?.fontScale ?: 1f)
         // "Normal" is what the phone's own caption settings say, and keeps the sizes that a subtitle file brings.
         shown.setApplyEmbeddedFontSizes(size == Memory.CaptionSize.NORMAL)
-        if (size == Memory.CaptionSize.NORMAL) shown.setUserDefaultTextSize()
-        else shown.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * size.scale * (getSystemService(CaptioningManager::class.java)?.fontScale ?: 1f))
+        if (usual != null) shown.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, usual * 400 * scale)
+        else if (size == Memory.CaptionSize.NORMAL) shown.setUserDefaultTextSize()
+        else shown.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * scale)
     }
 
-    /** The sizes, once there are subtitles to give a size to. */
-    private fun captionSizes(inflater: LayoutInflater): View? {
-        if (groups(C.TRACK_TYPE_TEXT).isEmpty()) return null
-        val sizes = SubtitleSizeBinding.inflate(inflater)
-        showChoiceLine(sizes.sizes, Memory.CaptionSize.entries, Memory.captionSize, { it.title }) { Memory.captionSize = it; showCaptionStyle() }
+    /** How large the words are and how they look, with a line that shows it. */
+    private fun chooseCaptionStyle() {
+        val sheet = playerSheet("Subtitle style")
+        val sizes = SubtitleSizeBinding.inflate(sheet.inflater)
+        fun sample() = showSample(sizes.sample)
+        showChoiceLine(sizes.sizes, Memory.CaptionSize.entries, Memory.captionSize, { it.title }) { Memory.captionSize = it; showCaptionStyle(); sample() }
         val lines = listOf(sizes.looks, sizes.moreLooks)
         // Two lines of choices that act as one, so only one of the four is marked.
         fun mark() = lines.forEachIndexed { line, choices ->
             for (at in 0 until choices.childCount) choices.getChildAt(at).run { isActivated = Memory.CaptionLook.entries[line * 2 + at] == Memory.captionLook; isSelected = isActivated }
         }
         Memory.CaptionLook.entries.chunked(2).zip(lines).forEach { (looks, line) ->
-            showChoiceLine(line, looks, Memory.captionLook, { it.title }) { Memory.captionLook = it; showCaptionStyle(); mark() }
+            showChoiceLine(line, looks, Memory.captionLook, { it.title }) { Memory.captionLook = it; showCaptionStyle(); sample(); mark() }
         }
         mark()
-        return sizes.root
+        sample()
+        sheet.addAbove(sizes.root).show(emptyList())
     }
 
-    private fun chooseCaptions() = choose("Subtitles", above = ::captionSizes) { close ->
+    /** The same styling as over the video, on a line that is there also while nobody speaks. */
+    private fun showSample(sample: SubtitleView) {
+        styleCaptions(sample, 16f / 400)
+        sample.setCues(listOf(Cue.Builder().setText("Subtitles look like this").build()))
+    }
+
+    private fun chooseCaptions() = choose("Subtitles") { close ->
         val list = groups(C.TRACK_TYPE_TEXT)
+        val style = Row("Style", "${Memory.captionSize.title} · ${Memory.captionLook.title}", R.drawable.ic_text, onClick = { close(); chooseCaptionStyle() })
         val words = if (timing.subtitlesMs == 0L) "In step with the speech" else delayName(timing.subtitlesMs)
         val time = Row("Timing", words, R.drawable.ic_timer, onClick = {
             close()
             showDelay("Subtitle timing", "Move them later if the words come too soon.", timing.subtitlesMs, 60_000) { timing.subtitlesMs = it }
         })
-        // What can be chosen stands together: Off and the languages. What else can be done with them comes after.
+        // What is chosen again and again stands first: Off and the languages. What is set once, or mends something, comes after.
         listOf(Row("Off", isChosen = list.none { it.isSelected }, onClick = {
             close()
             Memory.captionLanguage = null
@@ -1739,7 +2042,7 @@ class PlayerActivity : ComponentActivity() {
                 Memory.captionLanguage = group.getTrackFormat(0).language.orEmpty()
                 showCaptions(group)
             })
-        } + listOfNotNull(time.takeIf { list.any { it.isSelected } }, Row(getString(R.string.open_subtitles), "SRT, VTT, ASS or TTML", R.drawable.ic_folder, onClick = { close(); player.pause(); runCatching { subtitlePicker.launch(arrayOf("*/*")) }.onFailure { hint("This phone has no app to pick a file with", 3000) } }))
+        } + listOfNotNull(style.takeIf { list.isNotEmpty() }, time.takeIf { list.any { it.isSelected } }, Row(getString(R.string.open_subtitles), "SRT, VTT, ASS or TTML", R.drawable.ic_folder, onClick = { close(); player.pause(); runCatching { subtitlePicker.launch(arrayOf("*/*")) }.onFailure { hint("This phone has no app to pick a file with", 3000) } }))
     }
 
     /** A subtitle file from the phone, and its type. It is read only while this video plays. */
@@ -1801,44 +2104,67 @@ class PlayerActivity : ComponentActivity() {
         sheet.show(emptyList())
     }
 
-    private fun switchFit() {
-        val isFilled = view.video.resizeMode == AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-        view.video.resizeMode = if (isFilled) AspectRatioFrameLayout.RESIZE_MODE_FIT else AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-        hint(if (isFilled) "Whole picture" else "Fills the screen")
+    /** How the picture lies on a screen of another shape. Its sign, or its words where a shape would not tell. */
+    private enum class Zoom(val title: String, val detail: String, val icon: Int, val word: String? = null) {
+        FIT("Best fit", "The whole picture", R.drawable.ic_fit),
+        FILL("Fill screen", "No black bars. The edges are cut", R.drawable.ic_fill),
+        STRETCH("Stretch", "No black bars. Shapes change", R.drawable.ic_stretch),
+        WIDE("16:9", "For a wide film that looks squeezed", R.drawable.ic_fit, "16:9"),
+        STANDARD("4:3", "For an old film that looks pulled wide", R.drawable.ic_fit, "4:3"),
+        ORIGINAL("Original size", "Sharpest for a small video", R.drawable.ic_fit, "1:1"),
+    }
+
+    private var zoom = Zoom.FIT
+
+    private fun setZoom(to: Zoom) {
+        zoom = to
+        applyZoom()
+        hint(to.title)
         showChoices()
         hideSoon()
     }
+
+    /** The button on the film goes round the three that are used most. All of them are under the three dots. */
+    private fun nextZoom() = setZoom(when (zoom) { Zoom.FIT -> Zoom.FILL; Zoom.FILL -> Zoom.STRETCH; else -> Zoom.FIT })
+
+    /** The video's own size, when the screen has room for all of it. */
+    private fun ownSize(area: View): Pair<Int, Int>? {
+        val size = player.videoSize
+        val width = (size.width * size.pixelWidthHeightRatio).toInt()
+        return if (width in 1..area.width && size.height in 1..area.height) width to size.height else null
+    }
+
+    private fun chooseZoom() = choose("Zoom") { close ->
+        // A video as large as the screen has no other original size to show.
+        Zoom.entries.filter { it != Zoom.ORIGINAL || ownSize(view.video.parent as View) != null || zoom == it }
+            .map { Row(it.title, it.detail, isChosen = it == zoom, onClick = { close(); setZoom(it) }) }
+    }
+
+    private fun applyZoom() {
+        if (!::player.isInitialized) return
+        val video = view.video
+        val area = video.parent as View
+        // The small window always shows all of it.
+        val shown = if (!isInPictureInPictureMode) zoom else Zoom.FIT
+        var size: Pair<Int, Int>? = null
+        if (area.width > 0 && area.height > 0) {
+            fun shaped(ratio: Float) = if (area.width > area.height * ratio) (area.height * ratio).toInt() to area.height else area.width to (area.width / ratio).toInt()
+            size = when (shown) { Zoom.WIDE -> shaped(16f / 9); Zoom.STANDARD -> shaped(4f / 3); Zoom.ORIGINAL -> ownSize(area); else -> null }
+        }
+        video.resizeMode = when {
+            shown == Zoom.FILL -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            shown == Zoom.STRETCH || size != null -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+            else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+        }
+        val width = size?.first ?: ViewGroup.LayoutParams.MATCH_PARENT
+        val height = size?.second ?: ViewGroup.LayoutParams.MATCH_PARENT
+        val now = video.layoutParams as? FrameLayout.LayoutParams ?: return
+        if (now.width != width || now.height != height) video.layoutParams = FrameLayout.LayoutParams(width, height, Gravity.CENTER)
+    }
 }
 
-/**
- * The upright player, sized for this screen. Everything below the film keeps its place for every shape of video,
- * and [PlayerColumn] gives the film the room that is left. A short screen gets everything a little smaller, so that
- * the buttons stay in view. Full screen has nothing to size. [space] is what the phone itself takes at the edges.
- */
-fun PlayerBinding.fitUpright(space: Insets) {
-    val film = stage ?: return
-    val context = root.context
-    val isShort = context.resources.configuration.isShort
-    fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()
-
-    // Clear of the camera and the clock. The column places the film, so it is the one to be told.
-    column?.headroom = space.top + dp(if (isShort) 4 else 8)
-    title.textSize = if (isShort) 21f else 26f
-    about?.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = dp(if (isShort) 8 else 16) }
-    fun size(button: ImageButton, side: Int, inside: Int) {
-        button.updateLayoutParams { width = dp(side); height = dp(side) }
-        dp(inside).let { button.setPadding(it, it, it, it) }
-    }
-    size(play, if (isShort) 72 else 88, if (isShort) 20 else 25)
-    listOfNotNull(replay, ahead).forEach { size(it, if (isShort) 52 else 60, if (isShort) 13 else 15) }
-    centre?.run {
-        updatePadding(top = dp(if (isShort) 6 else 12), bottom = dp(if (isShort) 6 else 12))
-        updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = dp(if (isShort) 2 else 8) }
-    }
-    download?.updateLayoutParams<ViewGroup.MarginLayoutParams> { height = dp(if (isShort) 50 else 58); topMargin = dp(if (isShort) 8 else 12) }
-    // The panel reaches down to the edge of the screen, its content stays above the phone's own bar.
-    panel?.updatePadding(top = dp(if (isShort) 6 else 8), bottom = space.bottom + dp(if (isShort) 8 else 14))
-}
+/** A wide video is watched with the phone on its side, a tall or square one upright. */
+fun wayFor(width: Float, height: Float) = if (width > height) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
 
 /**
  * Puts the small picture in its place and, when it was not there, lets it grow out of the bar. The place is set first and no
@@ -1901,6 +2227,15 @@ private fun captionStyle(look: Memory.CaptionLook): CaptionStyleCompat {
     return CaptionStyleCompat(words, behind, 0, if (look == Memory.CaptionLook.WHITE) CaptionStyleCompat.EDGE_TYPE_NONE else CaptionStyleCompat.EDGE_TYPE_OUTLINE, black, null)
 }
 
+/** Where a skipping tap answers: the side of the [picture] that was tapped, never smaller than [least] so the number fits. */
+internal fun skipArea(screenWidth: Int, screenHeight: Int, picture: Rect, isAhead: Boolean, least: Int): Rect {
+    val wide = maxOf(picture.width() * 2 / 5, least).coerceAtMost(screenWidth)
+    val high = maxOf(picture.height(), least).coerceAtMost(screenHeight)
+    val left = (if (isAhead) picture.right - wide else picture.left).coerceIn(0, screenWidth - wide)
+    val top = (picture.centerY() - high / 2).coerceIn(0, screenHeight - high)
+    return Rect(left, top, left + wide, top + high)
+}
+
 /** Lays [picture] over the video, above the black that a new surface starts with. Null takes it away. */
 internal fun PlayerView.holdPicture(picture: Bitmap?) {
     val frame = findViewById<ViewGroup>(androidx.media3.ui.R.id.exo_content_frame)
@@ -1924,7 +2259,7 @@ private const val HELD_PICTURE = "held picture"
  */
 internal fun PlayerBinding.liftSubtitles() {
     val shown = video.subtitleView ?: return
-    val bar = filmBar ?: return
+    val bar = filmBar
     if (shown.height == 0) return
     val screen = root as ViewGroup
     // Where they are laid out, however far they are lifted at the moment.

@@ -17,21 +17,14 @@ import app.visor.databinding.UpdateBinding
 class UpdateSheet(private val activity: Activity, private var version: Updates.Version?, private val install: (Updates.Version) -> Unit, onClose: () -> Unit) {
     private val view = UpdateBinding.inflate(activity.layoutInflater)
     // Only an offer that was closed is put off until tomorrow.
-    private val sheet: Sheet = Sheet(activity, "").add(view.root).onClose { stopRising(); Updates.cancel(); if (version != null) onClose() }
+    private val sheet: Sheet = Sheet(activity, "").add(view.root).onClose { stopWaiting(); Updates.cancel(); if (version != null) onClose() }
     val isOpen get() = sheet.isOpen
     private var again = {}
-    private var level = 0
-    private val rise = object : Runnable {
-        override fun run() {
-            // Fast at first and ever slower, so it moves for as long as the answer takes and is never full before it.
-            level += (FULLEST - level) / 7
-            view.detail.background?.level = level
-            view.detail.postDelayed(this, 450)
-        }
-    }
     private val slow = Runnable { view.detail.text = "Still looking. The connection is slow." }
 
     init {
+        val density = activity.resources.displayMetrics.density
+        view.ring.setImageDrawable(Ring(activity.getColor(R.color.mark), 3 * density, (36 * density).toInt()))
         view.later.setOnClickListener { sheet.close() }
         view.install.setOnClickListener { version?.let(install) ?: again() }
     }
@@ -44,23 +37,21 @@ class UpdateSheet(private val activity: Activity, private var version: Updates.V
 
     /** While the newest version is being asked for. */
     fun look() {
-        stopRising()
+        stopWaiting()
         sheet.setTitle("Checking for updates")
         sheet.setNote("This is Visor ${BuildConfig.VERSION_NAME}")
         view.run {
             mark.isVisible = false
             notes.isVisible = false
             buttons.isVisible = false
-            showWater(true, 0)
+            showProgress(isWaiting = true)
             say("Looking for a newer Visor", isCentred = true)
         }
-        level = 0
-        rise.run()
         view.detail.postDelayed(slow, 6000)
     }
 
     fun found(found: Updates.Version) {
-        stopRising()
+        stopWaiting()
         version = found
         sheet.setTitle("Visor ${found.name} is ready")
         sheet.setNote("")
@@ -76,11 +67,11 @@ class UpdateSheet(private val activity: Activity, private var version: Updates.V
     }
 
     private fun result(title: String, words: String, icon: Int, leave: Int, act: Int? = null) {
-        stopRising()
+        stopWaiting()
         sheet.setTitle(title)
         sheet.setNote("")
         view.run {
-            showWater(false, 0)
+            showProgress()
             mark.isVisible = true
             mark.setImageResource(icon)
             // Orange is for good news. What did not work is told quietly, and does not look like a button.
@@ -94,8 +85,7 @@ class UpdateSheet(private val activity: Activity, private var version: Updates.V
         }
     }
 
-    private fun stopRising() {
-        view.detail.removeCallbacks(rise)
+    private fun stopWaiting() {
         view.detail.removeCallbacks(slow)
     }
 
@@ -115,14 +105,14 @@ class UpdateSheet(private val activity: Activity, private var version: Updates.V
             notes.text = buildSpannedString { version.notes.forEachIndexed { index, note -> if (index > 0) append("\n"); inSpans(BulletSpan((10 * root.resources.displayMetrics.density).toInt())) { append(note) } } }
             notes.isVisible = version.notes.isNotEmpty()
             val isBusy = step == Updates.Step.GETTING || step == Updates.Step.INSTALLING
-            showWater(isBusy, if (step == Updates.Step.INSTALLING) 100 else percent)
+            showProgress(isWaiting = step == Updates.Step.INSTALLING, percent = percent.takeIf { step == Updates.Step.GETTING })
             say(when {
                 step == Updates.Step.GETTING -> "Getting the update, $percent% of $size"
                 step == Updates.Step.INSTALLING -> "Installing. Visor closes for a moment, then you can open it again."
                 problem.isNotEmpty() -> problem
                 !isAllowed -> "$size. Android asks once whether Visor may install its own updates. Switch that on, then come back."
                 else -> "$size. Your tabs and saved videos stay."
-            }, isRead = step != Updates.Step.GETTING)
+            }, isCentred = step == Updates.Step.INSTALLING, isRead = step != Updates.Step.GETTING)
             if (!isBusy) detail.setTextColor(activity.getColor(if (problem.isNotEmpty()) R.color.bad else R.color.soft))
             buttons.isVisible = step != Updates.Step.INSTALLING
             install.isVisible = step == Updates.Step.REST
@@ -131,21 +121,17 @@ class UpdateSheet(private val activity: Activity, private var version: Updates.V
         }
     }
 
-    /** While something is under way, the box with the words about it fills, with the water of the Save button. */
-    private fun UpdateBinding.showWater(isBusy: Boolean, percent: Int) {
-        if (isBusy != (detail.background != null)) {
-            detail.background = if (isBusy) activity.getDrawable(R.drawable.water_card) else null
-            val room = if (isBusy) (16 * detail.resources.displayMetrics.density).toInt() else 0
+    /** A ring while nobody knows how long it takes. While the [percent] is known, the box with the words about it fills. */
+    private fun UpdateBinding.showProgress(isWaiting: Boolean = false, percent: Int? = null) {
+        ring.isVisible = isWaiting
+        val isFilling = percent != null
+        if (isFilling != (detail.background != null)) {
+            detail.background = if (isFilling) activity.getDrawable(R.drawable.fill_card) else null
+            val room = if (isFilling) (16 * detail.resources.displayMetrics.density).toInt() else 0
             detail.setPadding(room, room, room, room)
-            detail.setTextColor(activity.getColor(if (isBusy) R.color.text else R.color.soft))
         }
-        if (!isBusy) return
-        detail.water(R.color.saving_fill, detail.resources.getDimension(R.dimen.radius_m), swell = 4f)?.isMoving = true
+        detail.setTextColor(activity.getColor(if (isWaiting || isFilling) R.color.text else R.color.soft))
+        if (percent == null) return
+        detail.filling(R.color.saving_fill, detail.resources.getDimension(R.dimen.radius_m))
         detail.background.level = percent * 100
-    }
-
-    private companion object {
-        /** How far the water rises while looking, of 10000. */
-        const val FULLEST = 9200
-    }
-}
+    }}

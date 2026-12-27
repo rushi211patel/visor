@@ -154,6 +154,8 @@ class VideoCard(val root: View) {
     val fresh: TextView = root.findViewById(R.id.fresh)
     val title: TextView = root.findViewById(R.id.title)
     val detail: TextView = root.findViewById(R.id.detail)
+    /** Only on the card of a saved video. */
+    val bar: View? = root.findViewById(R.id.bar)
     val more: ImageButton = root.findViewById(R.id.more)
 }
 

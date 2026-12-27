@@ -192,7 +192,7 @@ abstract class ScreensTest(private val theme: String) {
             draw(view.root, if (isSmall) "page-live-small" else "page-live")
             // The name of the website is all there, also on a small phone with large text.
             assertEquals(0, view.host.layout.getEllipsisCount(0))
-            // A page on its way fills the address. Once it is there the water is full and goes, and another tab starts empty.
+            // A page on its way draws a line in the address. Once it is there the line is full and goes, and another tab starts empty.
             // Only what is on a screen moves.
             activity.setContentView(view.root)
             val loading = PageLoading(view.loading)
@@ -309,6 +309,29 @@ abstract class ScreensTest(private val theme: String) {
         return Download(DownloadRequest.Builder(title, android.net.Uri.parse(video.url)).setData(video.toBytes()).build(), state, at, at, C.LENGTH_UNSET.toLong(), if (state == Download.STATE_STOPPED) stop else 0, reason, progress)
     }
 
+    @Test fun `a video being saved shows the picture of its website`() {
+        val address = "https://a.example/night.jpg"
+        Posters.put(address, picture("sintel"))
+        val video = Video("https://a.example/film.mp4", "file", "video/mp4", title = "A film from its website", page = "https://a.example/", poster = address)
+        val progress = DownloadProgress().apply { percentDownloaded = 30f; bytesDownloaded = 300 }
+        val saving = Download(DownloadRequest.Builder("poster-film", android.net.Uri.parse(video.url)).setData(video.toBytes()).build(), Download.STATE_DOWNLOADING, 0, 0, C.LENGTH_UNSET.toLong(), 0, Download.FAILURE_REASON_NONE, progress)
+        val view = browser()
+        view.videos.root.isVisible = true
+        val saved = Saved(view.videos.saved, activity, {}) { _, _, _ -> }
+        saved.fill(listOf(saving))
+        draw(view.root, "saved-poster")
+        // The picture is written on a thread of its own.
+        for (turn in 1..200) { if (Pictures.shelf("poster-film") != null) break; Thread.sleep(10); shadowOf(activity.mainLooper).idle() }
+        draw(view.root, "saved-poster")
+        val card = view.videos.saved.findViewHolderForAdapterPosition(0)!!.itemView
+        assertTrue("It is kept", Pictures.shelf("poster-film") != null)
+        assertTrue("The card shows it", card.findViewById<View>(R.id.picture).isVisible)
+        // Once saved the address of the picture is gone, and the picture stays.
+        Pictures.keepPoster("poster-film", video.withoutSecrets())
+        assertTrue(Pictures.shelf("poster-film") != null)
+        Pictures.forget("poster-film")
+    }
+
     @Test fun `new videos are marked, in the list and the grid`() {
         val later = System.currentTimeMillis() + 60_000
         listOf("Sintel", "Metropolis").forEach { Memory.setLength(it, 888_000); Memory.setPosition(it, 0); Memory.setDone(it, false); Pictures.keep(it, picture(it.lowercase())) }
@@ -382,15 +405,26 @@ abstract class ScreensTest(private val theme: String) {
                 org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(1))
             }
             saved.fill(list)
-            // The card of a saving video fills with the water of the Save button, which only moves while the video comes in.
+            if (name == "saved") {
+                val task = Work.begin("Sintel", "Sintel", isCopy = true, isPrivate = false)!!
+                Work.moved(task, 40)
+                saved.fill(list)
+                draw(view.root, "saved-copying")
+                val bars = (0 until view.videos.saved.childCount).mapNotNull { view.videos.saved.getChildAt(it).findViewById<View>(R.id.bar) }.filter { it.isVisible }
+                assertEquals("A bar on the card being saved, and on the one being copied", listOf(6200, 4000), bars.map { it.background.level })
+                Work.end(task)
+                saved.fill(list)
+                draw(view.root, name)
+                assertEquals("The copy's goes with it", 1, (0 until view.videos.saved.childCount).count { view.videos.saved.getChildAt(it).findViewById<View>(R.id.bar)?.isVisible == true })
+            }
+            // The card of a saving video says how far it is on a bar, orange while it comes in and grey while it waits.
             if (name == "saved" || name == "saved-stopped") {
                 draw(view.root, name)
                 val card = view.videos.saved.findViewHolderForAdapterPosition(0)!!.itemView
-                val water = (card.background as android.graphics.drawable.LayerDrawable).findDrawableByLayerId(R.id.water) as Water
-                assertEquals(if (name == "saved") 6200 else 4000, card.background.level)
-                assertEquals(name == "saved", water.isMoving)
-                // The water passes over the picture too.
-                assertTrue(card.findViewById<View>(R.id.frame).foreground is Through)
+                val bar = card.findViewById<View>(R.id.bar)
+                val fill = (bar.background as android.graphics.drawable.LayerDrawable).findDrawableByLayerId(R.id.filled) as Fill
+                assertEquals(if (name == "saved") 6200 else 4000, bar.background.level)
+                assertEquals(activity.getColor(if (name == "saved") R.color.mark else R.color.soft), fill.color)
                 continue
             }
             if (name != "saved-empty") { draw(view.root, name); continue }
@@ -801,34 +835,6 @@ abstract class ScreensTest(private val theme: String) {
         @Deprecated("Android asks for it") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
     }
 
-    /** The upright player with a wide video and with an upright one. Everything below the film stays where it is. */
-    @Test fun watching() {
-        val wide = picture("night")
-        val tall = Bitmap.createBitmap(wide, (wide.width - wide.height * 9 / 16) / 2, 0, wide.height * 9 / 16, wide.height)
-        val places = mutableListOf<List<Int>>()
-        for ((name, frame) in listOf("watching" to wide, "watching-upright" to tall, "watching-starting" to null)) {
-        val view = PlayerBinding.inflate(activity.layoutInflater)
-        view.title.text = if (name == "watching") "Night of the Living Dead" else "PXL_20260214_130012345.TS"
-        view.title.maxLines = if (activity.resources.configuration.isShort) 1 else 2
-        view.from?.text = if (name == "watching") "archive.org · 1080p" else "Camera · On this phone · 1080p"
-        view.position.text = "32:40"; view.duration.text = "1:36:00"
-        view.time.max = 5_760_000; view.time.progress = 1_960_000; view.time.secondaryProgress = 2_400_000
-        tile(view.audio as android.widget.TextView, "Audio", "English"); tile(view.captions as android.widget.TextView, "Subtitles", "Off"); tile(view.quality!!, "Quality", "1080p"); tile(view.speed, "Speed", "Normal"); tile(view.timer, "Timer", "Off")
-        listOf(view.audio as android.widget.TextView, view.captions as android.widget.TextView, view.quality!!, view.speed, view.timer).forEach { it.squeezeToFit() }
-        view.fitUpright(androidx.core.graphics.Insets.NONE)
-        view.previous.isVisible = true; view.next.isVisible = true; view.next.alpha = 0.35f
-        if (name == "watching") offer(view, activity.getString(R.string.start_over_from), R.drawable.ic_reload)
-        view.waiting.isVisible = name == "watching-starting"
-        if (frame != null) { view.video.isVisible = false; view.touch.background = film(frame) }
-        draw(view.root, name)
-        // Everything can be reached without scrolling, also on a small phone with large text.
-        assertTrue("Save is in view", view.column!!.run { getChildAt(0).height <= height })
-        assertTrue("The film has room", view.stage!!.height >= view.stage!!.width * 2 / 5)
-        places += listOf(view.stage!!.height, view.about!!.top, view.centre!!.top, view.panel!!.top)
-        }
-        assertEquals("The same place for every shape of video", places[1], places[2])
-    }
-
     @Test fun player() {
         val shape = android.content.res.Configuration(activity.resources.configuration).apply { orientation = android.content.res.Configuration.ORIENTATION_LANDSCAPE; uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES }
         val view = PlayerBinding.inflate(android.view.LayoutInflater.from(android.view.ContextThemeWrapper(activity.createConfigurationContext(shape), R.style.Theme_Visor)))
@@ -851,33 +857,6 @@ abstract class ScreensTest(private val theme: String) {
         view.problemLower.isVisible = true
         view.problemLower.text = activity.getString(R.string.play_lower, 720)
         draw(view.root, "problem-lower", 1720, 822)
-    }
-
-    /** Upright, the box takes the shape of the film, and what plays next fills the room under it. */
-    @Test fun `upright player`() {
-        fun upright(name: String, film: Float, coming: Int) {
-            val view = PlayerBinding.inflate(android.view.LayoutInflater.from(android.view.ContextThemeWrapper(activity, R.style.Theme_Visor)))
-            view.title.text = app.visor.breakable("Night_of_the_Living_Dead.1968.Restored.Remastered.Edition.mkv")
-            view.title.maxLines = if (activity.resources.configuration.screenHeightDp < 700) 1 else 2
-            // As the player names its tools.
-            listOf(view.audio to "Audio", view.captions to "Subtitles", view.quality to "Auto", view.speed to "1×", view.timer to "Sleep").forEach { (tool, word) -> (tool as android.widget.TextView).text = word }
-            view.position.text = "8:35"; view.duration.text = "14:48"
-            view.time.max = 888_000; view.time.progress = 515_000
-            view.previous.isVisible = true; view.next.isVisible = true
-            view.touch.background = android.graphics.drawable.ColorDrawable(0xFF303040.toInt())
-            view.column!!.shape = film
-            view.queue!!.isVisible = coming > 0
-            listOf("Sintel" to "14:48", "A Trip to the Moon" to "14:00", "Metropolis" to "2:28:00").take(coming).forEach { (words, length) ->
-                VideoCard(activity.layoutInflater.inflate(R.layout.saved_film, view.queue, false).also(view.queue!!::addView)).run {
-                    frame.clipToOutline = true; title.text = words; detail.text = length; progress.isVisible = false; more.isVisible = false
-                    picture.setImageBitmap(picture(if (words == "Sintel") "sintel" else if (words == "Metropolis") "metropolis" else "moon"))
-                }
-            }
-            draw(view.root, name)
-        }
-        upright("player-upright", 16f / 9, 0)
-        upright("player-upright-next", 2.39f, 3)
-        upright("player-upright-tall", 9f / 16, 0)
     }
 
     /** A line of subtitles stands above the bar of full screen while it is shown, and at its usual place without it. */
@@ -909,12 +888,10 @@ abstract class ScreensTest(private val theme: String) {
     @Test fun sliding() {
         fun show(view: PlayerBinding, name: String, width: Int, height: Int) {
             view.title.text = "Night of the Living Dead"
-            view.from?.text = "Saved · 1080p"
             view.position.text = "32:40"; view.duration.text = "1:36:00"
             view.time.max = 5_760_000; view.time.progress = 1_960_000
             view.repeat.isActivated = true
             activity.setContentView(view.root)
-            view.fitUpright(androidx.core.graphics.Insets.NONE)
             draw(view.root, name, width, height)
             view.preview.previewPicture.setImageBitmap(picture("night"))
             view.preview.previewTime.text = "32:40"
@@ -935,10 +912,8 @@ abstract class ScreensTest(private val theme: String) {
         show(PlayerBinding.inflate(activity.layoutInflater), "sliding", activity.resources.displayMetrics.widthPixels, activity.resources.displayMetrics.heightPixels)
         val shape = android.content.res.Configuration(activity.resources.configuration).apply { orientation = android.content.res.Configuration.ORIENTATION_LANDSCAPE; uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES }
         show(PlayerBinding.inflate(android.view.LayoutInflater.from(android.view.ContextThemeWrapper(activity.createConfigurationContext(shape), R.style.Theme_Visor))), "sliding-wide", 1720, 822)
-        val sizes = app.visor.databinding.SubtitleSizeBinding.inflate(activity.layoutInflater)
-        showChoiceLine(sizes.sizes, Memory.CaptionSize.entries, Memory.CaptionSize.NORMAL, { it.title }) {}
-        Memory.CaptionLook.entries.chunked(2).zip(listOf(sizes.looks, sizes.moreLooks)).forEach { (looks, line) -> showChoiceLine(line, looks, Memory.CaptionLook.PHONE, { it.title }) {} }
-        Sheet(activity, "Subtitles").addAbove(sizes.root).show(listOf(Row("Off", isChosen = true, onClick = {}), Row("English", onClick = {}), Row("Open a subtitle file", "SRT, VTT, ASS or TTML", R.drawable.ic_folder, onClick = {})))
+        Sheet(activity, "Subtitles").show(listOf(Row("Off", onClick = {}), Row("English", isChosen = true, onClick = {}), Row("Style", "Normal · Usual", R.drawable.ic_text, onClick = {}),
+            Row("Timing", "In step with the speech", R.drawable.ic_timer, onClick = {}), Row("Open a subtitle file", "SRT, VTT, ASS or TTML", R.drawable.ic_folder, onClick = {})))
         drawSheet("subtitles")
     }
 
@@ -1020,6 +995,10 @@ abstract class ScreensTest(private val theme: String) {
         // The button that ends a part lies over the film.
         PlayerActivity::class.java.getDeclaredMethod("startPart").apply { isAccessible = true }.invoke(screen.get())
         draw(screen.get().findViewById(android.R.id.content), "player-part")
+        // A double tap, answered on the small picture.
+        PlayerActivity::class.java.getDeclaredField("skipped").apply { isAccessible = true }.set(screen.get(), 20)
+        PlayerActivity::class.java.getDeclaredMethod("showSkipped", Int::class.java).apply { isAccessible = true }.invoke(screen.get(), 1)
+        draw(screen.get().findViewById(android.R.id.content), "player-skip")
         screen.pause().stop().destroy()
         Memory.skipSeconds = 10
         Sheet(activity, "Sound timing", "Move it later if you hear words before the lips move.").also { it.add(delayPanel(activity, 300, 5_000) {}) }.show(emptyList())
@@ -1047,6 +1026,98 @@ abstract class ScreensTest(private val theme: String) {
         shadowOf(activity.mainLooper).idle()
         // As wide and as tall as the panel stands beside the film.
         org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.let { draw(it.decorView, "full-screen-more", it.attributes.width, activity.resources.displayMetrics.heightPixels) }
+        org.robolectric.shadows.ShadowDialog.getLatestDialog().findViewById<View>(R.id.word).performClick()
+        shadowOf(activity.mainLooper).idle()
+        org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.let { draw(it.decorView, "full-screen-customise", it.attributes.width, activity.resources.displayMetrics.heightPixels) }
+        org.robolectric.shadows.ShadowDialog.getLatestDialog().dismiss()
+        // Everything on the film, with what was changed said beside it.
+        Memory.Pin.entries.forEach { Memory.set(it, true) }
+        screen.get().findViewById<View>(R.id.more).performClick()
+        shadowOf(activity.mainLooper).idle()
+        org.robolectric.shadows.ShadowDialog.getLatestDialog().dismiss()
+        fun set(name: String, value: Any) = PlayerActivity::class.java.getDeclaredField(name).apply { isAccessible = true }.set(screen.get(), value)
+        fun redraw() = PlayerActivity::class.java.getDeclaredMethod("showChoices").apply { isAccessible = true }.invoke(screen.get())
+        redraw()
+        screen.get().findViewById<View>(R.id.hint).isVisible = true
+        draw(root, "full-screen-pins")
+        // What is said on the sides, and the marks on the bar.
+        PlayerActivity::class.java.getDeclaredField("skipped").apply { isAccessible = true }.set(screen.get(), 20)
+        PlayerActivity::class.java.getDeclaredMethod("showSkipped", Int::class.java).apply { isAccessible = true }.invoke(screen.get(), 1)
+        PlayerActivity::class.java.getDeclaredMethod("showLevel", String::class.java, Boolean::class.java).apply { isAccessible = true }.invoke(screen.get(), "Brightness 0%", true)
+        screen.get().findViewById<app.visor.MarkedSeekBar>(R.id.time).run { mark(listOf(max / 4L, max / 2L, max * 3L / 4), listOf(max / 3L, max * 2L / 3)) }
+        draw(root, "full-screen-feedback")
+        screen.get().findViewById<View>(R.id.skipped).isVisible = false
+        screen.get().findViewById<View>(R.id.level).isVisible = false
+        // A narrower phone. The player is told of the width, as it decides by it how many buttons fit.
+        val wide = activity.resources.configuration.let { "w${it.screenWidthDp}dp-h${it.screenHeightDp}dp" }
+        fun resize(to: String) {
+            org.robolectric.RuntimeEnvironment.setQualifiers("+$to")
+            screen.get().onConfigurationChanged(org.robolectric.RuntimeEnvironment.getApplication().resources.configuration)
+            shadowOf(activity.mainLooper).idle()
+        }
+        resize("w640dp-h360dp")
+        draw(root, "full-screen-pins-small", 1280, 720)
+        set("chosenSpeed", 1.5f); set("isTimerAtEnd", true); set("repeating", Repeat.ONE)
+        redraw()
+        draw(root, "full-screen-pins-changed", 1280, 720)
+        // The narrowest screen that still has one line: three buttons and three changes.
+        resize("w720dp-h360dp")
+        Memory.Pin.entries.forEach { Memory.set(it, it == Memory.Pin.FILL || it == Memory.Pin.MUTE || it == Memory.Pin.PIP) }
+        redraw()
+        repeat(3) { draw(root, "full-screen-crowded", 1440, 720); shadowOf(activity.mainLooper).idle() }
+        screen.get().findViewById<View>(R.id.right).let { right ->
+            org.junit.Assert.assertTrue("nothing lies over playing", right.left >= screen.get().findViewById<View>(R.id.centre).right)
+        }
+        resize(wide)
+        Memory.Pin.entries.forEach { Memory.set(it, it == Memory.Pin.FILL) }
+        // Held upright: the name on a line of its own, playing on one line and the rest below it.
+        set("chosenSpeed", 1f); set("isTimerAtEnd", false); set("repeating", Repeat.OFF)
+        redraw()
+        val small = theme == "small"
+        org.robolectric.RuntimeEnvironment.setQualifiers(if (small) "+w360dp-h640dp-port" else "+w411dp-h860dp-port")
+        screen.get().onConfigurationChanged(org.robolectric.RuntimeEnvironment.getApplication().resources.configuration)
+        shadowOf(activity.mainLooper).idle()
+        val upright = screen.get().findViewById<View>(android.R.id.content)
+        screen.get().findViewById<View>(R.id.touch).background = android.graphics.drawable.BitmapDrawable(activity.resources, picture("sintel"))
+        draw(upright, "full-screen-upright", if (small) 720 else 822, if (small) 1280 else 1720)
+        val wideFilm = picture("sintel")
+        screen.get().findViewById<View>(R.id.touch).background = film(Bitmap.createBitmap(wideFilm, (wideFilm.width - wideFilm.height * 9 / 16) / 2, 0, wideFilm.height * 9 / 16, wideFilm.height))
+        set("chosenSpeed", 0.75f); set("isTimerAtEnd", true); set("repeating", Repeat.ONE)
+        redraw()
+        PlayerActivity::class.java.getDeclaredMethod("showRepeat").apply { isAccessible = true }.invoke(screen.get())
+        draw(upright, "full-screen-upright-changed", if (small) 720 else 822, if (small) 1280 else 1720)
+        // Three buttons of the user's own and three things changed: more than one line holds, so what changed stands above.
+        fun stay() = screen.get().findViewById<View>(R.id.controls).run { animate().cancel(); alpha = 1f; isVisible = true }
+        fun crowded(name: String, width: Int, height: Int) {
+            // The window of the test keeps its old size when the phone is turned, so what fills it is given the new one.
+            upright.layoutParams = upright.layoutParams.apply { this.width = width; this.height = height }
+            Memory.Pin.entries.forEach { Memory.set(it, it == Memory.Pin.FILL || it == Memory.Pin.MUTE || it == Memory.Pin.PIP) }
+            redraw()
+            PlayerActivity::class.java.getDeclaredMethod("showRepeat").apply { isAccessible = true }.invoke(screen.get())
+            repeat(3) { stay(); draw(upright, name, width, height); shadowOf(activity.mainLooper).idle() }
+            val right = screen.get().findViewById<android.widget.LinearLayout>(R.id.right)
+            val buttons = screen.get().findViewById<View>(R.id.buttons)
+            org.junit.Assert.assertEquals("$name: what changed stands above", android.widget.LinearLayout.VERTICAL, right.orientation)
+            org.junit.Assert.assertTrue("$name: laid out", right.width > 0)
+            org.junit.Assert.assertTrue("$name: nothing is cut off", right.left >= 0 && right.right <= buttons.width && right.bottom <= buttons.height && right.top >= 0)
+            val turn = screen.get().findViewById<View>(R.id.rotate)
+            val other = if (screen.get().resources.configuration.screenWidthDp < 720) turn.right else screen.get().findViewById<View>(R.id.centre).right
+            org.junit.Assert.assertTrue("$name: nothing lies over other buttons", right.left >= other)
+            Memory.Pin.entries.forEach { Memory.set(it, it == Memory.Pin.FILL) }
+            redraw()
+            PlayerActivity::class.java.getDeclaredMethod("showRepeat").apply { isAccessible = true }.invoke(screen.get())
+            repeat(3) { stay(); draw(upright, name + "-after", width, height); shadowOf(activity.mainLooper).idle() }
+            org.junit.Assert.assertEquals("$name: back to one line", android.widget.LinearLayout.HORIZONTAL, right.orientation)
+        }
+        crowded("full-screen-upright-crowded", if (small) 720 else 822, if (small) 1280 else 1720)
+        set("chosenSpeed", 1f); set("isTimerAtEnd", false); set("repeating", Repeat.OFF)
+        redraw()
+        for ((method, name) in listOf("chooseTimer" to "full-screen-sleep", "chooseCaptionStyle" to "full-screen-style", "chooseCaptions" to "full-screen-subtitles", "chooseRepeat" to "full-screen-repeat")) {
+            PlayerActivity::class.java.getDeclaredMethod(method).apply { isAccessible = true }.invoke(screen.get())
+            shadowOf(activity.mainLooper).idle()
+            org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.let { draw(it.decorView, name, it.attributes.width, activity.resources.displayMetrics.heightPixels) }
+            org.robolectric.shadows.ShadowDialog.getLatestDialog().dismiss()
+        }
         screen.pause().stop().destroy()
     }
 
@@ -1060,22 +1131,26 @@ abstract class ScreensTest(private val theme: String) {
         upright.touch.background = film(picture("sintel"))
         upright.sound.isVisible = true
         upright.sound.text = words
-        showSaveState(upright.download, upright.downloadLabel, R.color.solid_fill, androidx.media3.exoplayer.offline.Download.STATE_DOWNLOADING, false, 42, saving, saving)
+        showSaveState(upright.download, null, R.color.accent, androidx.media3.exoplayer.offline.Download.STATE_DOWNLOADING, false, 42, saving, saving)
         shadowOf(activity.mainLooper).idleFor(java.time.Duration.ofSeconds(1))
-        upright.fitUpright(androidx.core.graphics.Insets.NONE)
         draw(upright.root, "quiet")
         val shape = android.content.res.Configuration(activity.resources.configuration).apply { orientation = android.content.res.Configuration.ORIENTATION_LANDSCAPE; uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES }
         val wide = PlayerBinding.inflate(android.view.LayoutInflater.from(android.view.ContextThemeWrapper(activity.createConfigurationContext(shape), R.style.Theme_Visor)))
         wide.title.text = "Sintel"
         wide.sound.isVisible = true
         wide.sound.text = words
-        showSaveState(wide.download, null, R.color.film_water, androidx.media3.exoplayer.offline.Download.STATE_DOWNLOADING, false, 42, saving, saving)
-        // The round button of full screen fills with water too, without a ring around it.
+        showSaveState(wide.download, null, R.color.accent, androidx.media3.exoplayer.offline.Download.STATE_DOWNLOADING, false, 42, saving, saving)
+        // Round the button of full screen a ring closes.
         shadowOf(activity.mainLooper).idleFor(java.time.Duration.ofSeconds(1))
         assertEquals(4200, wide.download.background.level)
-        assertTrue((wide.download.background as android.graphics.drawable.LayerDrawable).findDrawableByLayerId(R.id.water) is Water)
+        assertTrue((wide.download.background as android.graphics.drawable.LayerDrawable).findDrawableByLayerId(R.id.filled) is Fill)
         wide.touch.background = android.graphics.drawable.BitmapDrawable(activity.resources, picture("sintel"))
         draw(wide.root, "quiet-wide", 1720, 822)
+        // The two rings over a film: round the button of what is being saved, and in the middle while the film is waited for.
+        wide.download.isVisible = true
+        wide.waiting.isVisible = true
+        shadowOf(activity.mainLooper).idleFor(java.time.Duration.ofSeconds(1))
+        draw(wide.root, "waiting-wide", 1720, 822)
         val page = PageControlsBinding.inflate(activity.layoutInflater)
         page.root.background = android.graphics.drawable.BitmapDrawable(activity.resources, picture("sintel"))
         page.sound.isVisible = true

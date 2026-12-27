@@ -178,9 +178,9 @@ class VisorTest : PhoneTest() {
         note("The film ran after ${System.currentTimeMillis() - started} ms, at ${onScreen { (player.get(screen) as ExoPlayer).videoSize.height }} lines")
         waitFor("eleven seconds of it") { (player.get(screen) as ExoPlayer).takeIf { it.currentPosition > 11_000 } }
         picture("player")
-        // Upright, everything is in view without scrolling, down to the button that saves.
+        // A video that is not saved yet has its button for that on the player.
         val shown = PlayerActivity::class.java.getDeclaredField("view").apply { isAccessible = true }
-        onScreen { (shown.get(screen) as app.visor.databinding.PlayerBinding).column?.run { assertTrue("Save is in view", getChildAt(0).height <= height) } }
+        onScreen { assertTrue("Save is offered", (shown.get(screen) as app.visor.databinding.PlayerBinding).download.visibility == android.view.View.VISIBLE) }
         onScreen { screen.finish() }
         waitFor("the film on the start screen") { Memory.last?.takeIf { it.title == "Test film" } }
         waitFor("the browser") { activity<BrowserActivity>() }

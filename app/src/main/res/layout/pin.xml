@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One button that the user put in the footer: a sign, or in its place what was changed to, such as "1.5×". -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" style="@style/FilmState" tools:ignore="SpUsage" />

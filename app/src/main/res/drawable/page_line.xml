@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A page on its way: a fine line along the straight part of the address box, clear of the name. Its level is the part done. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:gravity="bottom" android:height="3dp" android:left="21dp" android:right="21dp"><shape><solid android:color="@color/track" /><corners android:radius="@dimen/radius_full" /></shape></item>
+    <item android:id="@+id/filled" android:gravity="bottom" android:height="3dp" android:left="21dp" android:right="21dp"><clip android:clipOrientation="horizontal" android:gravity="start"><shape><solid android:color="@color/mark" /></shape></clip></item>
+</layer-list>

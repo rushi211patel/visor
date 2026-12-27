@@ -295,6 +295,8 @@ object Downloads {
     fun start(request: DownloadRequest, waitsForWifi: Boolean = false) {
         // Saving on mobile data, or choosing "now", is a yes to it for this video.
         Memory.setMayUseData(request.id, !waitsForWifi && isOnData)
+        // Asked for now: once the video is saved, the address of its picture is forgotten.
+        Pictures.keepPoster(request.id, Video.from(request.data))
         DownloadService.sendAddDownload(context, DownloadsService::class.java, request, if (waitsForWifi) NO_WIFI else Download.STOP_REASON_NONE, false)
     }
 

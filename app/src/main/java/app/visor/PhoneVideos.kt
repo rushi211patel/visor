@@ -22,7 +22,8 @@ import java.util.concurrent.Executors
 
 /** A video that is on the phone itself, from the camera or another app. [title] is the name of its file, without the ending. */
 data class Clip(val uri: Uri, val title: String, val folder: String, val length: Long, val size: Long, val added: Long, val height: Int, val type: String,
-    /** Where it lies, such as "Movies/Trips/". */ val path: String = "") {
+    /** Where it lies, such as "Movies/Trips/". */ val path: String = "",
+    /** Taller than wide, as it is shown. */ val isTall: Boolean = false) {
     val key get() = uri.toString()
     fun toVideo() = Video(key, ON_PHONE, type, size, title)
     fun describe() = listOfNotNull(if (height > 0) "${height}p" else null, if (size > 0) readableSize(size) else null, folder.ifEmpty { null }).joinToString(" · ")
@@ -63,14 +64,18 @@ object PhoneVideos {
     private fun read(): List<Clip> {
         val place = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
         val columns = arrayOf(MediaStore.Video.Media._ID, MediaStore.Video.Media.DISPLAY_NAME, MediaStore.Video.Media.BUCKET_DISPLAY_NAME, MediaStore.Video.Media.DURATION,
-            MediaStore.Video.Media.SIZE, MediaStore.Video.Media.DATE_ADDED, MediaStore.Video.Media.WIDTH, MediaStore.Video.Media.HEIGHT, MediaStore.Video.Media.MIME_TYPE, MediaStore.Video.Media.RELATIVE_PATH)
+            MediaStore.Video.Media.SIZE, MediaStore.Video.Media.DATE_ADDED, MediaStore.Video.Media.WIDTH, MediaStore.Video.Media.HEIGHT, MediaStore.Video.Media.MIME_TYPE, MediaStore.Video.Media.RELATIVE_PATH,
+            MediaStore.Video.Media.ORIENTATION)
         return App.context.contentResolver.query(place, columns, null, null, "${MediaStore.Video.Media.DATE_ADDED} DESC")?.use { row ->
             buildList {
                 while (row.moveToNext()) {
                     // Videos are named by their shorter side, also when the phone was held upright.
                     val lines = minOf(row.getInt(6), row.getInt(7))
                     val title = title(row.getString(1).orEmpty())
-                    add(Clip(ContentUris.withAppendedId(place, row.getLong(0)), title, row.getString(2).orEmpty(), row.getLong(3), row.getLong(4), row.getLong(5) * 1000, lines, row.getString(8).orEmpty(), row.getString(9).orEmpty()))
+                    // The size is as recorded. A video filmed upright is often recorded lying down, with a note to turn it.
+                    val isTurned = row.getInt(10) % 180 != 0
+                    val isTall = if (isTurned) row.getInt(6) >= row.getInt(7) else row.getInt(7) >= row.getInt(6)
+                    add(Clip(ContentUris.withAppendedId(place, row.getLong(0)), title, row.getString(2).orEmpty(), row.getLong(3), row.getLong(4), row.getLong(5) * 1000, lines, row.getString(8).orEmpty(), row.getString(9).orEmpty(), isTall && lines > 0))
                 }
             }
         }.orEmpty()

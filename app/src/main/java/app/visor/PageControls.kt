@@ -76,6 +76,10 @@ class Levels(private val activity: ComponentActivity) {
     private val sound = activity.getSystemService(AudioManager::class.java)
     private var isBrightness = false
     private var start = 0f
+    /** The screen's own setting before the slide, for a slide that turns out to be the first of two fingers. */
+    private var brightnessBefore = -1f
+    /** What the slide has come to, from 0 to 1. */
+    var level = 0f; private set
     /** The volume as it was before the user touched it, and where it came out then. */
     private var volumeBefore = -1f
     private var wasOnHeadphones = false
@@ -88,14 +92,21 @@ class Levels(private val activity: ComponentActivity) {
     fun begin(isLeft: Boolean) {
         isBrightness = isLeft
         start = if (isLeft) brightness() else volume()
+        level = start
+        brightnessBefore = activity.window.attributes.screenBrightness
         if (!isLeft) { volumeBefore = start; wasOnHeadphones = isOnHeadphones() }
     }
 
     /** [part] is how much of the screen's height the finger has moved up. Returns what to tell about it. */
     fun move(part: Float): String {
-        val level = (start + part / 0.7f).coerceIn(0f, 1f)
+        level = (start + part / 0.7f).coerceIn(0f, 1f)
         if (isBrightness) setBrightness(level) else setVolume(level)
         return "${if (isBrightness) "Brightness" else "Volume"} ${(level * 100).toInt()}%"
+    }
+
+    /** Puts back what [move] changed, when the touch was not meant for it after all. */
+    fun undo() {
+        if (isBrightness) activity.window.attributes = activity.window.attributes.apply { screenBrightness = brightnessBefore } else setVolume(start)
     }
 
     /**
@@ -250,6 +261,7 @@ class PageControls(private val activity: ComponentActivity, private val frame: P
     private fun label() {
         view.fit.isVisible = canFill
         view.fit.isActivated = isFilled
+        view.fit.setImageResource(if (isFilled) R.drawable.ic_fill else R.drawable.ic_fit)
         view.fit.contentDescription = activity.getString(if (isFilled) R.string.whole_picture else R.string.fill_screen)
         view.speed.isActivated = speed != 1f
         view.speed.contentDescription = activity.getString(R.string.speed_is, speedName(speed))
@@ -324,7 +336,8 @@ class PageControls(private val activity: ComponentActivity, private val frame: P
         override fun onScaleEnd(detector: ScaleGestureDetector) {
             if (!isLocked && (spread > 1.15f && !isFilled || spread < 0.87f && isFilled)) fill(!isFilled)
         }
-    })
+    // A pinch takes two fingers. Android would also take a double tap and drag with one.
+    }).apply { isQuickScaleEnabled = false }
 
     /** Sees each touch on its way to the page. Once this returns true, the page learns that the touch is over, and the rest arrives at [touch]. */
     fun takes(event: MotionEvent): Boolean {
@@ -356,7 +369,8 @@ class PageControls(private val activity: ComponentActivity, private val frame: P
         // The first event of a taken touch has been there already.
         if (event.actionMasked != MotionEvent.ACTION_DOWN) pinch.onTouchEvent(event)
         when (event.actionMasked) {
-            MotionEvent.ACTION_POINTER_DOWN -> isAdjusting = false
+            // The first of two fingers may have moved the brightness or volume already. A pinch changes neither.
+            MotionEvent.ACTION_POINTER_DOWN -> if (isAdjusting) { isAdjusting = false; levels.undo(); hideHint.run() }
             MotionEvent.ACTION_MOVE -> {
                 if (abs(event.x - startX) > slop || abs(event.y - startY) > slop) isMoving = true
                 if (isInList) isAdjusting = false
