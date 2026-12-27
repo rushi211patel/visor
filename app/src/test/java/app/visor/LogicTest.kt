@@ -2,6 +2,7 @@ package app.visor
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -38,9 +39,11 @@ class LogicTest {
     @Test fun `Visor asks Android for nothing about the phone or its owner, except for the videos that the user wants to watch`() {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         val asked = app.packageManager.getPackageInfo(app.packageName, android.content.pm.PackageManager.GET_PERMISSIONS).requestedPermissions!!.filter { it.startsWith("android.") && it != "android.permission.READ_EXTERNAL_STORAGE" }
-        val allowed = listOf("INTERNET", "ACCESS_NETWORK_STATE", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_DATA_SYNC", "POST_NOTIFICATIONS", "WAKE_LOCK", "MODIFY_AUDIO_SETTINGS", "REQUEST_INSTALL_PACKAGES", "UPDATE_PACKAGES_WITHOUT_USER_ACTION",
+        val allowed = listOf("INTERNET", "ACCESS_NETWORK_STATE", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_DATA_SYNC", "FOREGROUND_SERVICE_MEDIA_PLAYBACK", "POST_NOTIFICATIONS", "WAKE_LOCK", "MODIFY_AUDIO_SETTINGS", "REQUEST_INSTALL_PACKAGES", "UPDATE_PACKAGES_WITHOUT_USER_ACTION",
             // Android asks the user before it gives these, and Visor asks Android only under Videos.
-            "READ_MEDIA_VIDEO", "READ_MEDIA_VISUAL_USER_SELECTED")
+            "READ_MEDIA_VIDEO", "READ_MEDIA_VISUAL_USER_SELECTED",
+            // Asked too, and only when the user opens a device at home, such as a router. Android 17 closes those to apps otherwise.
+            "ACCESS_LOCAL_NETWORK")
         assertEquals(allowed.map { "android.permission.$it" }.sorted(), asked.distinct().sorted())
     }
 
@@ -48,6 +51,36 @@ class LogicTest {
         assertEquals(true, Address.read("old.example").isGuess)
         assertEquals(false, Address.read("https://safe.example").isGuess)
         assertEquals(false, Address.read("two words").isGuess)
+    }
+
+    @Test fun `a guessed address falls back only when nothing answers, never after a failed handshake`() {
+        val guess = "https://old.example/x"
+        fun plain(category: Int, code: Int, url: String = guess) = Address.withoutEncryption(url, guess, category, code)
+        val (network, security) = org.mozilla.geckoview.WebRequestError.ERROR_CATEGORY_NETWORK to org.mozilla.geckoview.WebRequestError.ERROR_CATEGORY_SECURITY
+        assertEquals("http://old.example/x", plain(network, org.mozilla.geckoview.WebRequestError.ERROR_CONNECTION_REFUSED))
+        assertNull(plain(security, org.mozilla.geckoview.WebRequestError.ERROR_SECURITY_SSL))
+        assertNull(plain(security, org.mozilla.geckoview.WebRequestError.ERROR_SECURITY_BAD_CERT))
+        assertNull(plain(network, org.mozilla.geckoview.WebRequestError.ERROR_OFFLINE))
+        assertNull(plain(network, org.mozilla.geckoview.WebRequestError.ERROR_CONNECTION_REFUSED, "https://safe.example/"))
+    }
+
+    @Test fun `what is said about photos fits the version of Android`() {
+        // Since Android 13 videos have a permission of their own.
+        assertTrue("your videos only" in Privacy.asking(33))
+        assertTrue("photos" in Privacy.closed(36))
+        // Before that, one permission covers photos, music and videos.
+        for (version in listOf(29, 32)) {
+            assertTrue("your videos only" !in Privacy.asking(version))
+            assertTrue("photos" in Privacy.asking(version))
+            assertTrue("photos and music" in Privacy.closed(version))
+        }
+        for (version in listOf(29, 36)) assertTrue("you pick" in Privacy.closed(version))
+    }
+
+    @Test fun `a private tab is offered nothing from history`() {
+        Memory.visited("https://a.example/private-suggestion", "Seen before")
+        assertTrue(Memory.suggestions(isPrivate = false).any { it.url.endsWith("private-suggestion") })
+        assertTrue(Memory.suggestions(isPrivate = true).isEmpty())
     }
 
     @Test fun `languages show as the user calls them`() {
@@ -134,6 +167,12 @@ class LogicTest {
         val filmed = clip("VID 20261224 183000").copy(name = PhoneVideos.readable("VID 20261224 183000", 1_798_000_000_000))
         assertEquals(true, filmed.name.startsWith("Video, "))
         for (typed in listOf("video", "20261224")) assertEquals(listOf(filmed), PhoneVideos.pick(listOf(filmed, clip("Birthday")), null, typed, PhoneVideos.Order.NEWEST))
+    }
+
+    @Test fun `the next part is found by name, whatever order the list is in`() {
+        val newestFirst = listOf("Show 10", "Another film", "Show 2", "Show 1")
+        fun after(one: String) = PhoneVideos.nextPart(one, newestFirst) { it }
+        assertEquals(listOf("Show 2", "Show 10", null, null), listOf("Show 1", "Show 2", "Show 10", "Another film").map(::after))
     }
 
     @Test fun `only the next part of a series starts by itself`() {
@@ -296,7 +335,142 @@ class LogicTest {
         assertNull(pace.describe())
     }
 
+    @Test fun `a film on the start screen goes on where its card says, also after a short while`() {
+        // 22 of 34 seconds: the card says "12 s left", so Play must not start over.
+        assertEquals(22_000L, placeToKeep(22_000, 34_000, isListed = true))
+        // What is not on the start screen starts afresh after a quick look.
+        assertEquals(0L, placeToKeep(22_000, 600_000, isListed = false))
+        assertEquals(40_000L, placeToKeep(40_000, 600_000, isListed = false))
+        // As good as finished.
+        assertEquals(0L, placeToKeep(580_000, 600_000, isListed = true))
+    }
+
+    /** Stands for the phone's gallery, with one film in it that may lie in the bin, or be gone. */
+    class Gallery : android.content.ContentProvider() {
+        companion object { var trashed: Int? = 0 }
+        override fun onCreate() = true
+        override fun query(uri: android.net.Uri, columns: Array<String>?, selection: String?, arguments: Array<String>?, order: String?): android.database.Cursor =
+            android.database.MatrixCursor(columns!!).apply { trashed?.let { addRow(columns.map { _ -> it }) } }
+        override fun getType(uri: android.net.Uri) = null
+        override fun insert(uri: android.net.Uri, values: android.content.ContentValues?) = null
+        override fun delete(uri: android.net.Uri, selection: String?, arguments: Array<String>?) = 0
+        override fun update(uri: android.net.Uri, values: android.content.ContentValues?, selection: String?, arguments: Array<String>?) = 0
+    }
+
+    @Test fun `a copy that lies in the gallery's bin is no copy, or deleting would lose the film without asking`() {
+        org.robolectric.Robolectric.setupContentProvider(Gallery::class.java, "media")
+        Memory.setCopy("a film", "content://media/external/video/media/7")
+        Gallery.trashed = 0
+        assertEquals(true, Export.hasCopy("a film"))
+        Gallery.trashed = 1
+        assertEquals(false, Export.hasCopy("a film"))
+        Gallery.trashed = null
+        assertEquals(false, Export.hasCopy("a film"))
+        Memory.setCopy("a film", null)
+    }
+
+    @Test fun `a file is called what its website calls it`() {
+        val at = "https://a.example/get.php?id=4"
+        assertEquals("Annual report.pdf", Export.nameOf("attachment; filename=\"Annual report.pdf\"", at))
+        assertEquals("notes.zip", Export.nameOf("attachment; filename=notes.zip", at))
+        // The full name, with its own letters, goes before the simple one.
+        assertEquals("हिन्दी.pdf", Export.nameOf("attachment; filename=\"x.pdf\"; filename*=UTF-8''%E0%A4%B9%E0%A4%BF%E0%A4%A8%E0%A5%8D%E0%A4%A6%E0%A5%80.pdf", at))
+        assertEquals("get.php", Export.nameOf("attachment", at))
+        assertEquals("a b", Export.nameOf("attachment; filename=\"a/b\"", at))
+    }
+
+    @Test fun `titles lose what the website says about itself, and nothing else`() {
+        for ((title, page, clean) in listOf(
+            Triple("Sintel - YouTube", "https://m.youtube.com/watch?v=1", "Sintel"),
+            Triple("Sintel : Free Download, Borrow, and Streaming : Internet Archive", "https://archive.org/details/sintel", "Sintel"),
+            Triple("The Return | Watch Online in HD | MX Player", "https://www.mxplayer.in/x", "The Return"),
+            Triple("Watch Newton Full Movie Online Free in HD", "https://a.example/x", "Newton"),
+            Triple("Mission: Impossible - Dead Reckoning", "https://a.example/x", "Mission: Impossible - Dead Reckoning"),
+            Triple("Watch Dogs", "https://a.example/x", "Watch Dogs"),
+            Triple("Tom and Jerry - The Movie", "https://a.example/x", "Tom and Jerry - The Movie"),
+            Triple("YouTube", "https://youtube.com/", "YouTube"),
+        )) assertEquals(clean, cleanTitle(title, page))
+    }
+
+    @Test fun `addresses of devices at home are told from websites`() {
+        for (url in listOf("http://192.168.1.1/", "http://10.0.0.5:8096/web", "https://172.20.1.1", "http://169.254.3.4", "http://[fe80::1]/", "http://[fd12::5]:80/", "http://nas/", "http://tv.local:8080", "http://router.home.arpa")) assertEquals(url, true, Address.isAtHome(url))
+        for (url in listOf("https://archive.org", "http://8.8.8.8", "http://172.32.0.1", "http://192.169.0.1", "http://localhost:8765", "http://127.0.0.1", "https://fd.example.com", "moz-extension://abc/x.html", "about:blank")) assertEquals(url, false, Address.isAtHome(url))
+        assertEquals("192.168.1.1", Home.siteName("http://192.168.1.1/admin"))
+        assertEquals("Example", Home.siteName("https://www.example.co.in/"))
+    }
+
+    @Test fun `what was saved before a new try does not count as speed`() {
+        val pace = Pace()
+        for (second in 0..2) pace.add(second * 1000L, 0, 0f)
+        // All that was there before is reported at once.
+        pace.add(3000, 40_000_000, 40f)
+        for (second in 4..6) pace.add(second * 1000L, 40_000_000 + (second - 3) * 1_000_000L, 40f + (second - 3))
+        assertEquals("1.0 MB/s", pace.describe())
+        for (second in 7..10) pace.add(second * 1000L, 40_000_000 + (second - 3) * 1_000_000L, 40f + (second - 3))
+        assertEquals("1.0 MB/s, about 1 min left", pace.describe())
+    }
+
+    @Test fun `a name of the user's own stays with its saved video`() {
+        Memory.setName("a film", "Holiday")
+        Memory.clear()
+        assertEquals("Holiday", Memory.name("a film"))
+        Memory.setName("a film", " ")
+        assertNull(Memory.name("a film"))
+    }
+
+    @Test fun `a link from another app goes to the one browser screen`() {
+        val link = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://a.example/x"))
+        val entry = org.robolectric.Robolectric.buildActivity(LinkActivity::class.java, link).create().get()
+        assertTrue(entry.isFinishing)
+        val next = org.robolectric.Shadows.shadowOf(entry).nextStartedActivity
+        assertEquals(BrowserActivity::class.java.name to "https://a.example/x", next.component!!.className to next.dataString)
+        assertEquals(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP, next.flags)
+    }
+
     private fun tell(text: String) = Found.receive(org.json.JSONObject(text))
+
+    @Test fun `two videos stay two when only their size is the same`() {
+        tell("""{"event":"page","tab":61,"url":"https://a.example/clips"}""")
+        tell("""{"event":"video","tab":61,"url":"https://a.example/first.mp4","kind":"file","size":3000000}""")
+        tell("""{"event":"video","tab":61,"url":"https://a.example/second.mp4","kind":"file","size":3000000}""")
+        assertEquals(2, Found.of(61).size)
+    }
+
+    @Test fun `the film is offered before the advert and the trailer, whatever came last`() {
+        tell("""{"event":"page","tab":62,"url":"https://a.example/film"}""")
+        fun stream(name: String, seconds: Int, height: Int, more: String = "") =
+            tell("""{"event":"video","tab":62,"url":"https://a.example/$name.m3u8","kind":"hls","duration":${seconds * 1000},"heights":[$height]$more}""")
+        stream("film", 7200, 1080)
+        stream("trailer", 120, 2160)
+        stream("advert", 30, 720)
+        assertEquals(listOf("film.m3u8", "trailer.m3u8", "advert.m3u8"), addresses(62))
+        // Alike in length, the better picture goes first, and among equals the newest.
+        stream("small", 7000, 480)
+        stream("next", 7100, 1080)
+        assertEquals(listOf("next.m3u8", "film.m3u8", "small.m3u8"), addresses(62).take(3))
+        // A live stream has no length, and is nobody's trailer.
+        stream("live", 30, 2160, ""","live":true""")
+        assertEquals("live.m3u8", addresses(62).first())
+    }
+
+    @Test fun `while better qualities are asked for, the video says so`() {
+        tell("""{"event":"page","tab":63,"url":"https://a.example/film"}""")
+        tell("""{"event":"video","tab":63,"url":"https://a.example/film.mp4","kind":"file","size":9000000}""")
+        tell("""{"event":"looking","tab":63,"url":"https://a.example/film.mp4"}""")
+        assertEquals(true, Found.isLooking(63, Found.of(63).single()))
+        tell("""{"event":"looked","tab":63,"url":"https://a.example/film.mp4"}""")
+        assertEquals(false, Found.isLooking(63, Found.of(63).single()))
+    }
+
+    @Test fun `with every tab private, no way of opening one gives an ordinary tab`() {
+        Memory.set(Memory.Rule.PRIVATE, false)
+        assertEquals(listOf(false, true), listOf(Tabs.isPrivate(false), Tabs.isPrivate(true)))
+        Memory.set(Memory.Rule.PRIVATE, true)
+        try {
+            assertEquals(listOf(true, true), listOf(Tabs.isPrivate(false), Tabs.isPrivate(true)))
+        } finally { Memory.set(Memory.Rule.PRIVATE, false) }
+    }
+
     private fun addresses(tab: Int) = Found.of(tab).map { it.url.substringAfterLast('/') }
 
     @Test fun `a page that changes without loading anew leaves its old video behind`() {

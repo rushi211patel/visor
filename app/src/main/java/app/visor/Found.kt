@@ -15,6 +15,8 @@ object Found {
         val sessions = HashMap<String, Session>()
         /** Addresses of one film, as a stream and as files. */
         val same = mutableSetOf<Set<String>>()
+        /** Videos for which better qualities are being asked for right now. */
+        val looking = mutableSetOf<String>()
         var isLocked = false
         var isUnknown = false
     }
@@ -48,6 +50,8 @@ object Found {
             "session" -> page.sessions[message.getString("origin")] = Session(message.optString("cookie"), message.optString("authorization"))
             "versions" -> offerVersions(page, url, Video.versions(message))
             "same" -> page.same += message.list("urls").toSet()
+            "looking" -> page.looking += url
+            "looked" -> page.looking -= url
             "about" -> learn(page, message)
             "locked" -> {
                 page.isLocked = true
@@ -83,7 +87,8 @@ object Found {
         if (video.kind == "file" && video.size in 1 until SMALLEST_FILE || video.host.endsWith("googlevideo.com")) return
         // The page went to another quality of the same film.
         page.entries.firstOrNull { old -> old.video.versions.any { entry.isAt(it.url) } }?.let { old -> page.entries.remove(old); page.entries.add(0, old); return }
-        val same = page.entries.filter { it.video.url == video.url || it.video.kind == "file" && video.kind == "file" && it.video.size > 0 && it.video.size == video.size }
+        // A website may have one file at several addresses. Its size and name then agree, while two videos can easily be of one size.
+        val same = page.entries.filter { it.video.url == video.url || it.video.kind == "file" && video.kind == "file" && it.video.size > 0 && it.video.size == video.size && it.video.fileName == video.fileName }
         page.entries.removeAll(same)
         // The website hands it over again, which says nothing new about how long it is.
         page.entries.add(0, entry.with(video.copy(heights = video.heights.ifEmpty { same.firstOrNull { it.video.kind == video.kind }?.video?.heights.orEmpty() }, duration = video.duration.takeIf { it > 0 } ?: same.maxOfOrNull { it.video.duration } ?: 0, versions = video.versions.ifEmpty { same.firstOrNull()?.video?.versions.orEmpty() }), entry.isPreview && same.all { it.isPreview }))
@@ -135,12 +140,20 @@ object Found {
         page.entries[index] = entry.with(video, message.optBoolean("isPreview"))
     }
 
-    /** Streams first, newest at the top, then files from large to small. */
+    /**
+     * The film comes first. What is not even a third as long as the longest one is an advert or a trailer, and comes after it.
+     * Then streams, the best picture first, and files from large to small. Among equals, the newest is at the top.
+     */
     fun of(tab: Int): List<Video> {
         val page = pages[tab] ?: return emptyList()
-        return page.entries.filter { !it.isPreview && !it.video.isProtected }.map { it.video.copy(sessions = page.sessions + it.video.sessions) }
-            .sortedWith(compareBy<Video> { it.isSilent }.thenBy { it.kind == "file" }.thenByDescending { if (it.kind == "file") it.size else 0 })
+        val videos = page.entries.filter { !it.isPreview && !it.video.isProtected }.map { it.video.copy(sessions = page.sessions + it.video.sessions) }
+        val longest = videos.maxOfOrNull { it.duration } ?: 0
+        return videos.sortedWith(compareBy<Video> { it.isSilent }.thenBy { !it.live && it.duration in 1 until longest / 3 }.thenBy { it.kind == "file" }
+            .thenByDescending { if (it.kind == "file") it.size else (it.offered.firstOrNull() ?: 0).toLong() })
     }
+
+    /** Whether a better quality of [video] may still turn up. */
+    fun isLooking(tab: Int, video: Video) = pages[tab]?.looking?.run { video.url in this || video.asked in this } == true
 
     /** Whether the page in [tab] has a video that Visor can play. */
     fun isReady(tab: Tab) = !tab.isHome && Services.note(tab.host) == null && of(tab.number).isNotEmpty()

@@ -38,17 +38,18 @@ jobs:
       # The limits in gradle.properties are for a small laptop. This computer has more.
       - run: mkdir -p ~/.gradle && printf 'org.gradle.workers.max=4\norg.gradle.jvmargs=-Xmx5g\n' >> ~/.gradle/gradle.properties
 
-      - name: Test
+      - name: Test and check the code
         run: |
           # The tag "test" is at the last version of Visor Test. The very same files have passed every test on the way there.
           if git diff --quiet refs/tags/test HEAD; then echo "::notice::Tested already, as Visor Test."; exit 0; fi
           node --test tests/*.mjs
-          sh gradlew testDebugUnitTest
+          sh gradlew --continue testDebugUnitTest lintDebug
 
-      - name: Name the tests that failed
+      - name: Name what failed
         if: failure()
         run: |
           awk -F'"' '/<testcase /{name=$2} /<failure /{print "::error::" name ": " substr($2, 1, 300)}' app/build/test-results/testDebugUnitTest/*.xml || true
+          grep -h ': Error: ' app/build/reports/lint-results-debug.txt | sed 's/^/::error::/' || true
 
       - name: Build
         env:

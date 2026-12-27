@@ -1,5 +1,6 @@
 package app.visor
 
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
@@ -56,7 +57,7 @@ class TransferTest {
                 val lines = generateSequence { input.readLine()?.ifEmpty { null } }.toList().ifEmpty { return }
                 val range = lines.firstNotNullOfOrNull { Regex("range: bytes=(\\d+)-(\\d*)", RegexOption.IGNORE_CASE).find(it) }?.takeIf { knowsParts }
                 val start = range?.groupValues?.get(1)?.toInt() ?: 0
-                val end = range?.groupValues?.get(2)?.toIntOrNull() ?: (film.size - 1)
+                val end = minOf(range?.groupValues?.get(2)?.toIntOrNull() ?: (film.size - 1), film.size - 1)
                 val now = inUse.incrementAndGet()
                 try {
                     if (now > most) { output.write("HTTP/1.1 503 Busy\r\nContent-Length: 0\r\n\r\n".toByteArray()); continue }
@@ -86,7 +87,7 @@ class TransferTest {
         val cache = SimpleCache(folder, NoOpCacheEvictor(), database)
         val threads = Executors.newFixedThreadPool(CONNECTIONS)
         private fun item(video: Video, name: String?) = MediaItem.Builder().setUri(video.url).setCustomCacheKey(name).build()
-        fun saver(video: Video, name: String? = null) = PartsDownloader(item(video, name), CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(Network.source(video, isSaving = true)), threads) { Network.sizeInParts(video) }
+        fun saver(video: Video, name: String? = null) = PartsDownloader(item(video, name), CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(Network.source(video, isSaving = true)), Network.source(video, isSaving = true), threads) { Network.sizeInParts(video) }
 
         /** Reads the saved file without any connection, as the player does in a plane. */
         fun offline(video: Video, name: String? = null) = DataSourceInputStream(CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(null).createDataSource(), DataSpec.Builder().setUri(video.url).setKey(name).build()).use { it.readBytes() }
@@ -130,15 +131,20 @@ class TransferTest {
             assertEquals(false, worker.isAlive)
         }
         Website().use { website ->
-            shelf.saver(website.video, "one film").download(null)
+            var startedAgain = false
+            shelf.saver(website.video, "one film").apply { onStartedAgain = { startedAgain = true } }.download(null)
             assertArrayEquals(film, shelf.offline(website.video, "one film"))
             assertTrue("sent ${website.sent}", website.sent.get() < film.size * 0.8)
+            assertEquals(false, startedAgain)
         }
         // The same name, but a file of another size.
         val other = film.copyOf(9 shl 20).also { it.reverse() }
         Website(film = other).use { website ->
-            shelf.saver(website.video, "one film").download(null)
+            var startedAgain = false
+            shelf.saver(website.video, "one film").apply { onStartedAgain = { startedAgain = true } }.download(null)
             assertArrayEquals(other, shelf.offline(website.video, "one film"))
+            // So that whoever is watching it being saved learns why it began again.
+            assertEquals(true, startedAgain)
         }
     }
 
@@ -161,6 +167,78 @@ class TransferTest {
         assertArrayEquals(film, shelf.offline(website.video))
         assertTrue("sent ${website.sent}", website.sent.get() < film.size * 1.3)
     } }
+
+    // Watching
+
+    /** Reads as the player does: from [from], as far as [length] says or to the end. */
+    private fun watch(website: Website, from: Long = 0, length: Long = C.LENGTH_UNSET.toLong()): ByteArray =
+        DataSourceInputStream(Network.playing(website.video).createDataSource(), DataSpec.Builder().setUri(website.video.url).setPosition(from).setLength(length).build()).use { it.readBytes() }
+
+    private fun timed(work: () -> Unit): Double { val start = System.nanoTime(); work(); return (System.nanoTime() - start) / 1e9 }
+
+    @Test fun `watching reads the exact file over several connections, much faster`() {
+        FastSource.oneByOne.clear()
+        val fast = Website()
+        val many = fast.use { timed { assertArrayEquals(film, watch(it)) } }
+        println("Watching 24 MB with 6 MB a second per connection: $many s over ${fast.mostAtOnce} connections")
+        assertEquals(CONNECTIONS, fast.mostAtOnce.get())
+        // Over one connection it takes four seconds.
+        assertTrue("$many s", many < 2.4)
+    }
+
+    @Test fun `a part of a stream is shared by all connections too`() {
+        FastSource.oneByOne.clear()
+        val part = film.copyOf(4_000_000)
+        Website(speed = 2 shl 20, film = part).use { website ->
+            val seconds = timed { assertArrayEquals(part, watch(website)) }
+            println("Watching a 4 MB part with 2 MB a second per connection: $seconds s over ${website.mostAtOnce} connections")
+            assertEquals(CONNECTIONS, website.mostAtOnce.get())
+            // Over one connection it takes two seconds.
+            assertTrue("$seconds s", seconds < 1.2)
+        }
+    }
+
+    @Test fun `watching can start anywhere in the file`() {
+        FastSource.oneByOne.clear()
+        Website(speed = 40 shl 20).use { website ->
+            val from = 5_000_001
+            assertArrayEquals(film.copyOfRange(from, film.size), watch(website, from.toLong()))
+            assertArrayEquals(film.copyOfRange(from, from + 100), watch(website, from.toLong(), 100))
+            assertArrayEquals(film.copyOfRange(from, from + 7_000_000), watch(website, from.toLong(), 7_000_000))
+            // A range that goes past the end gives what there is.
+            assertArrayEquals(film.copyOfRange(film.size - 10, film.size), watch(website, film.size - 10L))
+        }
+    }
+
+    @Test fun `a look into a file does not start more connections`() {
+        FastSource.oneByOne.clear()
+        Website().use { website ->
+            val source = Network.playing(website.video).createDataSource()
+            assertEquals(film.size.toLong(), source.open(DataSpec.Builder().setUri(website.video.url).build()))
+            source.read(ByteArray(1000), 0, 1000)
+            Thread.sleep(200)
+            source.close()
+            assertEquals(1, website.mostAtOnce.get())
+        }
+    }
+
+    @Test fun `a website that wants one connection, or knows no parts, is watched as before`() {
+        for (website in listOf(Website(most = 1, speed = 40 shl 20), Website(knowsParts = false, speed = 40 shl 20))) website.use {
+            FastSource.oneByOne.clear()
+            assertArrayEquals(film, watch(it))
+            // It is not asked for more a second time.
+            assertArrayEquals(film.copyOfRange(100, 200), watch(it, 100, 100))
+            // The one that was closed may still be counted for a moment, but no more are ever asked for.
+            assertTrue("${it.mostAtOnce}", it.mostAtOnce.get() <= 2)
+        }
+        FastSource.oneByOne.clear()
+    }
+
+    @Test fun `watching loses nothing when one connection breaks`() {
+        FastSource.oneByOne.clear()
+        Website(breaksOnce = true, speed = 40 shl 20).use { assertArrayEquals(film, watch(it)) }
+        assertTrue("A lost connection is no refusal", FastSource.oneByOne.isEmpty())
+    }
 
     // Updates
 

@@ -31,27 +31,30 @@ class Protection(private val view: ProtectionBinding, private val reload: () -> 
     /** Runs only for a change by the user, not when the screen is filled in. */
     private fun CompoundButton.whenSwitched(action: (Boolean) -> Unit) = setOnCheckedChangeListener { _, on -> if (!isFillingIn) action(on) }
 
-    /** [site] is empty on the start screen. [blocked] is the number that uBlock Origin shows for the page. */
-    fun show(shield: Engine.Shield, site: String, blocked: String) = view.run {
+    /** [site] is empty on the start screen. [blocked] is the number that uBlock Origin shows for the page, [isAllowed] that ads are let through on [site]. */
+    fun show(shield: Engine.Shield, site: String, blocked: String, isAllowed: Boolean = false) = view.run {
         val isOn = shield == Engine.Shield.ON
-        title.setText(when (shield) { Engine.Shield.ON -> R.string.protected_now; Engine.Shield.GETTING -> R.string.setting_up; else -> R.string.not_protected })
-        count.text = if (!isOn) "Off" else if (site.isEmpty()) "On" else blocked.ifEmpty { "0" }
+        val isAllowedHere = isOn && isAllowed && site.isNotEmpty()
+        val isGuarded = isOn && !isAllowedHere
+        title.setText(when { isAllowedHere -> R.string.ads_allowed; shield == Engine.Shield.ON -> R.string.protected_now; shield == Engine.Shield.GETTING -> R.string.setting_up; else -> R.string.not_protected })
+        count.text = if (!isGuarded) "Off" else if (site.isEmpty()) "On" else blocked.ifEmpty { "0" }
         if (shield == Engine.Shield.GETTING) count.text = "…"
         detail.text = when {
             shield == Engine.Shield.GETTING -> "Getting the ad blocker. This happens once."
             shield == Engine.Shield.FAILED -> "The ad blocker could not be downloaded. Switch it on below to try again."
             !isOn -> "Ads and trackers are not blocked."
+            isAllowedHere -> "ads are allowed\non $site"
             site.isEmpty() -> "Ads and trackers are blocked on every website."
             else -> "ads and trackers blocked\non $site"
         }
         // Orange while the page is guarded, quiet when it is not.
-        countCard.setBackgroundResource(if (isOn) R.drawable.card_accent else R.drawable.card_dim)
-        val ink = root.context.getColor(if (isOn) R.color.on_accent else R.color.text)
+        countCard.setBackgroundResource(if (isGuarded) R.drawable.card_accent else R.drawable.card_dim)
+        val ink = root.context.getColor(if (isGuarded) R.color.on_accent else R.color.text)
         count.setTextColor(ink)
         detail.setTextColor(ink)
-        shieldSign.setImageResource(if (isOn) R.drawable.ic_shield else R.drawable.ic_shield_off)
-        shieldSign.setBackgroundResource(if (isOn) R.drawable.round_dark else R.drawable.round_well)
-        shieldSign.imageTintList = ColorStateList.valueOf(root.context.getColor(if (isOn) R.color.white else R.color.text))
+        shieldSign.setImageResource(if (isGuarded) R.drawable.ic_shield else R.drawable.ic_shield_off)
+        shieldSign.setBackgroundResource(if (isGuarded) R.drawable.round_dark else R.drawable.round_well)
+        shieldSign.imageTintList = ColorStateList.valueOf(root.context.getColor(if (isGuarded) R.color.white else R.color.text))
         isFillingIn = true
         ads.isChecked = isOn || shield == Engine.Shield.GETTING
         popups.isChecked = Memory.has(Memory.Rule.POPUPS)
@@ -61,5 +64,6 @@ class Protection(private val view: ProtectionBinding, private val reload: () -> 
         isFillingIn = false
         blocker.root.isVisible = isOn
         allow.isVisible = isOn && site.isNotEmpty()
+        allowText.setText(if (isAllowedHere) R.string.block_ads_again else R.string.allow_ads)
     }
 }

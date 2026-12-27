@@ -94,11 +94,20 @@ object Network {
 
     private fun agent(video: Video) = video.agent.ifEmpty { GeckoSession.getDefaultUserAgent() }
 
-    fun source(video: Video, isSaving: Boolean = false): DataSource.Factory {
-        val client = (if (isSaving) saver else client).of(video)
+    fun source(video: Video, isSaving: Boolean = false): DataSource.Factory = asking(video, (if (isSaving) saver else client).of(video), AtomicBoolean())
+
+    /** For watching: over several connections, as saving does. Both ways share the video's cookies. */
+    fun playing(video: Video): DataSource.Factory {
+        val one = client.of(video)
+        val isOld = AtomicBoolean()
+        val whole = asking(video, one, isOld)
+        val pieces = asking(video, one.newBuilder().protocols(listOf(Protocol.HTTP_1_1)).build(), isOld)
+        return DataSource.Factory { FastSource(whole, pieces) }
+    }
+
+    private fun asking(video: Video, client: OkHttpClient, isOld: AtomicBoolean): DataSource.Factory {
         val web = ResolvingDataSource.Factory(OkHttpDataSource.Factory(client).setUserAgent(agent(video))) { it.withAdditionalHeaders(headers(video, it.uri.toString())) }
         if (video.asked.isEmpty()) return web
-        val isOld = AtomicBoolean()
         return DataSource.Factory { Renewing(web.createDataSource(), video, isOld) }
     }
 

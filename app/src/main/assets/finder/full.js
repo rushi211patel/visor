@@ -29,7 +29,7 @@ function fill() {
   return true;
 }
 
-const answer = () => app?.postMessage({ speed: film.playbackRate, isFilled, canFill: fill() });
+const answer = () => app?.postMessage({ speed: film.playbackRate, isFilled, canFill: fill(), isWide: film.videoWidth > film.videoHeight });
 
 function take(item) { film = item; changes.observe(item); fill(); }
 function leave() { const wish = isFilled; isFilled = false; fill(); isFilled = wish; changes.disconnect(); film = null; }

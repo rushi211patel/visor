@@ -2,6 +2,7 @@ package app.visor
 
 import android.app.Activity
 import android.net.Uri
+import android.text.format.DateFormat
 import android.widget.FrameLayout
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
@@ -9,6 +10,7 @@ import app.visor.databinding.SearchBinding
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.Date
 
 /** The pages visited lately: find one again, take one out, or clear them. */
 class History(private val activity: Activity, private val actions: Actions) {
@@ -36,7 +38,14 @@ class History(private val activity: Activity, private val actions: Actions) {
             sheet.show(if (pages.isEmpty()) listOf(Row(if (typed.isEmpty()) "Nothing here yet" else "Nothing with \"$typed\"", if (typed.isEmpty()) "The pages you visit appear here. Searches and private tabs never do." else "", kind = Row.Kind.WELCOME))
             else pages.groupBy { day(it.time, now) }.flatMap { (day, list) ->
                 listOf(Row(day, kind = Row.Kind.HEADING)) + list.map { page ->
-                    page.toRow({ sheet.close(); actions.open(page.url) }, { sheet.close(); actions.hold(page.title, page.url) }) { Memory.forgetVisits { it.url == page.url }; actions.changed(); fill() }
+                    // The time tells pages of one name apart.
+                    val time = if (page.time > 0) DateFormat.getTimeFormat(activity).format(Date(page.time)) else ""
+                    page.toRow({ sheet.close(); actions.open(page.url) }, { sheet.close(); actions.hold(page.title, page.url) }, time) {
+                        val gone = Memory.forgetVisits { it.url == page.url }
+                        actions.changed()
+                        fill()
+                        sheet.offerUndo("Removed from the history") { Memory.returnVisits(gone); actions.changed(); fill() }
+                    }
                 }
             })
         }
@@ -87,7 +96,7 @@ class History(private val activity: Activity, private val actions: Actions) {
         }
 
         /** A page in a list, the same everywhere: its website's letters, its name and a cross to forget it. */
-        fun Memory.Visit.toRow(open: () -> Unit, hold: () -> Unit, forget: () -> Unit) = Row(title, Uri.parse(url).host.orEmpty().removePrefix("www."), letter = Home.letters(Home.siteName(url)),
+        fun Memory.Visit.toRow(open: () -> Unit, hold: () -> Unit, time: String = "", forget: () -> Unit) = Row(title, listOf(Uri.parse(url).host.orEmpty().removePrefix("www."), time).filter { it.isNotEmpty() }.joinToString(" · "), letter = Home.letters(Home.siteName(url)),
             action = R.drawable.ic_close, actionLabel = "Remove $title from the history", onAction = forget, onHold = hold, onClick = open)
     }
 }

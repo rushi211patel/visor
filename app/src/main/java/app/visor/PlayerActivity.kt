@@ -1,5 +1,6 @@
 package app.visor
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.app.PictureInPictureParams
@@ -7,11 +8,13 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.provider.Settings
@@ -28,8 +31,12 @@ import android.view.ScaleGestureDetector
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.view.accessibility.AccessibilityManager
+import android.view.accessibility.CaptioningManager
 import android.widget.ImageButton
 import android.widget.SeekBar
 import android.widget.TextView
@@ -49,6 +56,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -65,19 +73,24 @@ import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.offline.Download
+import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.MediaSession
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
 import app.visor.databinding.PlayerBinding
 import app.visor.databinding.SegmentBinding
+import app.visor.databinding.SubtitleSizeBinding
 import java.util.Formatter
 import java.util.Locale
 import kotlin.math.abs
 
 /** Upright, the film is on top and its controls are below it. Sideways, the film fills the screen. One player runs on while the two layouts change places. */
 class PlayerActivity : ComponentActivity() {
-    class Item(val video: Video, val download: DownloadRequest?, val wish: Wish = Wish(), /** From a private tab, so nothing about it is kept. */ val isPrivate: Boolean = false) {
+    class Item(var video: Video, val download: DownloadRequest?, val wish: Wish = Wish(), /** From a private tab. Nothing about it is kept, except the place in one that was saved. */ val isPrivate: Boolean = video.isPrivate) {
         /** The list that this one was opened from, with itself in it. */
         var list: List<Item> = emptyList()
         /** Opened to go on where it was, whatever is chosen for other videos. */
@@ -91,10 +104,25 @@ class PlayerActivity : ComponentActivity() {
     }
 
     companion object {
+        /** The video for the player, and then the one that is on it, so that a screen built anew goes on with it. Gone when the player closes. */
         private var next: Item? = null
         /** The film on the start screen, until the app closes. */
         var last: Item? = null
         private const val STEP = 10_000L
+
+        /** A video of this phone was renamed meanwhile. The list that is still in memory goes by the new name. */
+        fun renamed(key: String, title: String) {
+            val kept = last ?: return
+            (kept.list + kept).filter { it.key == key }.forEach { it.video = it.video.copy(title = title); it.file = title }
+        }
+
+        /** Videos of this phone were moved to the bin meanwhile. That list must not play them again. */
+        fun gone(keys: Set<String>) {
+            val kept = last ?: return
+            if (kept.key in keys) { last = null; return }
+            val left = kept.list.filter { it.key !in keys }
+            left.forEach { it.list = left }
+        }
 
         /** What was opened from a private tab is not kept, not even in memory. */
         private fun keep(item: Item) { last = item.takeUnless { it.isPrivate } }
@@ -114,7 +142,12 @@ class PlayerActivity : ComponentActivity() {
     private val hideControls = Runnable { showControls(false) }
     private val hideHint = Runnable { view.hint.isVisible = false }
     private val tick = object : Runnable {
-        override fun run() { showTime(); takeEarlyPicture(); checkTimer(); view.root.postDelayed(this, 500) }
+        override fun run() {
+            showTime(); takeEarlyPicture(); checkTimer(); showSaving()
+            // The volume may have been turned up with the phone's own buttons.
+            if (soundOffer != null && !levels.isSilent) forgetSound()
+            view.root.postDelayed(this, 500)
+        }
     }
     private var isScrubbing = false
     private var isLocked = false
@@ -139,7 +172,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /** The list of open apps shows a picture of each. A private film stays out of it. */
-    private fun hidePrivate() { if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!item.isPrivate) }
+    private fun hidePrivate() = keepOutOfRecents(item.isPrivate)
 
     // Upright and full screen
 
@@ -183,6 +216,7 @@ class PlayerActivity : ComponentActivity() {
         if (!::player.isInitialized) return
         PlayerView.switchTargetView(player, old?.video, view.video)
         old?.let { view.video.resizeMode = if (isFull) it.video.resizeMode else AspectRatioFrameLayout.RESIZE_MODE_FIT }
+        view.video.holdPicture(lastPicture)
         view.root.keepScreenOn = player.isPlaying
         fillIn()
     }
@@ -191,8 +225,12 @@ class PlayerActivity : ComponentActivity() {
         view.title.text = item.video.title
         view.title.maxLines = titleLines
         showFrom()
-        showGlow()
-        view.download.isVisible = item.download == null && !item.video.live && !item.video.isOnPhone
+        // Around a film it is black, so that its picture is seen as it is. Sound has no picture, so it lies in a soft light.
+        view.glow?.isVisible = item.video.isAudio
+        view.download.isVisible = canSave
+        showSaving()
+        showRepeat()
+        showCaptionSize()
         view.previous.isVisible = item.list.size > 1
         view.next.isVisible = item.list.size > 1
         mark(view.previous, item.beside(-1))
@@ -222,29 +260,16 @@ class PlayerActivity : ComponentActivity() {
             item.download != null -> "Saved"
             else -> Uri.parse(video.page).host?.removePrefix("www.")
         }
-        // The height as the video is stored, which is what "Quality" names too. A phone's upright video is stored lying down.
-        val lines = if (::player.isInitialized) player.videoFormat?.height?.takeIf { it > 0 }?.let { "${it}p" } else null
+        // The same number as "Quality" names.
+        val lines = if (::player.isInitialized) player.videoFormat?.height?.takeIf { it > 0 }?.let { "${sharpness(it)}p" } else null
         from.text = listOfNotNull(place, lines).joinToString(" · ")
         from.isVisible = from.text.isNotEmpty()
     }
 
-    /** A few dots of the film as it started, for a video that has no still yet. They are not kept anywhere. */
-    private var colours: Bitmap? = null
-
-    /** Upright, the room that the film leaves free is filled with its own colours, so no shape of video looks lost in it. */
-    private fun showGlow() {
-        val glow = view.glow ?: return
-        glow.showAmbient(Pictures.of(item.key) ?: colours ?: if (item.video.isOnPhone) PhoneVideos.still(Uri.parse(item.video.url)) else null)
-    }
-
-    private fun takeColours() {
-        val surface = view.video.videoSurfaceView as? SurfaceView ?: return
-        if (Pictures.of(item.key) != null || surface.width == 0 || surface.height == 0 || !surface.holder.surface.isValid) return
-        val dots = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
-        val asked = item
-        runCatching {
-            PixelCopy.request(surface, dots, { result -> if (result == PixelCopy.SUCCESS && item === asked && !Pictures.isDark(dots)) { colours = dots; showGlow() } }, main)
-        }
+    /** [height] as the number to call it by. A video of this phone is named by its shorter side, as in the list, also when it stands upright. */
+    private fun sharpness(height: Int): Int {
+        if (!item.video.isOnPhone || !::player.isInitialized) return height
+        return player.videoSize.run { minOf(width, this.height) }.takeIf { it > 0 } ?: height
     }
 
     override fun onConfigurationChanged(config: Configuration) {
@@ -296,37 +321,48 @@ class PlayerActivity : ComponentActivity() {
     // Playing
 
     private fun start() {
-        val source = if (item.video.isOnPhone) DefaultDataSource.Factory(this) else if (item.download != null) Downloads.source(item.video) else Network.source(item.video)
+        val source = if (item.video.isOnPhone) DefaultDataSource.Factory(this) else if (item.download != null) Downloads.source(item.video) else Network.playing(item.video)
         val sources = DefaultMediaSourceFactory(this).setDataSourceFactory { WithSubtitles(source.createDataSource(), ContentDataSource(this)) { subtitles } }
         player = ExoPlayer.Builder(this, DefaultRenderersFactory(this).setEnableDecoderFallback(true)).setMediaSourceFactory(sources)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             // A long buffer carries the original quality over weak moments. The last seconds stay too, so going back is instant.
             .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMsForStreaming(60_000, 120_000, DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS, DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS).setBackBuffer(15_000, true).build())
-            .setHandleAudioBecomingNoisy(true).setSeekBackIncrementMs(STEP).setSeekForwardIncrementMs(STEP).build()
+            .setHandleAudioBecomingNoisy(true).setSeekBackIncrementMs(STEP).setSeekForwardIncrementMs(STEP)
+            // Awake while it plays, also with the screen off.
+            .setWakeMode(if (item.download != null || item.video.isOnPhone) C.WAKE_MODE_LOCAL else C.WAKE_MODE_NETWORK).build()
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setPreferredAudioLanguages(*preferredLanguages()).build()
         player.setPlaybackSpeed(chosenSpeed)
+        applyRepeat()
         quality = item.wish.height ?: ORIGINAL
         stops = 0
         applyQuality()
+        isPreparing = false
+        follow(if (canSave) Downloads.idOf(item.video, item.wish.heightForSaving) else null)
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 showWaiting()
                 countStop(state)
-                if (state == Player.STATE_ENDED) { remember(); showControls(true); offerNext() }
+                if (state == Player.STATE_ENDED) { remember(); showControls(true); offerNext(); keepLastPicture() }
+                else { lastPicture = null; view.video.holdPicture(null) }
                 showPlaying()
             }
-            override fun onIsPlayingChanged(isPlaying: Boolean) { view.root.keepScreenOn = isPlaying; showPlaying(); if (isPlaying) hideSoon() else keepControls() }
-            override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) { if (reason == Player.DISCONTINUITY_REASON_SEEK) { isWaitExpected = true; if (player.playbackState != Player.STATE_ENDED) stayHere() } }
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                view.root.keepScreenOn = isPlaying; showPlaying(); if (isPlaying) hideSoon() else keepControls()
+                // Paused from the lock screen: the place is kept now, as nobody may come back to this screen.
+                if (!isPlaying && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) remember()
+            }
+            override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) { if (reason == Player.DISCONTINUITY_REASON_SEEK) { isWaitExpected = true; applyRepeat(); if (player.playbackState != Player.STATE_ENDED) stayHere() } }
             override fun onTracksChanged(tracks: Tracks) {
                 showChoices()
                 val sound = groups(C.TRACK_TYPE_AUDIO)
                 if (sound.isNotEmpty() && sound.none { it.isSupported }) hint("This phone cannot play the sound of this video", 6000)
             }
-            override fun onVideoSizeChanged(size: VideoSize) { showChoices(); showFrom() }
-            override fun onRenderedFirstFrame() = takeColours()
+            override fun onVideoSizeChanged(size: VideoSize) { showChoices(); showFrom(); readySmallWindow() }
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = showPlaying()
             override fun onPlayerError(error: PlaybackException) = explain(error)
         })
         view.video.player = player
+        session = runCatching { PlaybackService.open(this, player) }.getOrNull()
         val stopped = Memory.position(item.key).takeIf { it > 0 && !item.video.live }
         val way = if (item.continues) Memory.Start.RESUME else Memory.start
         item.continues = false
@@ -355,9 +391,7 @@ class PlayerActivity : ComponentActivity() {
     private fun offerOtherStart(stopped: Long, hasResumed: Boolean) {
         offer = if (hasResumed) Triple(getString(R.string.start_over_from), R.drawable.ic_reload) { isStartedOver = true; player.seekTo(0) }
             else Triple(getString(R.string.resume_from, clock(stopped)), R.drawable.ic_play) { isStartedOver = false; player.seekTo(stopped) }
-        // Longer for whoever needs it, as set in Android's accessibility settings.
-        val time = getSystemService(AccessibilityManager::class.java).getRecommendedTimeoutMillis(8000, AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS)
-        main.postDelayed(withdrawOffer, time.toLong())
+        main.postDelayed(withdrawOffer, offerTime())
         showOffer()
     }
 
@@ -368,6 +402,33 @@ class PlayerActivity : ComponentActivity() {
         view.restart.text = now.first
         view.restart.setCompoundDrawablesRelativeWithIntrinsicBounds(now.second, 0, 0, 0)
         view.restart.setOnClickListener { main.removeCallbacks(withdrawOffer); now.third(); withdrawOffer.run() }
+    }
+
+    // A phone that was left silent
+
+    /** Offered for a moment, where the hint would be. */
+    private var soundOffer: Levels.Sound? = null
+    private val withdrawSound = Runnable { soundOffer = null; if (::view.isInitialized) view.sound.isVisible = false }
+
+    private fun tellSound(sound: Levels.Sound) {
+        if (sound.use == null) return hint(sound.words, 2000)
+        forgetSound()
+        soundOffer = sound
+        main.postDelayed(withdrawSound, offerTime())
+        showSoundOffer()
+    }
+
+    private fun forgetSound() {
+        main.removeCallbacks(withdrawSound)
+        withdrawSound.run()
+    }
+
+    private fun showSoundOffer() {
+        val now = soundOffer
+        view.sound.isVisible = now != null && !isInPictureInPictureMode && !isLocked
+        if (now == null) return
+        view.sound.text = now.words
+        view.sound.setOnClickListener { now.use?.invoke(); forgetSound() }
     }
 
     /** The question of where to start, while it is open. */
@@ -390,10 +451,26 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun mediaItem(): MediaItem {
-        val media = item.download?.toMediaItem() ?: Downloads.mediaItem(item.video.inQuality(quality))
+        // The name and the still for the lock screen. What was found in private keeps both to itself.
+        val name = MediaMetadata.Builder().setTitle(item.video.publicTitle?.takeIf { !item.isPrivate } ?: getString(R.string.private_video))
+            .apply { cover()?.let { setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER) } }.build()
+        val media = (item.download?.toMediaItem() ?: Downloads.mediaItem(item.video.inQuality(quality))).buildUpon().setMediaMetadata(name).build()
         val file = subtitles ?: return media
         val added = MediaItem.SubtitleConfiguration.Builder(file.first).setMimeType(file.second).setLabel(getString(R.string.subtitle_file)).setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()
         return media.buildUpon().setSubtitleConfigurations(listOf(added)).build()
+    }
+
+    /** The still shown behind the controls outside the app. Never of a video found in private. */
+    private fun cover(): ByteArray? = if (item.isPrivate) null else Pictures.bytes(item.key)
+
+    /** A still that was taken while watching joins the lock screen. Only the details change, so the video plays on. */
+    private fun showCover() {
+        if (isDestroyed) return
+        val now = player.currentMediaItem ?: return
+        if (now.mediaMetadata.artworkData != null) return
+        val still = cover() ?: return
+        val about = now.mediaMetadata.buildUpon().setArtworkData(still, MediaMetadata.PICTURE_TYPE_FRONT_COVER).build()
+        player.replaceMediaItem(player.currentMediaItemIndex, now.buildUpon().setMediaMetadata(about).build())
     }
 
     /** Leaves this video for another one. The speed and the sleep timer stay. */
@@ -403,24 +480,112 @@ class PlayerActivity : ComponentActivity() {
         view.root.removeCallbacks(tick)
         // A question about the video that is being left.
         asking?.close()
+        closeSession()
+        closeFrames()
         player.release()
         item = to
+        next = to
         keep(to)
         hidePrivate()
         problem = null
         subtitles = null
         hasEarlyPicture = false
-        colours = null
         start()
+    }
+
+    // Saving this video, as the button tells it
+
+    private val canSave get() = item.download == null && !item.video.live && !item.video.isOnPhone
+    /** The download that the button is about. */
+    private var saveId: String? = null
+    /** As the list of downloads last told it. While it runs, the running one says more. */
+    private var saveState: Download? = null
+    /** Tapped, and the download has not begun yet. */
+    private var isPreparing = false
+    private var isFollowing = false
+    private val saving = object : DownloadManager.Listener {
+        override fun onDownloadChanged(manager: DownloadManager, download: Download, finalException: Exception?) = changed(download.request.id, download)
+        override fun onDownloadRemoved(manager: DownloadManager, download: Download) = changed(download.request.id, null)
+        private fun changed(id: String, now: Download?) {
+            if (id != saveId) return
+            saveState = now
+            isPreparing = false
+            showSaving()
+        }
+    }
+
+    private fun follow(id: String?) {
+        saveId = id
+        saveState = id?.let(Downloads::of)
+        if (id == null || isFollowing) return
+        isFollowing = true
+        Downloads.manager.addListener(saving)
+    }
+
+    private fun saveNow() = saveId?.let { id -> Downloads.manager.currentDownloads.firstOrNull { it.request.id == id } } ?: saveState
+
+    /** The Save button tells how far saving is, so that nobody has to go and look. */
+    private fun showSaving() {
+        if (!canSave) return
+        val now = saveNow()
+        val state = if (isPreparing) null else now?.state
+        val percent = now?.percentDownloaded?.toInt()?.coerceIn(0, 100) ?: 0
+        val words = when (state) {
+            Download.STATE_DOWNLOADING, Download.STATE_RESTARTING -> getString(R.string.save_running, percent)
+            Download.STATE_QUEUED -> getString(R.string.save_waiting)
+            Download.STATE_STOPPED -> getString(if (now?.stopReason == NO_WIFI) R.string.save_for_wifi else R.string.save_paused, percent)
+            Download.STATE_FAILED -> getString(R.string.save_again)
+            Download.STATE_COMPLETED -> getString(R.string.save_done)
+            else -> getString(if (isPreparing) R.string.save_preparing else R.string.save_offline)
+        }
+        // The round button of full screen lies on the film, the wide one below it is solid.
+        showSaveState(view.download, view.downloadLabel, if (view.downloadLabel == null) R.color.film_water else R.color.solid_fill, state, isPreparing, percent, words, words)
+    }
+
+    private fun tapSave() {
+        if (isPreparing) return
+        val now = saveNow()
+        when (now?.state) {
+            Download.STATE_DOWNLOADING, Download.STATE_QUEUED, Download.STATE_RESTARTING -> hint(getString(R.string.save_in_videos), 3000)
+            Download.STATE_STOPPED -> if (now.stopReason == NO_WIFI) save() else if (now.stopReason == NO_SPACE && !Downloads.hasRoom) hint("There is still too little free space.", 3000) else Downloads.resume(now.request.id)
+            // Also when saved already: a better quality may be wanted by now.
+            else -> save()
+        }
+    }
+
+    private fun save() {
+        askForNotifications()
+        val asked = item
+        // What is held already uses no data, so there is nothing to ask: saving only says so.
+        if (Downloads.isHeld(asked.video, asked.wish.heightForSaving)) return save(false)
+        askAboutData(this, asked.video.sizeIn(asked.wish.heightForSaving)) { waitsForWifi -> if (item === asked) save(waitsForWifi) }
+    }
+
+    private fun save(waitsForWifi: Boolean) {
+        val asked = item
+        // Followed before it starts, so that its first change is not missed.
+        follow(Downloads.idOf(item.video, item.wish.heightForSaving))
+        isPreparing = true
+        hint("Getting ready to save")
+        showSaving()
+        Downloads.add(item.video, item.wish.heightForSaving, item.wish.languages, waitsForWifi) { message ->
+            if (isDestroyed) return@add
+            hint(message, 3500)
+            if (item !== asked) return@add
+            if (message != SAVING && message != SAVING_PRIVATE && message != SAVING_LATER) isPreparing = false
+            showSaving()
+        }
     }
 
     // The next video
 
     /** -1 while nothing is counted. */
     private var secondsToNext = -1
+    /** What is offered now that this video is over. */
+    private var upcoming: Item? = null
     private val countDown = object : Runnable {
         override fun run() {
-            val next = item.beside(1) ?: return stayHere()
+            val next = upcoming ?: return stayHere()
             if (secondsToNext == 0) return change(next)
             view.upNext.text = getString(R.string.next_in, secondsToNext, next.video.title)
             view.upNext.isVisible = true
@@ -429,11 +594,18 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
-    /** The next episode starts by itself after a moment. Another film only waits for a tap. */
+    /**
+     * The next episode starts by itself after a moment, found by its name, so that a list with the newest on top does not run a series backwards.
+     * Otherwise what comes next in the list only waits for a tap.
+     */
     private fun offerNext() {
         if (isTimerAtEnd) { isTimerAtEnd = false; showChoices(); return hint("Paused by the sleep timer", 4000) }
-        val next = item.beside(1) ?: return
-        if (PhoneVideos.isSeries(item.file ?: item.video.title, next.file ?: next.video.title) && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) { secondsToNext = 5; return countDown.run() }
+        fun name(of: Item) = of.file ?: of.video.title
+        val part = PhoneVideos.nextPart(item, item.list, ::name)
+        // Never an earlier part of the same series.
+        val next = part ?: item.beside(1)?.takeUnless { PhoneVideos.isSeries(name(item), name(it)) } ?: return
+        upcoming = next
+        if (part != null && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) { secondsToNext = 5; return countDown.run() }
         view.upNext.text = getString(R.string.next_is, next.video.title)
         view.upNext.isVisible = true
     }
@@ -442,6 +614,20 @@ class PlayerActivity : ComponentActivity() {
         secondsToNext = -1
         view.root.removeCallbacks(countDown)
         view.upNext.isVisible = false
+    }
+
+    // Playing it again and again
+
+    /** Stays on for the next video too, like the speed. */
+    private var isRepeating = false
+
+    /** "At the end of this video" of the sleep timer comes first, or a repeated video would never end. */
+    private fun applyRepeat() { player.repeatMode = if (isRepeating && !isTimerAtEnd) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF }
+
+    private fun showRepeat() {
+        view.repeat.isVisible = !item.video.live
+        view.repeat.isActivated = isRepeating
+        ViewCompat.setStateDescription(view.repeat, if (isRepeating) "On" else "Off")
     }
 
     // The sleep timer
@@ -461,13 +647,14 @@ class PlayerActivity : ComponentActivity() {
         hint("Paused by the sleep timer", 4000)
     }
 
-    private fun timerName() = when { isTimerAtEnd -> "At the end"; stopAt > 0 -> "${(stopAt - SystemClock.elapsedRealtime() + 59_999) / 60_000} min"; isFull -> "Timer"; else -> "Off" }
+    private fun timerName() = when { isTimerAtEnd -> "At the end"; stopAt > 0 -> "${(stopAt - SystemClock.elapsedRealtime() + 59_999) / 60_000} min"; else -> "Off" }
 
     private fun chooseTimer() = choose("Sleep timer", "Pauses the video, and Visor remembers where you were.") { close ->
         fun row(title: String, isChosen: Boolean, minutes: Int, atEnd: Boolean = false) = Row(title, isChosen = isChosen, onClick = {
             close()
             isTimerAtEnd = atEnd
             stopAt = if (minutes > 0) SystemClock.elapsedRealtime() + minutes * 60_000L else 0
+            applyRepeat()
             showChoices()
         })
         listOf(row("Off", !isTimerAtEnd && stopAt == 0L, 0), row("At the end of this video", isTimerAtEnd, 0, atEnd = true)) + listOf(15, 30, 45, 60).map { row("$it minutes", false, it) }
@@ -533,16 +720,19 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun remember() {
-        if (!::player.isInitialized || item.isPrivate || item.video.live || problem != null) return
+        if (!::player.isInitialized || item.video.live || problem != null) return
+        if (item.isPrivate && item.download == null) return
         val length = player.duration
         val position = player.currentPosition
         if (length == C.TIME_UNSET) return
         if (isStartedOver && position <= 30_000) return
         val isDone = position >= length * 95 / 100
-        Memory.setPosition(item.key, if (position > 30_000 && !isDone) position else 0)
+        val isListed = position >= STEP && !item.video.isAudio && (item.download != null || item.video.isOnPhone || item.video.page.isNotEmpty())
+        Memory.setPosition(item.key, placeToKeep(position, length, isListed))
         if (item.download != null) Memory.setLength(item.key, length)
-        if (isDone) return Memory.forgetFilm(item.key)
-        if (position < STEP || item.video.isAudio || item.download == null && !item.video.isOnPhone && item.video.page.isEmpty()) return
+        // A private one stays off the start screen.
+        if (isDone || item.isPrivate) return Memory.forgetFilm(item.key)
+        if (!isListed) return
         Memory.watched(Memory.Film(item.video.title, item.key, item.download != null, position, length)).forEach { if (!it.isSaved) Pictures.forget(it.key) }
     }
 
@@ -559,24 +749,44 @@ class PlayerActivity : ComponentActivity() {
 
     private fun takePicture() {
         if (item.isPrivate) return
+        val key = item.key
+        copyPicture(720) { picture -> Pictures.keepLater(key, picture) { if (key == item.key) showCover() } }
+    }
+
+    /** The last picture of a video that is over. A new surface, after turning the phone or coming back, would stay black. */
+    private var lastPicture: Bitmap? = null
+
+    /** Held in memory only, so also for a video found in private. */
+    private fun keepLastPicture() = copyPicture(1920) { picture ->
+        if (player.playbackState != Player.STATE_ENDED) return@copyPicture
+        lastPicture = picture
+        view.video.holdPicture(picture)
+    }
+
+    /** What the video shows now, at most [widest] pixels wide. Nothing happens if it shows nothing. */
+    private fun copyPicture(widest: Int, then: (Bitmap) -> Unit) {
         val surface = view.video.videoSurfaceView as? SurfaceView ?: return
         if (surface.width == 0 || surface.height == 0 || player.videoSize.width == 0 || !surface.holder.surface.isValid) return
-        val width = minOf(720, surface.width)
+        val width = minOf(widest, surface.width)
         val picture = Bitmap.createBitmap(width, maxOf(1, width * surface.height / surface.width), Bitmap.Config.ARGB_8888)
-        val key = item.key
-        runCatching { PixelCopy.request(surface, picture, { result -> if (result == PixelCopy.SUCCESS) { Pictures.keep(key, picture); if (item.key == key) showGlow() } }, main) }
+        runCatching { PixelCopy.request(surface, picture, { result -> if (result == PixelCopy.SUCCESS) then(picture) }, main) }
     }
 
     override fun onStart() {
         super.onStart()
-        if (::player.isInitialized) levels.restore()?.let { hint(it, 2000) }
+        if (!::player.isInitialized) return
+        hearOnly(false)
+        levels.restore()?.let(::tellSound)
     }
 
     override fun onPause() {
         super.onPause()
         if (!::player.isInitialized) return
         levels.keep()
-        if (problem == null && player.currentPosition > STEP) takePicture()
+        // The screen behind is drawn again before this one stops, and shows the place.
+        remember()
+        // With the screen going off, the lock screen wants a picture also of a video that has only just begun.
+        if (problem == null && (player.currentPosition > STEP || playsOn && Pictures.of(item.key) == null)) takePicture()
     }
 
     override fun onStop() {
@@ -584,16 +794,36 @@ class PlayerActivity : ComponentActivity() {
         if (!::player.isInitialized) return
         stayHere()
         remember()
-        player.pause()
+        // A second decoder is not kept while nobody can slide.
+        closeFrames()
+        if (!playsOn) return player.pause()
+        // Only the sound is needed now. A picture that nobody sees would empty the battery, and on the internet use data.
+        hearOnly(true)
     }
+
+    /** With the screen off a video goes on as sound, and sound goes on anyway, until it is left with "back" or paused. */
+    private val playsOn get() = Memory.playsScreenOff && !isFinishing && (item.video.isAudio || !getSystemService(PowerManager::class.java).isInteractive)
+
+    private fun hearOnly(on: Boolean) {
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, on).build()
+    }
+
+    private var session: MediaSession? = null
+    private fun closeSession() { session?.let(PlaybackService::close); session = null }
 
     override fun onDestroy() {
         super.onDestroy()
         if (!::player.isInitialized) return
         view.root.removeCallbacks(tick)
         main.removeCallbacks(withdrawOffer)
+        main.removeCallbacks(withdrawSound)
+        if (isFollowing) Downloads.manager.removeListener(saving)
         hand.disable()
+        closeSession()
+        closeFrames()
         player.release()
+        // Unless another video has been handed over meanwhile.
+        if (isFinishing && next === item) next = null
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -617,18 +847,20 @@ class PlayerActivity : ComponentActivity() {
         back.setOnClickListener { goBack() }
         if (!isFull) title.setOnClickListener { title.maxLines = if (title.maxLines == titleLines) 4 else titleLines }
         play.setOnClickListener { togglePlay() }
+        video.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (::player.isInitialized) readySmallWindow() }
         replay.setOnClickListener { player.seekBack(); hideSoon() }
         ahead.setOnClickListener { player.seekForward(); hideSoon() }
         previous.setOnClickListener { item.beside(-1)?.let(::change) }
         this.next.setOnClickListener { item.beside(1)?.let(::change) }
-        upNext.setOnClickListener { item.beside(1)?.let(::change) }
+        upNext.setOnClickListener { upcoming?.let(::change) }
         timer.setOnClickListener { chooseTimer() }
         pip.setOnClickListener { shrink() }
         full?.setOnClickListener { enterFull() }
+        repeat.setOnClickListener { isRepeating = !isRepeating; applyRepeat(); showRepeat(); hint(if (isRepeating) "Repeat is on" else "Repeat is off"); hideSoon() }
         lock?.setOnClickListener { lock(true); showControls(false); hint("Locked") }
         unlock?.setOnClickListener { lock(false); showControls(true) }
         fit?.setOnClickListener { switchFit() }
-        download.setOnClickListener { askForNotifications(); hint("Getting ready to save"); Downloads.add(item.video, item.wish.heightForSaving, item.wish.languages) { if (!isDestroyed) hint(it) } }
+        download.setOnClickListener { tapSave() }
         audio.setOnClickListener { chooseAudio() }
         captions.setOnClickListener { chooseCaptions() }
         quality.setOnClickListener { chooseQuality() }
@@ -640,13 +872,16 @@ class PlayerActivity : ComponentActivity() {
             override fun onProgressChanged(bar: SeekBar, position: Int, isByUser: Boolean) {
                 if (!isByUser) return
                 view.position.text = clock(position.toLong())
+                if (isScrubbing) preview(position.toLong())
                 // The keyboard and a screen reader move the bar without touching it.
                 if (!isScrubbing) { player.seekTo(position.toLong()); hideSoon() }
             }
-            override fun onStopTrackingTouch(bar: SeekBar) { isScrubbing = false; player.seekTo(bar.progress.toLong()); hideSoon() }
+            override fun onStopTrackingTouch(bar: SeekBar) { isScrubbing = false; endPreview(); player.seekTo(bar.progress.toLong()); hideSoon() }
         })
     }
 
+    // A screen reader sends a plain click, which has its own listener. A touch must not click a second time.
+    @SuppressLint("ClickableViewAccessibility")
     private fun connectGestures() {
         var isAdjusting = false
         /** Where a slide sideways leads to, or -1. */
@@ -691,6 +926,7 @@ class PlayerActivity : ComponentActivity() {
                     val by = ((event.x - first.x) / view.touch.width * 90_000).toLong()
                     target = (player.currentPosition + by).coerceIn(0, player.duration)
                     hint((if (by < 0) "−" else "+") + clock(abs(by)) + "  ·  " + clock(target))
+                    preview(target)
                     return true
                 }
                 // In the small picture of the upright layout, slides up and down would mostly happen by accident.
@@ -712,6 +948,7 @@ class PlayerActivity : ComponentActivity() {
             if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
                 if (isAdjusting) levels.keep()
                 isAdjusting = false
+                if (target >= 0) endPreview()
                 if (target >= 0 && event.actionMasked == MotionEvent.ACTION_UP) player.seekTo(target)
                 target = -1
                 if (isFast) { isFast = false; player.setPlaybackSpeed(chosenSpeed); hideHint.run() }
@@ -734,16 +971,58 @@ class PlayerActivity : ComponentActivity() {
         else -> showControls(!view.controls.isVisible)
     }
 
+    // A small picture of the place, while sliding
+
+    private var frames: Frames? = null
+    /** Where the slide is, or -1 while there is none. */
+    private var previewAt = -1L
+    /** Only of a film that is on the phone. A picture of one on the internet would use data. */
+    private val canPreview get() = (item.download != null || item.video.isOnPhone) && !item.video.isAudio && !item.video.live
+
+    private fun preview(position: Long) {
+        if (!canPreview || isInPictureInPictureMode || player.duration <= 0) return
+        val pictures = frames ?: runCatching { openFrames() }.getOrNull()?.also { frames = it } ?: return
+        previewAt = position
+        view.preview.previewTime.text = clock(position)
+        if (view.preview.root.isVisible) view.placePreview(position.toFloat() / player.duration)
+        pictures.want(position)
+    }
+
+    private fun openFrames(): Frames {
+        val download = item.download
+        val sources = DefaultMediaSourceFactory(this)
+        // What was saved is read from the phone only.
+        if (download != null) sources.setDataSourceFactory(Downloads.source(item.video).setUpstreamDataSourceFactory(null))
+        return Frames(this, download?.toMediaItem() ?: MediaItem.fromUri(item.video.url), sources, ::showFrame)
+    }
+
+    private fun showFrame(picture: Bitmap) {
+        if (previewAt < 0 || player.duration <= 0) return
+        view.preview.previewPicture.setImageBitmap(picture)
+        view.showPreview(previewAt.toFloat() / player.duration)
+    }
+
+    private fun endPreview() {
+        previewAt = -1
+        view.preview.root.isVisible = false
+        view.preview.previewPicture.setImageDrawable(null)
+    }
+
+    private fun closeFrames() { frames?.close(); frames = null; if (::view.isInitialized) endPreview() }
+
     private fun togglePlay() {
         stayHere()
-        if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
-        if (player.playWhenReady && player.playbackState != Player.STATE_ENDED) player.pause() else player.play()
+        // Said before going back to the start, after which the player no longer counts as ended.
+        if (player.playbackState == Player.STATE_ENDED) { player.seekTo(0); player.play() }
+        else if (player.playWhenReady) player.pause() else player.play()
     }
 
     private fun showPlaying() {
-        val isPlaying = player.playWhenReady && player.playbackState != Player.STATE_ENDED
-        view.play.setImageResource(if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play)
-        view.play.contentDescription = getString(if (isPlaying) R.string.pause else R.string.play)
+        val isOver = player.playbackState == Player.STATE_ENDED
+        val isPlaying = player.playWhenReady && !isOver
+        view.play.setImageResource(if (isOver) R.drawable.ic_reload else if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play)
+        view.play.contentDescription = getString(if (isOver) R.string.play_again else if (isPlaying) R.string.pause else R.string.play)
+        readySmallWindow()
     }
 
     private fun showControls(visible: Boolean) {
@@ -751,6 +1030,7 @@ class PlayerActivity : ComponentActivity() {
         view.controls.isVisible = show && !isLocked
         view.unlock?.isVisible = show && isLocked
         showOffer()
+        showSoundOffer()
         view.touch.contentDescription = if (view.controls.isVisible) "Hide controls" else getString(R.string.show_controls)
         showBars(!isFull || view.controls.isVisible)
         if (show) { showTime(); hideSoon() }
@@ -783,6 +1063,8 @@ class PlayerActivity : ComponentActivity() {
     private fun clock(time: Long) = Util.getStringForTime(clockText, clockFormat, time).removePrefix("0")
 
     private fun hint(text: String, time: Long = 1200) {
+        // Both belong to the same place.
+        forgetSound()
         view.root.removeCallbacks(hideHint)
         view.hint.text = text
         view.hint.isVisible = true
@@ -790,11 +1072,32 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun shrink() {
+        runCatching { enterPictureInPictureMode(smallWindow()) }.onFailure { hint("Small windows are turned off on this phone") }
+    }
+
+    /** Leaving a film that is playing keeps it in view. A private one stays out of sight, and mere sound needs no window. */
+    private val followsOut get() = !item.isPrivate && !item.video.isAudio && problem == null && player.playWhenReady &&
+        player.playbackState.let { it != Player.STATE_ENDED && it != Player.STATE_IDLE }
+
+    private fun smallWindow(): PictureInPictureParams {
         val size = player.videoSize
         val ratio = if (size.width > 0 && size.height > 0) Rational(size.width, size.height) else Rational(16, 9)
         // Android refuses shapes that are very wide or very tall.
         val safe = if (ratio.toFloat() > 2.39f) Rational(239, 100) else if (ratio.toFloat() < 0.42f) Rational(42, 100) else ratio
-        runCatching { enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(safe).build()) }.onFailure { hint("Small windows are turned off on this phone") }
+        val params = PictureInPictureParams.Builder().setAspectRatio(safe)
+        // Where the picture is now, so that it glides into its window from there.
+        view.video.videoSurfaceView?.let { surface -> Rect().takeIf { surface.getGlobalVisibleRect(it) }?.let(params::setSourceRectHint) }
+        if (Build.VERSION.SDK_INT >= 31) params.setAutoEnterEnabled(followsOut)
+        return params.build()
+    }
+
+    /** From Android 12 on, the phone opens the window by itself, so it has to know beforehand. */
+    private fun readySmallWindow() { runCatching { setPictureInPictureParams(smallWindow()) } }
+
+    /** Before Android 12, the app opens it when the user leaves. */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT < 31 && ::player.isInitialized && followsOut) shrink()
     }
 
     // Language, subtitles, quality and speed
@@ -826,7 +1129,9 @@ class PlayerActivity : ComponentActivity() {
             }
         }
         label(view.audio, "Language", audio.firstOrNull { it.isSelected }?.let { trackName(it, "Original") } ?: "Original", audio.size > 1, isShown = segments.isEmpty())
-        label(view.captions, "Subtitles", captions.firstOrNull { it.isSelected }?.let { trackName(it, "On") } ?: if (isFull) "Subtitles" else "Off", !item.video.live)
+        val written = captions.firstOrNull { it.isSelected }?.let { trackName(it, "On") }
+        // Over the film there is only room for one word, so "off" is the name of the button there. A screen reader still hears "off".
+        label(view.captions, "Subtitles", written ?: "Off", !item.video.live, short = written ?: "Subtitles")
         label(view.quality, "Quality", qualityLabel(), heights().size > 1)
         label(view.speed, "Speed", speedName(chosenSpeed), true)
         showTimer()
@@ -834,20 +1139,21 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /** Upright, every choice keeps its place and is dimmed when there is only one. Over the film, it leaves. */
-    private fun label(button: TextView, name: String, value: String, isChoice: Boolean, isShown: Boolean = true) {
+    private fun label(button: TextView, name: String, value: String, isChoice: Boolean, isShown: Boolean = true, /** What stands on the button over the film. */ short: String = value) {
         button.isVisible = isShown && (isChoice || !isFull)
         button.isEnabled = isChoice
         button.alpha = if (isChoice) 1f else 0.6f
         button.contentDescription = "$name: $value"
-        button.text = if (isFull) value else nameAndValue(button.context, name, value)
+        button.text = if (isFull) short else nameAndValue(button.context, name, value)
     }
 
-    private fun showTimer() = label(view.timer, "Timer", timerName(), true)
+    private fun showTimer() = timerName().let { label(view.timer, "Timer", it, true, short = if (isTimerAtEnd || stopAt > 0) it else "Timer") }
 
     /** Keeps the controls and the full screen steady while a list is open. */
-    private fun choose(title: String, note: String = "", rows: (close: () -> Unit) -> List<Row>) {
+    private fun choose(title: String, note: String = "", above: View? = null, rows: (close: () -> Unit) -> List<Row>) {
         keepControls()
         val sheet = Sheet(this, title, note)
+        above?.let(sheet::add)
         sheet.onClose { showBars(!isFull || view.controls.isVisible); hideSoon() }.show(rows(sheet::close))
     }
 
@@ -868,12 +1174,29 @@ class PlayerActivity : ComponentActivity() {
             .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, if (quality == AUTO) (0 until group.length).toList() else listOf(best(group)))).build()
     }
 
-    private fun chooseCaptions() = choose("Subtitles") { close ->
+    private fun showCaptionSize() {
+        val shown = view.video.subtitleView ?: return
+        val size = Memory.captionSize
+        // "Normal" is what the phone's own caption settings say, and keeps the sizes that a subtitle file brings.
+        shown.setApplyEmbeddedFontSizes(size == Memory.CaptionSize.NORMAL)
+        if (size == Memory.CaptionSize.NORMAL) shown.setUserDefaultTextSize()
+        else shown.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * size.scale * (getSystemService(CaptioningManager::class.java)?.fontScale ?: 1f))
+    }
+
+    /** The sizes, once there are subtitles to give a size to. */
+    private fun captionSizes(): View? {
+        if (groups(C.TRACK_TYPE_TEXT).isEmpty()) return null
+        val sizes = SubtitleSizeBinding.inflate(layoutInflater)
+        showChoiceLine(sizes.sizes, Memory.CaptionSize.entries, Memory.captionSize, { it.title }) { Memory.captionSize = it; showCaptionSize() }
+        return sizes.root
+    }
+
+    private fun chooseCaptions() = choose("Subtitles", above = captionSizes()) { close ->
         val list = groups(C.TRACK_TYPE_TEXT)
         listOf(Row("Off", isChosen = list.none { it.isSelected }, onClick = {
             close()
             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
-        }), Row(getString(R.string.open_subtitles), "SRT, VTT, ASS or TTML", R.drawable.ic_folder, onClick = { close(); runCatching { subtitlePicker.launch(arrayOf("*/*")) }.onFailure { hint("This phone has no app to pick a file with", 3000) } })) + list.mapIndexed { index, group ->
+        }), Row(getString(R.string.open_subtitles), "SRT, VTT, ASS or TTML", R.drawable.ic_folder, onClick = { close(); player.pause(); runCatching { subtitlePicker.launch(arrayOf("*/*")) }.onFailure { hint("This phone has no app to pick a file with", 3000) } })) + list.mapIndexed { index, group ->
             Row(trackName(group, "Subtitles ${index + 1}"), isChosen = group.isSelected, onClick = {
                 close()
                 player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
@@ -924,14 +1247,14 @@ class PlayerActivity : ComponentActivity() {
 
     private fun qualityLabel(): String {
         val height = if (quality > 0) quality else heights().firstOrNull() ?: player.videoSize.height
-        return if (quality == AUTO) "Auto" else if (height > 0) "${height}p" else "Original"
+        return if (quality == AUTO) "Auto" else if (height > 0) "${sharpness(height)}p" else "Original"
     }
 
     private fun chooseQuality() = choose("Quality", "Original always keeps the full quality." + if (item.video.kind == "file") "" else " Auto lowers it when your connection is slow.") { close ->
         val heights = heights()
         fun row(height: Int, detail: String = "") = Row(Options.qualityName(height), detail, isChosen = height == quality, onClick = { close(); pickQuality(height) })
         val auto = if (item.video.kind == "file") emptyList() else listOf(row(AUTO, if (quality == AUTO && player.videoSize.height > 0) "Now ${player.videoSize.height}p" else ""))
-        listOf(row(ORIGINAL, "${heights.first()}p")) + heights.drop(1).map { row(it) } + auto
+        listOf(row(ORIGINAL, "${sharpness(heights.first())}p")) + heights.drop(1).map { row(it) } + auto
     }
 
 
@@ -980,6 +1303,50 @@ fun PlayerBinding.fitUpright(space: Insets) {
     panel?.updatePadding(top = dp(if (isShort) 6 else 8), bottom = space.bottom + dp(if (isShort) 8 else 14))
 }
 
+/**
+ * Puts the small picture in its place and, when it was not there, lets it grow out of the bar. The place is set first and no
+ * animation moves it afterwards: one that did would win against the place, and show it at the top of the screen.
+ */
+fun PlayerBinding.showPreview(part: Float) {
+    val card = preview.root
+    val isNew = !card.isVisible
+    card.isVisible = true
+    placePreview(part)
+    if (!isNew) return
+    card.animate().cancel()
+    card.pivotX = card.measuredWidth / 2f
+    card.pivotY = card.measuredHeight.toFloat()
+    card.alpha = 0f
+    card.scaleX = 0.9f
+    card.scaleY = 0.9f
+    card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(140).setInterpolator(DecelerateInterpolator())
+}
+
+/** Above the bar, over the place that [part] of it stands for. Without the bar in view, in the lower middle of the film. */
+fun PlayerBinding.placePreview(part: Float) {
+    val card = preview.root
+    if (card.width == 0) card.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+    val width = card.width.takeIf { it > 0 } ?: card.measuredWidth
+    val height = card.height.takeIf { it > 0 } ?: card.measuredHeight
+    val edge = 8 * root.resources.displayMetrics.density
+    if (!time.isShown) {
+        card.x = (root.width - width) / 2f
+        card.y = root.height * 0.72f - height
+        return
+    }
+    val bar = IntArray(2).also(time::getLocationInWindow)
+    val all = IntArray(2).also(root::getLocationInWindow)
+    val thumb = bar[0] - all[0] + time.paddingLeft + (time.width - time.paddingLeft - time.paddingRight) * part.coerceIn(0f, 1f)
+    card.x = (thumb - width / 2f).coerceIn(edge, maxOf(edge, root.width - width - edge))
+    card.y = maxOf(edge, bar[1] - all[1] - height - edge / 2)
+}
+
+/**
+ * Where a video goes on the next time, or 0 for the beginning. A film that stands on the start screen ([isListed]) keeps its place from the
+ * moment it gets there, or "Continue" would start it over. Anything else starts afresh after a quick look. So does one that was as good as finished.
+ */
+fun placeToKeep(position: Long, length: Long, isListed: Boolean): Long = if (position < length * 95 / 100 && (isListed || position > 30_000)) position else 0
+
 /** "English" with a small "Language" above it. */
 fun nameAndValue(context: Context, name: String, value: String): CharSequence = buildSpannedString {
     inSpans(ForegroundColorSpan(context.getColor(R.color.soft)), RelativeSizeSpan(0.92f)) { append(name) }
@@ -1005,3 +1372,20 @@ private class WithSubtitles(private val film: DataSource, private val phone: Dat
     override fun close() = used.close()
     override fun addTransferListener(listener: TransferListener) { film.addTransferListener(listener); phone.addTransferListener(listener) }
 }
+
+/** Lays [picture] over the video, above the black that a new surface starts with. Null takes it away. */
+internal fun PlayerView.holdPicture(picture: Bitmap?) {
+    val frame = findViewById<ViewGroup>(androidx.media3.ui.R.id.exo_content_frame)
+    val held = frame.findViewWithTag<ImageView>(HELD_PICTURE)
+    if (picture == null) { held?.let(frame::removeView); return }
+    val over = held ?: ImageView(context).also {
+        it.tag = HELD_PICTURE
+        it.scaleType = ImageView.ScaleType.FIT_XY
+        it.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        val black = frame.indexOfChild(findViewById(androidx.media3.ui.R.id.exo_shutter))
+        frame.addView(it, black + 1, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+    over.setImageBitmap(picture)
+}
+
+private const val HELD_PICTURE = "held picture"

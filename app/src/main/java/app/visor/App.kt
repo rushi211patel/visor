@@ -72,6 +72,30 @@ object Memory {
     fun copy(of: String): String? = positions.getString("copy $of", null)
     fun setCopy(of: String, place: String?) = positions.edit { if (place == null) remove("copy $of") else putString("copy $of", place) }
 
+    /** The name that the user gave a saved video, or null while it has its own. */
+    fun name(of: String): String? = positions.getString("name $of", null)
+    fun setName(of: String, name: String?) = positions.edit { if (name.isNullOrBlank()) remove("name $of") else putString("name $of", name) }
+
+    /** Whether a video goes on as sound when the screen goes off. */
+    var playsScreenOff: Boolean
+        get() = store.getBoolean("screen_off", true)
+        set(value) = store.edit { putBoolean("screen_off", value) }
+
+    /** Whether saving a large video on mobile data is asked about first. */
+    var asksOnData: Boolean
+        get() = store.getBoolean("asks_on_data", true)
+        set(value) = store.edit { putBoolean("asks_on_data", value) }
+
+    /** Whether this download may go on over mobile data: the user started it there, or said to. */
+    fun mayUseData(of: String): Boolean = positions.getBoolean("data $of", false)
+    fun setMayUseData(of: String, on: Boolean) = positions.edit { if (on) putBoolean("data $of", true) else remove("data $of") }
+
+    /** How large subtitles are drawn, against the size that the phone's own caption settings give. */
+    enum class CaptionSize(val title: String, val scale: Float) { SMALL("Small", 0.75f), NORMAL("Normal", 1f), LARGE("Large", 1.35f), HUGE("Huge", 1.75f) }
+    var captionSize: CaptionSize
+        get() = CaptionSize.entries.getOrElse(store.getInt("captions", CaptionSize.NORMAL.ordinal)) { CaptionSize.NORMAL }
+        set(value) = store.edit { putInt("captions", value.ordinal) }
+
     var audioLanguage: String?
         get() = store.getString("audio", null)
         set(value) = store.edit { putString("audio", value) }
@@ -90,6 +114,16 @@ object Memory {
     var order: PhoneVideos.Order
         get() = PhoneVideos.Order.entries.getOrElse(store.getInt("order", 0)) { PhoneVideos.Order.NEWEST }
         set(value) = store.edit { putInt("order", value.ordinal) }
+
+    /** The order of the saved videos, chosen apart from the one for the videos on the phone. */
+    var savedOrder: PhoneVideos.Order
+        get() = PhoneVideos.Order.entries.getOrElse(store.getInt("saved_order", 0)) { PhoneVideos.Order.NEWEST }
+        set(value) = store.edit { putInt("saved_order", value.ordinal) }
+
+    /** DuckDuckGo until another is chosen, as it does not keep who searched for what. */
+    var searchEngine: SearchEngine
+        get() = SearchEngine.entries.getOrElse(store.getInt("search", 0)) { SearchEngine.DUCKDUCKGO }
+        set(value) = store.edit { putInt("search", value.ordinal) }
 
     /** Whether every website opens as on a computer. */
     var allDesktop: Boolean
@@ -151,7 +185,13 @@ object Memory {
         return list.drop(FILMS_KEPT)
     }
 
+    /** The same film under another name, in the same place. */
+    fun renameFilm(key: String, title: String) { if (films.any { it.key == key }) films = films.map { if (it.key == key) it.copy(title = title) else it } }
+
     fun forgetFilm(key: String) { if (films.any { it.key == key }) films = films.filter { it.key != key } }
+
+    /** What the address field may offer. A private tab shows none of the history, as its start screen shows none. */
+    fun suggestions(isPrivate: Boolean): List<Visit> = if (isPrivate) emptyList() else visits
 
     fun visited(url: String, title: String) {
         if (!url.startsWith("http") || Address.isSearch(url)) return
@@ -183,7 +223,7 @@ object Memory {
         visits = emptyList()
         films = emptyList()
         store.edit { remove("desktop_others") }
-        positions.edit { positions.all.keys.filter { !it.startsWith("length ") && !it.startsWith("trouble ") && !it.startsWith("copy ") }.forEach(::remove) }
+        positions.edit { positions.all.keys.filter { !it.startsWith("length ") && !it.startsWith("trouble ") && !it.startsWith("copy ") && !it.startsWith("name ") }.forEach(::remove) }
     }
 
     /** These lists are looked at with every letter that is typed, so they are read from the phone only once. */

@@ -3,5 +3,4 @@
     <bool name="is_light">false</bool>
     <style name="Base" parent="android:Theme.Material.NoActionBar" />
     <style name="Base.Sheet" parent="android:Theme.Material.Dialog.NoActionBar" />
-    <style name="Base.Question" parent="android:Theme.Material.Dialog.Alert" />
 </resources>

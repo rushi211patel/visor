@@ -5,25 +5,21 @@
         <TextView android:id="@+id/title" style="@style/Text.Screen" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp" android:gravity="center_vertical" android:paddingHorizontal="22dp" android:textFontWeight="800" android:accessibilityHeading="true" />
         <LinearLayout android:id="@+id/count_card" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="@dimen/gutter" android:layout_marginTop="12dp" android:minHeight="128dp" android:gravity="center_vertical" android:paddingHorizontal="22dp" android:paddingVertical="18dp">
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingEnd="12dp">
-                <TextView android:id="@+id/count" android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/urbanist" android:textFontWeight="800" android:includeFontPadding="false" android:textSize="52dp" android:maxLines="1" />
+                <TextView android:id="@+id/count" android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/urbanist" android:textFontWeight="800" android:includeFontPadding="false" android:textSize="52sp" android:maxLines="1" />
                 <TextView android:id="@+id/detail" style="@style/Text.Body" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:textFontWeight="700" android:maxLines="4" />
             </LinearLayout>
             <ImageView android:id="@+id/shield_sign" android:layout_width="64dp" android:layout_height="64dp" android:padding="17dp" android:src="@drawable/ic_shield" android:importantForAccessibility="no" />
         </LinearLayout>
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="@dimen/gutter" android:layout_marginTop="14dp" android:orientation="vertical" android:background="@drawable/card_flat" android:clipToOutline="true">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="@dimen/gutter" android:layout_marginTop="14dp" android:orientation="vertical" android:background="@drawable/card_flat" android:clipToOutline="true" android:paddingVertical="6dp">
             <Switch android:id="@+id/ads" style="@style/Rule" android:text="@string/rule_ads" />
-            <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginHorizontal="18dp" android:background="@color/line" />
             <Switch android:id="@+id/popups" style="@style/Rule" android:text="@string/rule_popups" />
-            <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginHorizontal="18dp" android:background="@color/line" />
             <Switch android:id="@+id/danger" style="@style/Rule" android:text="@string/rule_danger" />
-            <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginHorizontal="18dp" android:background="@color/line" />
             <Switch android:id="@+id/follow" style="@style/Rule" android:text="@string/rule_follow" />
-            <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginHorizontal="18dp" android:background="@color/line" />
             <Switch android:id="@+id/always_private" style="@style/Rule" android:text="@string/rule_private" />
         </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="@dimen/gutter" android:layout_marginTop="14dp" android:layout_marginBottom="6dp" android:baselineAligned="false">
             <FrameLayout android:id="@+id/allow" android:layout_width="0dp" android:layout_height="56dp" android:layout_weight="1" android:layout_marginEnd="10dp" android:background="@drawable/pill_card" android:stateListAnimator="@animator/press">
-                <TextView style="@style/Label" android:textSize="15sp" android:text="@string/allow_ads" />
+                <TextView android:id="@+id/allow_text" style="@style/Label" android:textSize="15sp" android:text="@string/allow_ads" />
             </FrameLayout>
             <FrameLayout android:id="@+id/forget" android:layout_width="0dp" android:layout_height="56dp" android:layout_weight="1" android:background="@drawable/pill_card" android:stateListAnimator="@animator/press">
                 <TextView style="@style/Label" android:textSize="15sp" android:drawableStart="@drawable/ic_delete" android:text="@string/clear_history" />

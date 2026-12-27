@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The white pill, filling from the start as something is saved: its level is the part done, up to 10000. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#1F000000">
+    <item><shape><solid android:color="@color/white" /><corners android:radius="@dimen/radius_full" /></shape></item>
+    <item android:id="@+id/water"><clip android:clipOrientation="horizontal" android:gravity="start"><shape><solid android:color="@color/white_fill" /><corners android:radius="@dimen/radius_full" /></shape></clip></item>
+    <item android:id="@android:id/mask"><shape><solid android:color="@color/white" /><corners android:radius="@dimen/radius_full" /></shape></item>
+</ripple>

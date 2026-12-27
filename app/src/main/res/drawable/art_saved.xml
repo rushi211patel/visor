@@ -1,8 +1,10 @@
 <!-- For a list of saved videos that is still empty: a film with an arrow into the phone. In the colours of the theme. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="180dp" android:height="136dp" android:viewportWidth="180" android:viewportHeight="136">
-    <path android:fillColor="@color/accent" android:fillAlpha="0.11" android:pathData="M4 72a86 60 0 1 0 172 0a86 60 0 1 0-172 0z" />
-    <path android:fillColor="@color/card" android:strokeColor="@color/line" android:strokeWidth="2" android:pathData="M52 24h76a18 18 0 0 1 18 18v42a18 18 0 0 1-18 18H52a18 18 0 0 1-18-18V42a18 18 0 0 1 18-18z" />
-    <path android:fillColor="@color/text" android:pathData="M80 48l26 15-26 15z" />
-    <path android:fillColor="@color/accent" android:pathData="M118 100a24 24 0 1 0 48 0a24 24 0 1 0-48 0z" />
-    <path android:strokeColor="@color/on_accent" android:strokeWidth="4" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M142 89v19M134 101l8 8 8-8" />
+    <!-- Without a backdrop, moved so that the drawing itself sits in the middle. -->
+    <group android:translateX="-10" android:translateY="-6">
+        <path android:fillColor="@color/card" android:strokeColor="@color/line" android:strokeWidth="2" android:pathData="M52 24h76a18 18 0 0 1 18 18v42a18 18 0 0 1-18 18H52a18 18 0 0 1-18-18V42a18 18 0 0 1 18-18z" />
+        <path android:fillColor="@color/text" android:pathData="M80 48l26 15-26 15z" />
+        <path android:fillColor="@color/accent" android:pathData="M118 100a24 24 0 1 0 48 0a24 24 0 1 0-48 0z" />
+        <path android:strokeColor="@color/on_accent" android:strokeWidth="4" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M142 89v19M134 101l8 8 8-8" />
+    </group>
 </vector>

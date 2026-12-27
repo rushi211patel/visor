@@ -7,11 +7,13 @@ import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
 import android.text.Layout
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityManager
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.core.view.ViewCompat
@@ -114,7 +116,11 @@ class Rows(private val asCards: Boolean = false) : ListAdapter<Row, RecyclerView
 
 /** A row that stands for itself on the background, [edge] pixels from the sides of the screen. */
 fun View.asCard(edge: Int) {
+    val start = paddingStart
+    val end = paddingEnd
     setBackgroundResource(R.drawable.card_row)
+    // The gap that the background leaves above and below must not take away the room at the sides.
+    setPaddingRelative(start, paddingTop, end, paddingBottom)
     updateLayoutParams<ViewGroup.MarginLayoutParams> { marginStart = edge; marginEnd = edge }
 }
 
@@ -137,7 +143,8 @@ fun RowBinding.fill(row: Row) {
     // Colour alone would not show everyone which choice is in use, so it also gets a check mark.
     action.isVisible = hasAction || row.isChosen
     action.setImageResource(if (hasAction) row.action else R.drawable.ic_check)
-    action.imageTintList = ColorStateList.valueOf(root.context.getColor(if (hasAction) R.color.soft else R.color.text))
+    action.isActivated = row.isChosen && !hasAction
+    action.imageTintList = ColorStateList.valueOf(root.context.getColor(if (hasAction) R.color.soft else R.color.on_accent))
     action.contentDescription = row.actionLabel
     action.importantForAccessibility = if (hasAction) View.IMPORTANT_FOR_ACCESSIBILITY_YES else View.IMPORTANT_FOR_ACCESSIBILITY_NO
     action.setOnClickListener { row.onAction() }
@@ -173,8 +180,10 @@ fun TextView.squeezeToFit() {
     // Not in the middle of a layout, and only once for several changes.
     val main = Handler(Looper.getMainLooper())
     fun fitSoon() { main.removeCallbacks(fit); main.post(fit) }
+    // This also runs after new words, whenever the view is as wide as they are.
     addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fitSoon() }
-    doAfterTextChanged { fitSoon() }
+    // Watching the words makes Android treat them as typed text, and typed text is never cut at its start, as an address has to be.
+    if (ellipsize != TextUtils.TruncateAt.START) doAfterTextChanged { fitSoon() }
 }
 
 /** An address as people read it. What is not encrypted keeps its "http". */
@@ -193,6 +202,10 @@ class Sheet(private val activity: Activity, title: String, note: String = "") {
     private val view = SheetBinding.inflate(activity.layoutInflater)
     private val rows = view.list.showRows()
     val isOpen get() = dialog.isShowing
+    private val screen = (activity as? ComponentActivity)?.lifecycle
+    /** The screen may be built anew, for example when the phone turns dark in the evening. */
+    private val goesWithScreen = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_DESTROY) dialog.dismiss() }
+    private var closed = {}
 
     init {
         view.title.text = title
@@ -207,13 +220,26 @@ class Sheet(private val activity: Activity, title: String, note: String = "") {
             setWindowAnimations(R.style.SheetMotion)
             setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         }
-        // The screen may be built anew, for example when the phone turns dark in the evening.
-        (activity as? ComponentActivity)?.lifecycle?.addObserver(LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_DESTROY) dialog.dismiss() })
+        // The screen keeps watch over a sheet only while it is open, or every sheet ever shown would stay in memory.
+        dialog.setOnShowListener { screen?.addObserver(goesWithScreen) }
+        dialog.setOnDismissListener { screen?.removeObserver(goesWithScreen); closed() }
         ViewCompat.setOnApplyWindowInsetsListener(view.root) { root, insets ->
             val edge = (8 * activity.resources.displayMetrics.density).toInt()
             root.setPadding(edge, edge, edge, edge + insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime()).bottom)
             insets
         }
+    }
+
+    private val withdraw = Runnable { view.removed.isVisible = false }
+
+    /** Says what was just removed from the list, with a way back, for as long as such a message stays on a screen. */
+    fun offerUndo(text: String, undo: () -> Unit) {
+        view.removed.removeCallbacks(withdraw)
+        view.removedText.text = text
+        view.removedUndo.setOnClickListener { view.removed.removeCallbacks(withdraw); withdraw.run(); undo() }
+        view.removed.isVisible = true
+        val time = activity.getSystemService(AccessibilityManager::class.java).getRecommendedTimeoutMillis(7000, AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS)
+        view.removed.postDelayed(withdraw, time.toLong())
     }
 
     fun setNote(note: String) {
@@ -287,7 +313,10 @@ class Sheet(private val activity: Activity, title: String, note: String = "") {
         return this
     }
 
-    fun onClose(action: () -> Unit): Sheet { dialog.setOnDismissListener { action() }; return this }
+    fun onClose(action: () -> Unit): Sheet { closed = action; return this }
+
+    /** Brings the row at [index] into view, such as the choice in use far down a long list. */
+    fun reveal(index: Int) { if (index > 0) view.list.post { view.list.scrollToPosition(index) } }
 
     fun close() = dialog.dismiss()
 }

@@ -2,5 +2,5 @@
 <!-- A few of the user's websites in one line, where a screen would have nothing else to offer. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
     <TextView style="@style/Section" android:text="@string/your_websites" />
-    <LinearLayout android:id="@+id/line" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingHorizontal="12dp" android:baselineAligned="false" />
+    <LinearLayout android:id="@+id/line" android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingHorizontal="12dp" android:baselineAligned="false" />
 </LinearLayout>

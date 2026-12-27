@@ -36,6 +36,16 @@ class PlayerTest {
         shadowOf(get().mainLooper).idle()
     }
 
+    @Test fun `a film lies on black, and only sound without a picture gets a light`() {
+        fun light(of: Video): Int {
+            PlayerActivity.open(Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).get(), PlayerActivity.Item(of, null))
+            val screen = Robolectric.buildActivity(PlayerActivity::class.java).setup()
+            return screen.get().findViewById<View>(R.id.glow).visibility.also { screen.pause().stop().destroy() }
+        }
+        assertEquals(View.GONE, light(video))
+        assertEquals(View.VISIBLE, light(video.copy(type = "audio/mpeg")))
+    }
+
     @Test fun `the layout follows the phone and nothing is lost on the way`() {
         val screen = open()
         val activity = screen.get()
@@ -53,6 +63,108 @@ class PlayerTest {
         activity.has(R.id.back)!!.performClick()
         assertTrue(activity.isFinishing)
         screen.pause().stop().destroy()
+    }
+
+    @Test fun `a screen that is built anew goes on with its video, and a closed one keeps nothing`() {
+        val second = video.copy(url = "file:///second.mp4", title = "Second")
+        val items = listOf(PlayerActivity.Item(video, null), PlayerActivity.Item(second, null, isPrivate = true)).onEach { item -> item.list = emptyList() }
+        items.forEach { it.list = items }
+        PlayerActivity.open(Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).get(), items.first())
+        val screen = Robolectric.buildActivity(PlayerActivity::class.java).setup()
+        fun title() = screen.get().findViewById<android.widget.TextView>(R.id.title).text.toString()
+        screen.get().has(R.id.next)!!.performClick()
+        assertEquals("Second", title())
+        // As after a change of the text size or of the language.
+        screen.recreate()
+        assertEquals("Second", title())
+        screen.get().finish()
+        screen.pause().stop().destroy()
+        assertTrue("The private video is still held", Robolectric.buildActivity(PlayerActivity::class.java).create().get().isFinishing)
+    }
+
+    @Test @Config(sdk = [29]) fun `before Android 13, a private video stays out of the list of open apps`() {
+        fun isKeptOut(isPrivate: Boolean): Boolean {
+            PlayerActivity.open(Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).get(), PlayerActivity.Item(video, null, isPrivate = isPrivate))
+            val screen = Robolectric.buildActivity(PlayerActivity::class.java).setup()
+            return (screen.get().window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_SECURE != 0).also { screen.get().finish(); screen.pause().stop().destroy() }
+        }
+        assertEquals(listOf(true, false), listOf(isKeptOut(true), isKeptOut(false)))
+    }
+
+    @Test fun `a still is written beside the screen's thread, is there afterwards, and goes when forgotten`() {
+        val picture = android.graphics.Bitmap.createBitmap(64, 36, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.WHITE) }
+        var toldOn: android.os.Looper? = null
+        Pictures.keepLater("a film", picture) { toldOn = android.os.Looper.myLooper() }
+        val end = System.currentTimeMillis() + 10_000
+        while (toldOn == null && System.currentTimeMillis() < end) { shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(5) }
+        assertEquals(android.os.Looper.getMainLooper(), toldOn)
+        assertNotNull(Pictures.of("a film"))
+        Pictures.forget("a film")
+        assertNull(Pictures.of("a film"))
+    }
+
+    @Test fun `a closed sheet leaves nothing behind on the screen it was on`() {
+        val screen = open()
+        val activity = screen.get()
+        val watchers = activity.lifecycle as androidx.lifecycle.LifecycleRegistry
+        val before = watchers.observerCount
+        var closed = 0
+        repeat(5) {
+            Sheet(activity, "A sheet").onClose { closed++ }.show(emptyList()).close()
+            shadowOf(activity.mainLooper).idle()
+        }
+        assertEquals(before, watchers.observerCount)
+        assertEquals(5, closed)
+        screen.pause().stop().destroy()
+    }
+
+    @Test fun `over a silent phone the player offers the sound of before, upright and sideways`() {
+        Memory.keepsLevels = false
+        Memory.keepsLevels = true
+        Memory.setVolume(false, 0.6f)
+        val sound = RuntimeEnvironment.getApplication().getSystemService(android.media.AudioManager::class.java)
+        sound.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 0, 0)
+        val screen = open()
+        val activity = screen.get()
+        fun volume() = sound.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
+        assertEquals(0, volume())
+        assertEquals(true, activity.has(R.id.sound)!!.isVisible)
+        screen.turn("w860dp-h411dp-land")
+        assertEquals(true, activity.has(R.id.sound)!!.isVisible)
+        activity.has(R.id.sound)!!.performClick()
+        assertEquals(Math.round(0.6f * sound.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)), volume())
+        assertEquals(false, activity.has(R.id.sound)!!.isVisible)
+        screen.pause().stop().destroy()
+    }
+
+    @Test fun `the save button tells where saving this video stands`() {
+        fun words(state: Int, percent: Float, stopReason: Int = 0): Pair<String, Int> {
+            val request = androidx.media3.exoplayer.offline.DownloadRequest.Builder("x", android.net.Uri.parse(video.url)).setData(video.toBytes()).build()
+            val progress = androidx.media3.exoplayer.offline.DownloadProgress().apply { percentDownloaded = percent }
+            (Downloads.manager.downloadIndex as androidx.media3.exoplayer.offline.WritableDownloadIndex).putDownload(
+                androidx.media3.exoplayer.offline.Download(request, state, 0, 0, 100, stopReason, androidx.media3.exoplayer.offline.Download.FAILURE_REASON_NONE, progress))
+            val screen = open()
+            val button = screen.get().has(R.id.download)!!
+            val told = screen.get().findViewById<android.widget.TextView>(R.id.download_label).text.toString() to button.background.level
+            assertEquals(told.first, button.contentDescription.toString())
+            screen.pause().stop().destroy()
+            return told
+        }
+        val download = androidx.media3.exoplayer.offline.Download.STATE_STOPPED
+        assertEquals("Paused at 42% · Continue" to 4200, words(download, 42f, PAUSED_BY_USER))
+        assertEquals("Saved" to 0, words(androidx.media3.exoplayer.offline.Download.STATE_COMPLETED, 100f))
+    }
+
+    @Test fun `looking for stills does not read them all into memory`() {
+        val saved = Video("https://a.example/film.mp4", "file", title = "Film")
+        val request = androidx.media3.exoplayer.offline.DownloadRequest.Builder("with a still", android.net.Uri.parse(saved.url)).setData(saved.toBytes()).build()
+        Memory.setLength("with a still", 60_000)
+        Pictures.keep("with a still", android.graphics.Bitmap.createBitmap(16, 9, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.GRAY) })
+        Pictures.prepare(androidx.media3.exoplayer.offline.Download(request, androidx.media3.exoplayer.offline.Download.STATE_COMPLETED, 0, 0, 10, 0, 0)) {}
+        @Suppress("UNCHECKED_CAST")
+        val inMemory = Pictures.javaClass.getDeclaredField("loaded").apply { isAccessible = true }.get(null) as android.util.LruCache<String, android.graphics.Bitmap>
+        assertNull("The still was read, only to see that it is there", inMemory.get("with a still"))
+        assertNotNull(Pictures.of("with a still"))
     }
 
     @Test fun `a locked screen has only its unlock button and does not turn`() {

@@ -15,7 +15,6 @@
 
     <style name="Base" parent="android:Theme.Material.Light.NoActionBar" />
     <style name="Base.Sheet" parent="android:Theme.Material.Light.Dialog.NoActionBar" />
-    <style name="Base.Question" parent="android:Theme.Material.Light.Dialog.Alert" />
 
     <style name="Theme.Visor" parent="Base">
         <item name="android:windowBackground">@color/background</item>
@@ -31,7 +30,6 @@
         <item name="android:textColorHighlight">@color/glow</item>
         <item name="android:colorBackgroundFloating">@color/card</item>
         <item name="android:fontFamily">@font/urbanist</item>
-        <item name="android:alertDialogTheme">@style/Theme.Visor.Question</item>
     </style>
     <style name="Theme.Visor.Sheet" parent="Base.Sheet">
         <item name="android:windowBackground">@android:color/transparent</item>
@@ -42,14 +40,6 @@
         <item name="android:fontFamily">@font/urbanist</item>
         <item name="android:textColorPrimary">@color/text</item>
         <item name="android:textColorHighlight">@color/glow</item>
-    </style>
-    <!-- Android's own questions, such as a website asking something, in the same look. -->
-    <style name="Theme.Visor.Question" parent="Base.Question">
-        <item name="android:windowBackground">@drawable/question</item>
-        <item name="android:colorAccent">@color/accent_text</item>
-        <item name="android:fontFamily">@font/urbanist</item>
-        <item name="android:textColorPrimary">@color/text</item>
-        <item name="android:textColorSecondary">@color/soft</item>
     </style>
     <style name="SheetMotion">
         <item name="android:windowEnterAnimation">@anim/sheet_in</item>

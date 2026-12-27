@@ -1,13 +1,21 @@
 package app.visor
 
+import android.content.res.ColorStateList
+import android.graphics.Bitmap
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.net.Uri
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
+import androidx.core.view.setPadding
 import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
 import app.visor.History.Companion.toRow
 import app.visor.databinding.HomeBinding
 import app.visor.databinding.HomeFilmBinding
@@ -22,16 +30,35 @@ fun WebsitesBinding.showSites(sites: List<Memory.Visit>, open: (url: String) -> 
     line.removeAllViews()
     sites.take(4).forEach { site ->
         val tile = SiteBinding.inflate(LayoutInflater.from(line.context), line, true)
-        tile.letters.text = Home.letters(site.title)
-        tile.icon.isVisible = false
         tile.name.text = site.title
         tile.name.squeezeToFit()
-        tile.tile.background = SiteColour.circle(line.context, SiteColour.of(site.url))
+        tile.showSite(site)
         tile.tile.contentDescription = site.title
         tile.name.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         listOf(tile.tile, tile.root).forEach { it.setOnClickListener { open(site.url) } }
         tile.root.isFocusable = false
     }
+}
+
+/** A website's own picture on a light circle, once it has been visited. Until then its letters, on its colour. */
+fun SiteBinding.showSite(site: Memory.Visit) {
+    val context = root.context
+    val picture = SiteIcons.of(site.url)
+    letters.text = if (picture == null) Home.letters(site.title) else ""
+    letters.isVisible = picture == null
+    icon.isVisible = picture != null
+    if (picture == null) {
+        tile.background = SiteColour.circle(context, SiteColour.of(site.url))
+        return
+    }
+    val density = context.resources.displayMetrics.density
+    tile.background = RippleDrawable(ColorStateList.valueOf(context.getColor(R.color.ripple)), GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(context.getColor(R.color.site_ground)) }, null)
+    icon.updateLayoutParams { width = (32 * density).toInt(); height = width }
+    icon.imageTintList = null
+    icon.setImageBitmap(picture)
+    // Square pictures get soft corners, as the rest of the app has.
+    icon.background = GradientDrawable().apply { cornerRadius = 8 * density; setColor(0) }
+    icon.clipToOutline = true
 }
 
 /** The start screen: the films to continue, the user's websites and the pages visited lately. */
@@ -56,7 +83,7 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
     }
 
     private val visits = view.visits.showRows(asCards = true)
-    private var shownSites: Pair<List<Memory.Visit>, Int>? = null
+    private var shownSites: Triple<List<Memory.Visit>, Int, List<Bitmap?>>? = null
     private var shownFilms: List<Pair<Memory.Film, Boolean>>? = null
 
     init {
@@ -77,11 +104,12 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
         view.title.text = context.headline(context.getString(R.string.ask_light), context.getString(R.string.ask_heavy), "\n")
         view.note.isVisible = false
         view.visor.isVisible = true
-        fillHero(films.firstOrNull())
+        // Whoever has been to a page knows what Visor does. Then the pages visited lately matter more than the large picture.
+        fillHero(films.firstOrNull(), isUsed = visited.isNotEmpty())
         fillSites(sites)
         fillFilms(films.drop(1))
         view.visited.isVisible = visited.isNotEmpty()
-        visits.submitList(visited.map { page -> page.toRow({ actions.open(page.url) }, { actions.hold(page.title, page.url) }, { actions.forget(page) }) })
+        visits.submitList(visited.map { page -> page.toRow({ actions.open(page.url) }, { actions.hold(page.title, page.url) }) { actions.forget(page) } })
     }
 
     /** The start screen of a private tab shows nothing of what was watched or visited before. */
@@ -113,12 +141,14 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
     }
 
     /** The film watched last. Without one, a word about what Visor does. */
-    private fun fillHero(film: Memory.Film?) {
+    private fun fillHero(film: Memory.Film?, isUsed: Boolean) {
+        val isSmall = film == null && isUsed
+        shapeHero(isSmall)
         val context = view.root.context
         val still = film?.let { Pictures.of(it.key) }
         if (still != null) view.heroPicture.setImageBitmap(still) else view.heroPicture.setImageResource(R.drawable.scene)
         view.heroTitle.text = film?.title ?: context.getString(R.string.first_title)
-        view.left.text = film?.left ?: context.getString(R.string.first_detail)
+        view.left.text = film?.left ?: if (isSmall) "" else context.getString(R.string.first_detail)
         view.left.isVisible = view.left.text.isNotEmpty()
         view.heroProgress.isVisible = film != null && film.part > 0
         view.heroProgress.progress = ((film?.part ?: 0f) * 100).toInt()
@@ -130,6 +160,21 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
         view.remove.isVisible = film != null
         view.remove.contentDescription = film?.let { "Remove ${it.title}" }
         view.remove.setOnClickListener { film?.let(actions::forget) }
+    }
+
+    /** As large as a poster, or a narrow band that still opens the search. */
+    private fun shapeHero(isSmall: Boolean) {
+        val density = view.root.resources.displayMetrics.density
+        fun dp(size: Int) = (size * density).toInt()
+        val height = dp(if (isSmall) 104 else 224)
+        if (view.visor.layoutParams.height == height) return
+        view.visor.updateLayoutParams { this.height = height }
+        val place = Gravity.END or if (isSmall) Gravity.CENTER_VERTICAL else Gravity.BOTTOM
+        view.heroPlay.updateLayoutParams<FrameLayout.LayoutParams> { width = dp(if (isSmall) 52 else 64); this.height = width; gravity = place; setMargins(dp(18), dp(18), dp(18), dp(18)) }
+        view.heroPlay.setPadding(dp(if (isSmall) 14 else 19))
+        view.heroWords.updateLayoutParams<FrameLayout.LayoutParams> { gravity = if (isSmall) Gravity.CENTER_VERTICAL else Gravity.BOTTOM }
+        view.heroWords.updatePadding(bottom = if (isSmall) 0 else dp(20))
+        view.heroTitle.textSize = if (isSmall) 19f else 25f
     }
 
     private fun fillFilms(films: List<Memory.Film>) {
@@ -160,8 +205,10 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
     private fun fillSites(sites: List<Memory.Visit>) {
         val screen = minOf(view.root.resources.configuration.screenWidthDp, WIDEST)
         val inLine = if (screen >= 576) 8 else 5
-        if (shownSites == sites to inLine) return
-        shownSites = sites to inLine
+        // A website's picture may arrive later than the screen.
+        val next = Triple(sites, inLine, sites.map { SiteIcons.of(it.url) })
+        if (shownSites == next) return
+        shownSites = next
         view.sites.removeAllViews()
         // The first and the last tile stand on the same edges as everything else.
         val edge = ((20 + TILE / 2 - screen / (2f * inLine)) * inLine / (inLine - 1)).coerceAtLeast(0f) * view.root.resources.displayMetrics.density
@@ -174,12 +221,9 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
                 val tile = SiteBinding.inflate(inflater, line, true)
                 if (place >= part.size) { tile.root.isInvisible = true; return@repeat }
                 val site = part[place]
-                tile.letters.text = site?.let { letters(it.title) }
-                tile.icon.isVisible = site == null
                 tile.name.text = site?.title ?: "Add site"
                 tile.name.squeezeToFit()
-                if (site == null) tile.tile.setBackgroundResource(R.drawable.round_card)
-                else tile.tile.background = SiteColour.circle(view.root.context, SiteColour.of(site.url))
+                if (site == null) tile.tile.setBackgroundResource(R.drawable.round_card) else tile.showSite(site)
                 tile.tile.contentDescription = tile.name.text
                 tile.name.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 listOf(tile.tile, tile.root).forEach {
@@ -204,7 +248,11 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
             else -> name.filter { it.isLetterOrDigit() }.take(2).replaceFirstChar { it.titlecase(Locale.getDefault()) }
         }
 
-        /** "Archive" for "www.archive.org". */
-        fun siteName(url: String): String = Network.site(Uri.parse(url).host.orEmpty()).substringBefore('.').replaceFirstChar { it.titlecase(Locale.getDefault()) }
+        /** "Archive" for "www.archive.org". An address in numbers, such as a router's, has no name, so it stays whole. */
+        fun siteName(url: String): String {
+            val site = Network.site(Uri.parse(url).host.orEmpty())
+            return if (':' in site || site.split('.').let { parts -> parts.size == 4 && parts.all { it.toIntOrNull() in 0..255 } }) site
+            else site.substringBefore('.').replaceFirstChar { it.titlecase(Locale.getDefault()) }
+        }
     }
 }

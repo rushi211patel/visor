@@ -222,6 +222,8 @@ async function findVersions({ tab, url, asked, size, type, referer, cookie, auth
   const all = [...set, ...originals.map(link => ({ url: link, height: 0 }))], key = all.map(item => item.url).join(' ');
   if (all.length < 2 || page.looked.has(key)) return;
   page.looked.add(key);
+  // Until the answer is here, the app says that something better may still come.
+  report({ event: 'looking', tab, url });
   const versions = await Promise.all(all.map(async item => {
     // A sign-in goes only to the website that it came from.
     const own = originOf(item.url) === originOf(url) ? { Cookie: cookie, Authorization: authorization } : {};
@@ -234,7 +236,9 @@ async function findVersions({ tab, url, asked, size, type, referer, cookie, auth
   // Of two with the same height, the larger file has the better picture.
   const known = versions.filter(item => item?.height).sort((a, b) => b.height - a.height || b.size - a.size);
   const list = known.filter((item, index) => known.findIndex(({ height }) => height === item.height) === index);
-  if ((list.length > 1 || list.length && !isIt(list[0])) && pages.get(tab) === page) report({ event: 'versions', tab, url, versions: list });
+  if (pages.get(tab) !== page) return;
+  if (list.length > 1 || list.length && !isIt(list[0])) report({ event: 'versions', tab, url, versions: list });
+  report({ event: 'looked', tab, url });
 }
 
 browser.runtime.onMessage.addListener((message, sender) => {

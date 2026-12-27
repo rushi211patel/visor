@@ -11,6 +11,8 @@ class Tab(var url: String = "", var title: String = "", val isPrivate: Boolean =
     val session = GeckoSession(GeckoSessionSettings.Builder().suspendMediaWhenInactive(true).useTrackingProtection(true).usePrivateMode(isPrivate).build())
     /** An address to open when the tab is shown for the first time, so restored tabs cost nothing until then. */
     var waiting: String? = null
+    /** Where Visor sent this tab, until the page that came of it has said where its picture is. */
+    var asked: String? = null
     /** The number the browser gave this tab. It connects the tab to the videos found in it. */
     var number = -1
     /** The page this one was opened from. Going back from the first page leads there. */
@@ -59,6 +61,8 @@ class Tab(var url: String = "", var title: String = "", val isPrivate: Boolean =
 
     /** The address as typed without "https://", to be tried without encryption if the website has none. */
     var guessed: String? = null
+    /** The address that did not open, while the page that says so is shown. */
+    var failed: String? = null
     var blocker: WebExtension.Action? = null
     /** What the page itself is playing. */
     var media: MediaSession? = null
@@ -97,6 +101,9 @@ object Tabs {
 
     /** Closed since Visor started, the newest first, to open again. Private tabs are never in here. */
     val closed = mutableListOf<Tab>()
+
+    /** A tab that the user opens is private when that was asked for, or when every tab has to be. */
+    fun isPrivate(asked: Boolean) = asked || Memory.has(Memory.Rule.PRIVATE)
 
     /** What the user calls a tab: a page. The start screen is not one. */
     val pages get() = all.filter { !it.isHome }

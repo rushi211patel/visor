@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A small picture of the place that a slide leads to, with its time. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center_horizontal"
+    android:padding="4dp" android:background="@drawable/preview" android:elevation="16dp" android:importantForAccessibility="noHideDescendants">
+    <ImageView android:id="@+id/preview_picture" android:layout_width="160dp" android:layout_height="90dp" android:background="#FF000000" android:scaleType="fitCenter" android:contentDescription="@null" />
+    <TextView android:id="@+id/preview_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:fontFamily="@font/urbanist" android:textFontWeight="700" android:fontFeatureSettings="tnum" android:textSize="14sp" android:textColor="@color/white" />
+</LinearLayout>
