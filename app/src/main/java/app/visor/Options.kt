@@ -1,6 +1,7 @@
 package app.visor
 
 import android.app.Activity
+import android.content.res.Configuration
 import android.graphics.Typeface
 import android.text.style.ImageSpan
 import android.text.style.RelativeSizeSpan
@@ -48,12 +49,12 @@ class Options(private val activity: Activity, private val videos: List<Video>, p
         if (heights.size > 1) {
             // The original is the highest one. "Auto" is for slow connections, and saves in the quality from the settings. Only a stream has it.
             val picks = listOf(ORIGINAL) + heights.drop(1) + if (video.kind == "file") emptyList() else listOf(AUTO)
-            val details = picks.associateWith { pick -> listOfNotNull(if (pick == ORIGINAL) "${heights.first()}p" else null, video.sizeIn(pick).takeIf { it > 0 && pick != AUTO }?.let(::readableSize)).joinToString(" · ") }
+            val details = picks.associateWith { pick -> listOfNotNull(if (pick == ORIGINAL) "${heights.first()}p" else null, video.sizeIn(pick).takeIf { it > 0 && pick != AUTO }?.let { (if (video.kind == "file") "" else "≈ ") + readableSize(it) }).joinToString(" · ") }
             val buttons = mutableListOf<Pair<Int, TextView>>()
             fun mark() = buttons.forEach { (pick, button) -> button.isActivated = pick == height; button.isSelected = pick == height }
             grid(view.quality, picks, { nameAndDetail(qualityName(it), details.getValue(it)) }) { pick, button ->
                 buttons += pick to button
-                button.contentDescription = listOf(qualityName(pick), details.getValue(pick).replace(" · ", ", ")).filter { it.isNotEmpty() }.joinToString(", ")
+                button.contentDescription = listOf(qualityName(pick), details.getValue(pick).replace(" · ", ", ").replace("≈", "about")).filter { it.isNotEmpty() }.joinToString(", ")
                 button.setOnClickListener { height = pick; mark() }
             }
             mark()
@@ -71,15 +72,33 @@ class Options(private val activity: Activity, private val videos: List<Video>, p
             }
         }
 
-        val sheet = Sheet(activity, video.title, video.describe()).add(view.root)
+        val isShort = activity.resources.configuration.run { orientation == Configuration.ORIENTATION_LANDSCAPE && screenHeightDp < 600 }
+        val sheet = Sheet(activity, video.title, video.describe())
+        // Held sideways, a phone is short. There Play and Save stand first and stay, and no number of choices pushes them away.
+        if (!isShort) sheet.setPicture(Posters.of(video))
+        if (isShort) {
+            view.root.removeView(view.buttons)
+            sheet.add(view.buttons)
+        }
+        // Everything else scrolls, together with the other videos of the page.
+        sheet.addAbove(view.root)
         fun wish() = Wish(height, if (chosen.size == names.size) emptySet() else chosen.toSet())
         view.play.setOnClickListener { sheet.close(); play(video, wish()) }
         view.save.setOnClickListener { sheet.close(); save(video, wish()) }
-        view.save.isVisible = !video.live
+        // A live stream is recorded in place of being saved.
+        view.save.isVisible = !video.live || video.kind == "hls"
+        if (video.live) (view.save.getChildAt(0) as TextView).run {
+            val isRecording = Recording.isRecording(video)
+            setText(if (isRecording) R.string.stop else R.string.record)
+            setCompoundDrawablesRelativeWithIntrinsicBounds(if (isRecording) R.drawable.ic_stop else R.drawable.ic_record, 0, 0, 0)
+            view.save.contentDescription = if (isRecording) text else activity.getString(R.string.record_live)
+        }
         val others = videos.drop(1)
-        return sheet.show(others.mapIndexed { index, other ->
+        // For listening only, where the website has the sound apart: nothing of the picture is loaded.
+        val soundRow = video.soundAlone()?.let { alone -> Row("Save only the sound", "For listening, " + readableSize(alone.size).takeIf { alone.size > 0 }.orEmpty().ifEmpty { "a small file" }, R.drawable.ic_audio, onClick = { sheet.close(); save(alone, Wish()) }) }
+        return sheet.show(listOfNotNull(soundRow) + others.mapIndexed { index, other ->
             Row(if (index == 0) "Also on this page" else "Video ${index + 2}", other.describe(), if (other.isAudio) R.drawable.ic_audio else R.drawable.ic_play,
-                action = if (other.live) 0 else R.drawable.ic_download, actionLabel = "Save ${other.describe()}",
+                action = if (!other.live) R.drawable.ic_download else if (other.kind == "hls") R.drawable.ic_record else 0, actionLabel = (if (other.live) "Record " else "Save ") + other.describe(),
                 onAction = { sheet.close(); save(other, Wish()) }, onClick = { sheet.close(); play(other, Wish()) })
         })
     }
@@ -101,8 +120,9 @@ class Options(private val activity: Activity, private val videos: List<Video>, p
     }
 
     /** Even lines: four buttons in one or two lines, five in a line of three and one of two. With large text, no more than three in a line. */
-    private fun <T> grid(into: ViewGroup, list: List<T>, label: (T) -> CharSequence, mostInLine: Int = if (activity.resources.configuration.fontScale > 1.15f) 3 else 4, connect: (T, TextView) -> Unit) {
-        val columns = if (list.size <= mostInLine) list.size else if (list.size == 4) 2 else 3
+    private fun <T> grid(into: ViewGroup, list: List<T>, label: (T) -> CharSequence, mostInLine: Int = activity.resources.configuration.run { if (fontScale <= 1.15f) 4 else if (isNarrow) 2 else 3 }, connect: (T, TextView) -> Unit) {
+        // Large words on a small phone stand two beside each other, so that none has to be narrowed.
+        val columns = if (list.size <= mostInLine) list.size else if (list.size == 4) 2 else minOf(3, mostInLine)
         list.chunked(columns).forEach { part -> line(into, columns, part, label, connect) }
     }
 

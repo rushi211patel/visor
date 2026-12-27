@@ -189,6 +189,51 @@ class SavingTest {
         assertEquals(count, site.asked.size)
     }
 
+    @Test fun `a picture and a sound in two files are saved, played and copied as one video`() {
+        fun whole(name: String) = File("../tests/media/$name-init.mp4").readBytes() + File("../tests/media/$name-1.m4s").readBytes() + File("../tests/media/$name-2.m4s").readBytes()
+        val picture = whole("dash-0")
+        val sound = whole("dash-2")
+        site.answer = { question -> when (question.path) { "/picture.mp4" -> Answer(body = picture); "/sound.m4a" -> Answer(type = "audio/mp4", body = sound); else -> null } }
+        val video = Video("${site.one}/picture.mp4", "file", "video/mp4", picture.size.toLong(), "Two files", "${site.one}/film", sound = Sound("${site.one}/sound.m4a", sound.size.toLong()))
+        assertEquals("The size that is named is that of both", (picture.size + sound.size).toLong(), video.sizeIn(ORIGINAL))
+        val download = saved(video)
+        assertEquals((picture.size + sound.size).toLong(), download.bytesDownloaded)
+        // Played from the phone alone, with both of them.
+        val count = site.asked.size
+        val context = RuntimeEnvironment.getApplication()
+        val kept = Downloads.video(download.request)
+        val sources = SoundSources(DefaultMediaSourceFactory(context).setDataSourceFactory(Downloads.source(kept).setUpstreamDataSourceFactory(null)))
+        val item = download.request.toMediaItem().withSound(kept, download.request.customCacheKey ?: download.request.uri.toString())
+        MetadataRetriever.Builder(context, item).setMediaSourceFactory(sources).build().use { reader ->
+            val groups = reader.retrieveTrackGroups()
+            waitFor("its tracks") { groups.isDone }
+            assertEquals(listOf("video/avc", "audio/mp4a-latm"), groups.get().let { list -> List(list.length) { list[it].getFormat(0).sampleMimeType } })
+        }
+        // The copy for the gallery is one file with both.
+        gallery()
+        val copy = File("build/copies/two-files.mp4").apply { parentFile!!.mkdirs() }
+        shadowOf(context.contentResolver).registerOutputStream(Uri.parse("content://media/external/video/media/1"), copy.outputStream())
+        var said = ""
+        Export.toPhone(download.request, null, download.bytesDownloaded) { said = it }
+        waitFor("the copy") { said.isNotEmpty() }
+        assertEquals("Saved in the Movies folder", said)
+        MetadataRetriever.Builder(context, androidx.media3.common.MediaItem.fromUri(Uri.fromFile(copy))).build().use { reader ->
+            val groups = reader.retrieveTrackGroups()
+            waitFor("what is in the copy") { groups.isDone }
+            assertEquals(2, groups.get().length)
+        }
+        // Only the sound, for listening. It is no copy of the video, so what is noted as the copy stays.
+        val copyOfVideo = Memory.copy(download.request.id)
+        assertEquals(listOf("audio/mp4a-latm"), soundOnly(download, "two-files"))
+        assertEquals(copyOfVideo, Memory.copy(download.request.id))
+        assertEquals(count, site.asked.size)
+        // Removing the video removes its sound too.
+        Downloads.remove(download.request.id)
+        waitFor("it to be gone") { Downloads.all().isEmpty() && Downloads.manager.isIdle }
+        val source = Downloads.source(kept).setUpstreamDataSourceFactory(null).createDataSource()
+        assertThrows(Exception::class.java) { DataSourceInputStream(source, DataSpec.Builder().setUri(kept.sound!!.url).setKey(soundKey(download.request.uri.toString())).build()).use { check(it.read() >= 0) } }
+    }
+
     @Test fun `a lower quality and one language when that was picked`() = check(saved(stream("hls.m3u8", "hls"), 720, setOf("Hindi")), 720, setOf("hi"))
 
     @Test fun `an ordinary encrypted stream is saved with its key`() {
@@ -205,8 +250,8 @@ class SavingTest {
         val files = shadowOf(RuntimeEnvironment.getApplication().contentResolver)
         val outputs = listOf("hls", "dash").map { File(folder, "$it.mp4") }
         outputs.forEachIndexed { index, file -> files.registerOutputStream(Uri.parse("content://media/external/video/media/${index + 1}"), file.outputStream()) }
-        Export.toPhone(hls.request, "hin", hls.bytesDownloaded, {}) { answers += it }
-        Export.toPhone(dash.request, "eng", dash.bytesDownloaded, {}) { answers += it }
+        Export.toPhone(hls.request, "hin", hls.bytesDownloaded) { answers += it }
+        Export.toPhone(dash.request, "eng", dash.bytesDownloaded) { answers += it }
         waitFor("both copies: $answers") { answers.size == 2 }
         println("Copies: $answers, ${outputs.map { it.length() }}")
         assertEquals(listOf("Saved in the Movies folder", "Saved in the Movies folder"), answers)
@@ -221,6 +266,25 @@ class SavingTest {
         assertEquals(setOf("hi", "en"), languages.toSet())
     }
 
+    /** Copies only the sound of a saved video to the phone, and says what the copy holds. */
+    private fun soundOnly(download: Download, name: String): List<String?> {
+        val context = RuntimeEnvironment.getApplication()
+        val copy = File("build/copies/$name-sound.m4a").apply { parentFile!!.mkdirs() }
+        gallery()
+        shadowOf(context.contentResolver).registerOutputStream(Uri.parse("content://media/external/audio/media/1"), copy.outputStream())
+        var said = ""
+        Export.toPhone(download.request, "hin", download.bytesDownloaded, isSoundOnly = true) { said = it }
+        waitFor("the sound") { said.isNotEmpty() }
+        assertEquals("Saved in the Music folder", said)
+        return MetadataRetriever.Builder(context, androidx.media3.common.MediaItem.fromUri(Uri.fromFile(copy))).build().use { reader ->
+            val groups = reader.retrieveTrackGroups()
+            waitFor("what is in ${copy.name}") { groups.isDone }
+            groups.get().let { list -> List(list.length) { list[it].getFormat(0).sampleMimeType } }
+        }
+    }
+
+    @Test fun `only the sound of a saved stream goes into the Music folder`() = assertEquals(listOf("audio/mp4a-latm"), soundOnly(saved(stream("hls.m3u8", "hls")), "hls"))
+
     @Test fun `the same video is saved once, and only its own size of room is needed`() {
         val video = Video("${site.one}/media/film-1080.mp4", "file", "video/mp4", 141_729, "Film", "${site.one}/film")
         assertFalse(Downloads.isHeld(video, ORIGINAL))
@@ -233,6 +297,86 @@ class SavingTest {
         assertEquals("There is not enough free space for 90.0 GB.", save(video.copy(url = "${site.one}/large.mp4", size = 90_000_000_000)))
         assertEquals("There is not enough free space for 90.0 GB.", save(stream.copy(url = "${site.one}/large.m3u8", rates = listOf(100_000_000), duration = 7_200_000)))
         assertEquals("This video is protected, so it plays only on its own page.", save(video.copy(url = "x", isProtected = true)))
+    }
+
+    @Test fun `the subtitles that a website has apart are saved with the video, and go with it`() {
+        site.answer = { if (it.path == "/words.srt") Answer(type = "text/plain", body = "1\n00:00:00,500 --> 00:00:02,000\nHello\n".toByteArray()) else null }
+        val video = Video("${site.one}/media/film-360.mp4", "file", "video/mp4", 102_258, "Film", "${site.one}/film",
+            subtitles = listOf(Subtitle("${site.one}/words.srt", "en", "English"), Subtitle("${site.one}/gone.vtt", "hi")))
+        val download = saved(video)
+        val words = Video.from(download.request.data).subtitles
+        // What could not be had is left out, and the rest is a file on the phone.
+        assertEquals(listOf("en"), words.map { it.language })
+        val file = File(java.net.URI(words.single().url))
+        assertEquals("srt", file.extension)
+        assertTrue(file.readText().contains("Hello"))
+        assertEquals(listOf("the subtitles"), Export.lacking(download, Downloads.video(download.request)))
+        // A website may not point the player at a file of the phone, and the saved one is read without the website.
+        val asked = site.asked.size
+        val source = SubtitleSource(Downloads.source(video).setUpstreamDataSourceFactory(null).createDataSource(), androidx.media3.datasource.ContentDataSource(RuntimeEnvironment.getApplication()), { null }) { words }
+        assertTrue(DataSourceInputStream(source, DataSpec(android.net.Uri.parse(words.single().url))).use { String(it.readBytes()) }.contains("Hello"))
+        assertEquals(asked, site.asked.size)
+        Downloads.remove(download.request.id)
+        waitFor("the words to go") { Downloads.all().isEmpty() && !file.exists() }
+    }
+
+    @Test fun `subtitles of a website that do not arrive are empty, and nothing fails`() {
+        val missing = Subtitle("${site.one}/gone.vtt")
+        val source = SubtitleSource(Network.source(Video("${site.one}/media/film-360.mp4", "file")).createDataSource(), androidx.media3.datasource.ContentDataSource(RuntimeEnvironment.getApplication()), { null }) { listOf(missing) }
+        assertEquals("WEBVTT\n\n", DataSourceInputStream(source, DataSpec(android.net.Uri.parse(missing.url))).use { String(it.readBytes()) })
+    }
+
+    /** The playlists of the test films as a live stream gives them: a piece more each time they are asked for, and the end at last. */
+    private fun live() {
+        val times = java.util.concurrent.ConcurrentHashMap<String, Int>()
+        site.answer = { question ->
+            val name = question.path.substringAfterLast('/')
+            val whole = File("../tests/media/$name")
+            if (!name.endsWith(".m3u8") || "#EXTINF" !in whole.readText()) null else {
+                val time = times.merge(name, 1, Int::plus)!!
+                val lines = whole.readText().lines().filter { it.isNotEmpty() && it != "#EXT-X-ENDLIST" && !it.startsWith("#EXT-X-PLAYLIST-TYPE") }
+                val head = lines.takeWhile { !it.startsWith("#EXTINF") }
+                val pieces = lines.drop(head.size).chunked(2)
+                val body = (head + pieces.take(time).flatten() + listOfNotNull("#EXT-X-ENDLIST".takeIf { time > pieces.size })).joinToString("\n")
+                Answer(type = "application/vnd.apple.mpegurl", body = body.toByteArray())
+            }
+        }
+    }
+
+    private fun recorded(video: Video, stopAfter: Int = Int.MAX_VALUE): Pair<List<LiveRecorder.Part>, LiveRecorder.End> {
+        val folder = File(RuntimeEnvironment.getApplication().cacheDir, "recording-${System.nanoTime()}")
+        var pieces = 0
+        return LiveRecorder(video, folder, ORIGINAL, { pieces >= stopAfter }, { true }, { pieces++ }, {}).record()
+    }
+
+    @Test fun `a live stream is recorded from its newest piece on, with its sound apart, until it ends`() {
+        live()
+        val (parts, end) = recorded(stream("hls.m3u8", "hls").copy(live = true))
+        assertEquals(LiveRecorder.End.ENDED, end)
+        val part = parts.single()
+        fun whole(vararg names: String) = names.fold(ByteArray(0)) { all, name -> all + File("../tests/media/$name").readBytes() }
+        assertArrayEquals(whole("hls-1080-0.ts", "hls-1080-1.ts"), part.picture.readBytes())
+        assertArrayEquals(whole("hls-eng-0.ts", "hls-eng-1.ts", "hls-eng-2.ts"), part.sound!!.readBytes())
+        // Each piece is asked for once, however often the lists are.
+        assertEquals(site.asked.map { it.path }.filter { it.endsWith(".ts") }.distinct(), site.asked.map { it.path }.filter { it.endsWith(".ts") })
+        val film = File(part.picture.parentFile, "film.mp4")
+        assertTrue(join(RuntimeEnvironment.getApplication(), android.net.Uri.fromFile(part.picture), android.net.Uri.fromFile(part.sound!!), film))
+    }
+
+    @Test fun `an encrypted live stream is recorded in the clear, and stopping keeps what there is`() {
+        live()
+        val (parts, end) = recorded(Video("${site.one}/media/aes.m3u8", "hls", live = true), stopAfter = 1)
+        assertEquals(LiveRecorder.End.STOPPED, end)
+        val bytes = parts.single().picture.readBytes()
+        // A transport stream begins every packet of 188 bytes with this letter.
+        assertTrue(bytes.size > 188 && (0 until bytes.size step 188).all { bytes[it] == 0x47.toByte() })
+    }
+
+    @Test fun `a stream that needs a licence is not recorded`() {
+        site.answer = { if (it.path == "/locked.m3u8") Answer(type = "application/vnd.apple.mpegurl", body = "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"skd://x\",KEYFORMAT=\"com.apple.streamingkeydelivery\"\n#EXTINF:4,\nx.ts".toByteArray()) else null }
+        val (parts, end) = recorded(Video("${site.one}/locked.m3u8", "hls", live = true))
+        assertEquals(LiveRecorder.End.PROTECTED, end)
+        assertTrue(parts.isEmpty())
     }
 
     @Test fun `the best file is saved, and nothing of the sign-in stays`() {
@@ -399,6 +543,17 @@ class SavingTest {
         assertEquals("Saved in the Download folder", save(10, 40, packed = true))
     }
 
+    @Test fun `the saving notification has one Pause, however often it is brought up to date`() {
+        val video = Video("https://a.example/film.mp4", "file", title = "Film")
+        val request = DownloadRequest.Builder("notified", Uri.parse(video.url)).setData(video.toBytes()).build()
+        val saving = Download(request, Download.STATE_DOWNLOADING, 0, 0, C.LENGTH_UNSET.toLong(), Download.STOP_REASON_NONE, Download.FAILURE_REASON_NONE)
+        val service = org.robolectric.Robolectric.buildService(DownloadsService::class.java).get()
+        val attach = DownloadsService::class.java.getDeclaredMethod("getForegroundNotification", MutableList::class.java, Int::class.javaPrimitiveType).apply { isAccessible = true }
+        repeat(4) { attach.invoke(service, mutableListOf(saving), 0) }
+        val shown = attach.invoke(service, mutableListOf(saving), 0) as android.app.Notification
+        assertEquals(listOf("Pause"), shown.actions.map { it.title.toString() })
+    }
+
     @Test fun `a sign-in that was left behind goes at the next start`() {
         val video = Video("${site.one}/done.mp4", "file", title = "Film", referer = "${site.one}/secret", sessions = mapOf(site.one to Session("id=7")))
         val request = DownloadRequest.Builder("left-behind", Uri.parse(video.url)).setData(video.toBytes()).build()
@@ -495,6 +650,20 @@ class SavingTest {
         assertEquals(listOf("ordinary"), Memory.films.map { it.key })
         assertEquals("The place is kept", 30_000L, Memory.position("secret"))
         assertEquals(60_000L, Memory.length("secret"))
+    }
+
+    @Test fun `an unfinished download gives up its sign-in after a week without moving`() {
+        val index = Downloads.manager.downloadIndex as androidx.media3.exoplayer.offline.WritableDownloadIndex
+        val video = Video("${site.one}/f.mp4", "file", title = "F", sessions = mapOf(site.one to Session("key=1")))
+        val request = DownloadRequest.Builder("signed", Uri.parse(video.url)).setData(video.toBytes()).build()
+        val day = 24 * 60 * 60 * 1000L
+        index.putDownload(Download(request, Download.STATE_STOPPED, 0, 0, -1, PAUSED_BY_USER, Download.FAILURE_REASON_NONE))
+        fun kept() = Video.from(Downloads.manager.downloadIndex.getDownload("signed")!!.request.data).sessions
+        Downloads.expireSignIns(now = 6 * day)
+        assertFalse(kept().isEmpty())
+        Downloads.expireSignIns(now = 8 * day)
+        assertTrue(kept().isEmpty())
+        index.removeDownload("signed")
     }
 
     @Test fun `the card says how far saving is, and a tap then saves nothing twice`() {
@@ -606,8 +775,113 @@ class SavingTest {
         room(300_000_000)
         val request = DownloadRequest.Builder("copy", Uri.parse("${site.one}/film.mp4")).setData(Video("${site.one}/film.mp4", "file", title = "Film").toBytes()).build()
         var said = ""
-        Export.toPhone(request, null, 150_000_000, {}) { said = it }
+        Export.toPhone(request, null, 150_000_000) { said = it }
         assertEquals("There is not enough free space for a copy.", said)
+    }
+
+    /** A gallery that keeps a list, unlike the one of this computer. [finishes] says whether it can make a file visible. */
+    class Gallery : android.content.ContentProvider() {
+        var finishes = true
+        var removed = 0
+        var written = File("build/copies/gallery").apply { parentFile!!.mkdirs() }
+        override fun onCreate() = true
+        override fun getType(uri: Uri): String? = null
+        override fun insert(uri: Uri, values: android.content.ContentValues?): Uri = android.content.ContentUris.withAppendedId(uri, 1)
+        override fun update(uri: Uri, values: android.content.ContentValues?, selection: String?, args: Array<out String>?) = if (finishes) 1 else 0
+        override fun delete(uri: Uri, selection: String?, args: Array<out String>?) = 1.also { removed++ }
+        /** The one file is there, and not in the bin. */
+        override fun query(uri: Uri, columns: Array<out String>?, selection: String?, args: Array<out String>?, order: String?) =
+            android.database.MatrixCursor(columns).apply { addRow(Array<Any>(columns!!.size) { 0 }) }
+    }
+
+    private fun gallery() = org.robolectric.Robolectric.setupContentProvider(Gallery::class.java, "media").also { gallery ->
+        shadowOf(RuntimeEnvironment.getApplication().contentResolver).registerOutputStreamSupplier(Uri.parse("content://media/external/downloads/1")) { gallery.written.outputStream() }
+    }
+
+    private fun take(bytes: Int, announced: Int? = bytes): String {
+        val response = org.mozilla.geckoview.WebResponse.Builder("https://a.example/paper.pdf").apply { if (announced != null) addHeader("Content-Length", "$announced") }
+            .body(java.io.ByteArrayInputStream(ByteArray(bytes))).build()
+        var said = ""
+        Export.save(response) { said = it }
+        waitFor("an answer") { said.isNotEmpty() }
+        return said
+    }
+
+    @Test fun `a file that the gallery cannot show is not called saved`() {
+        val gallery = gallery()
+        assertEquals("Saved in the Download folder", take(10))
+        gallery.finishes = false
+        assertEquals("The file could not be saved. Check the free space on your phone.", take(10))
+        assertEquals("The unfinished file does not stay behind", 1, gallery.removed)
+    }
+
+    @Test fun `a file from a website leaves the room that the phone needs`() {
+        val gallery = gallery()
+        room(300_000_000)
+        assertEquals("There is not enough free space for this file.", take(10, announced = 150_000_000))
+        assertEquals("Saved in the Download folder", take(10))
+        // A website that does not say how much it sends.
+        room(100_000_000)
+        assertEquals("There is not enough free space for this file.", take(10, announced = null))
+        assertEquals(1, gallery.removed)
+    }
+
+    @Test fun `a copy that cannot even start says so`() {
+        val folder = RuntimeEnvironment.getApplication().run { externalCacheDir ?: cacheDir }
+        val request = DownloadRequest.Builder("stream", Uri.parse("${site.one}/hls.m3u8")).setData(stream("hls.m3u8", "hls").toBytes()).build()
+        folder.deleteRecursively()
+        folder.writeText("in the way")
+        try {
+            var said = ""
+            Export.toPhone(request, null, 10) { said = it }
+            assertEquals("This video could not be copied. Check the free space on your phone.", said)
+        } finally {
+            folder.delete()
+            folder.mkdirs()
+        }
+    }
+
+    @Test fun `a copy that does not hold everything does not replace the saved video without a question`() {
+        gallery()
+        /** Saved with the parts [kept], as the kind of part and the number in it. */
+        fun film(id: String, languages: List<String>, vararg kept: Int): Download {
+            val video = Video("${site.one}/$id.m3u8", "hls", title = id, languages = languages)
+            val request = DownloadRequest.Builder(id, Uri.parse(video.url)).setData(video.toBytes()).setStreamKeys(kept.map { androidx.media3.common.StreamKey(it, 0) }).build()
+            Memory.setCopy(id, "content://media/external/video/media/1")
+            return Download(request, Download.STATE_COMPLETED, 0, 0, 10, 0, 0).also((Downloads.manager.downloadIndex as androidx.media3.exoplayer.offline.WritableDownloadIndex)::putDownload)
+        }
+        fun lacks(download: Download) = Export.lacking(download, Downloads.video(download.request))
+        val whole = film("whole", listOf("en"), 0, 1)
+        assertEquals(emptyList<String>(), lacks(whole))
+        assertEquals(listOf("the other sound languages"), lacks(film("two", listOf("hi", "en"), 0, 1)))
+        assertEquals(listOf("the subtitles"), lacks(film("titled", listOf("en"), 0, 1, 2)))
+        Memory.setConverted("whole", true)
+        assertEquals(listOf("the original quality"), lacks(whole))
+        Memory.setCopy("whole", null)
+        assertFalse("It goes with the copy", Memory.isConverted("whole"))
+        Memory.setCopy("whole", "content://media/external/video/media/1")
+
+        val (activity, list) = screenWithList()
+        var message = ""
+        val saved = Saved(list, activity, {}) { said, _, _ -> message = said }
+        // With a picture and a length each, so that nothing is read from the films, which are not really there.
+        val still = android.graphics.Bitmap.createBitmap(32, 32, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.WHITE) }
+        listOf("whole", "two", "titled").forEach { Memory.setLength(it, 60_000); Pictures.keep(it, still) }
+        saved.start()
+        waitFor("the films") { saved.films.size == 3 }
+        saved.picked.set(listOf("two", "titled"))
+        saved.deletePicked()
+        main.idle()
+        val question = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        assertTrue(question.isShowing)
+        assertEquals("", message)
+        assertEquals("The gallery copies of 2 do not hold everything. Once deleted, what is only in Visor has to be saved from the website again.",
+            question.window!!.decorView.findViewById<android.widget.TextView>(R.id.note).text.toString())
+        question.dismiss()
+        saved.picked.set(listOf("whole"))
+        saved.deletePicked()
+        assertEquals("A whole copy needs no question", "Deleted 1 video", message)
+        saved.stop()
     }
 
     // Sign-ins

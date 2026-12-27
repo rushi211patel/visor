@@ -42,8 +42,17 @@ class SaveButton(
         button.removeCallbacks(tick)
     }
 
+    /** Whether the button stands for something else at the moment, such as recording a live stream. */
+    private var isAway = false
+
+    fun leave() {
+        isAway = true
+        button.removeCallbacks(tick)
+    }
+
     /** From now on the button is about [video]. */
     fun show(video: Video) {
+        isAway = false
         shown = video.url
         id = Downloads.idOf(video, wishes[video.url]?.heightForSaving ?: Memory.downloadHeight)
         draw()
@@ -65,6 +74,7 @@ class SaveButton(
 
     fun draw() {
         button.removeCallbacks(tick)
+        if (isAway) return
         val now = if (id in starting) null else Downloads.of(id)
         val percent = now?.percentDownloaded?.toInt()?.coerceIn(0, 100) ?: 0
         val words = when (now?.state) {

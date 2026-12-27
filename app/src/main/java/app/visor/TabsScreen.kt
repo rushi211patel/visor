@@ -40,6 +40,10 @@ class TabsScreen(private val list: RecyclerView, private val empty: EmptyTabsBin
         fun close(tabs: List<Tab>) {}
         fun reopen(tab: Tab) {}
         fun forgetClosed() {}
+        /** [tab] is dragged to where [onto] is. */
+        fun move(tab: Tab, onto: Tab) {}
+        /** To look for one by name. */
+        fun find() {}
         /** A website in a new tab. */
         fun openSite(url: String) {}
     }
@@ -52,6 +56,7 @@ class TabsScreen(private val list: RecyclerView, private val empty: EmptyTabsBin
     private val grid = GridLayoutManager(list.context, 2)
     private var current: Tab? = null
     private var isArriving = false
+    private var isSearchable = false
     /** One open tab on an upright phone: its card takes the whole width, with a picture as large as fits. */
     private var isSingle = false
 
@@ -62,7 +67,14 @@ class TabsScreen(private val list: RecyclerView, private val empty: EmptyTabsBin
         list.adapter = items
         ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(0, ItemTouchHelper.START or ItemTouchHelper.END) {
             override fun getSwipeDirs(list: RecyclerView, holder: RecyclerView.ViewHolder) = if (holder.itemViewType == Kind.TAB.ordinal) super.getSwipeDirs(list, holder) else 0
-            override fun onMove(list: RecyclerView, from: RecyclerView.ViewHolder, to: RecyclerView.ViewHolder) = false
+            // Held and dragged, a tab changes its place.
+            override fun getDragDirs(list: RecyclerView, holder: RecyclerView.ViewHolder) = if (holder.itemViewType == Kind.TAB.ordinal) ItemTouchHelper.UP or ItemTouchHelper.DOWN or ItemTouchHelper.START or ItemTouchHelper.END else 0
+            override fun onMove(list: RecyclerView, from: RecyclerView.ViewHolder, to: RecyclerView.ViewHolder): Boolean {
+                val moved = items.tabAt(from.bindingAdapterPosition) ?: return false
+                val onto = items.tabAt(to.bindingAdapterPosition) ?: return false
+                actions.move(moved, onto)
+                return true
+            }
             override fun onSwiped(holder: RecyclerView.ViewHolder, direction: Int) { items.tabAt(holder.bindingAdapterPosition)?.let { actions.close(listOf(it)) } }
             override fun onChildDraw(canvas: Canvas, list: RecyclerView, holder: RecyclerView.ViewHolder, x: Float, y: Float, state: Int, isHeld: Boolean) {
                 super.onChildDraw(canvas, list, holder, x, y, state, isHeld)
@@ -97,6 +109,8 @@ class TabsScreen(private val list: RecyclerView, private val empty: EmptyTabsBin
         }
         items.submitList(if (isBare) emptyList() else buildList {
             add(Item(Kind.TITLE, when (open.size) { 0 -> "tabs"; 1 -> "tab"; else -> "tabs" }, count = when (open.size) { 0 -> "Your"; else -> "${open.size} open" }, word = if (open.size > 1) "Close all" else "", onWord = { actions.close(open) }))
+            // With only a few, all of them are on the screen anyway.
+            isSearchable = open.size + closed.size > 4
             if (open.isEmpty()) add(Item(Kind.EMPTY, "No open tabs"))
             open.forEach { add(Item(Kind.TAB, tab = it)) }
             if (closed.isNotEmpty()) add(Item(Kind.HEADING, "Closed lately", word = "Clear", onWord = actions::forgetClosed))
@@ -142,7 +156,12 @@ class TabsScreen(private val list: RecyclerView, private val empty: EmptyTabsBin
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
             val item = getItem(position)
             when (item.kind) {
-                Kind.TITLE, Kind.HEADING -> HeadingBinding.bind(holder.itemView).run { title.text = if (item.kind == Kind.TITLE) title.context.headline(item.count, item.title) else item.title; word.text = item.word; word.isVisible = item.word.isNotEmpty(); word.setOnClickListener { item.onWord() } }
+                Kind.TITLE, Kind.HEADING -> HeadingBinding.bind(holder.itemView).run {
+                    title.text = if (item.kind == Kind.TITLE) title.context.headline(item.count, item.title) else item.title
+                    word.text = item.word; word.isVisible = item.word.isNotEmpty(); word.setOnClickListener { item.onWord() }
+                    find.isVisible = item.kind == Kind.TITLE && isSearchable
+                    find.setOnClickListener { actions.find() }
+                }
                 Kind.EMPTY -> WelcomeBinding.bind(holder.itemView).run { title.text = item.title; detail.text = "Hold a link on any page to open it here, in the background." }
                 Kind.TAB -> TabCardBinding.bind(holder.itemView).fill(item.tab!!)
                 Kind.CLOSED -> item.tab!!.let { tab -> RowBinding.bind(holder.itemView).fill(Row(tab.name, tab.host, letter = Home.letters(Home.siteName(tab.url)), action = R.drawable.ic_undo, actionLabel = "Open ${tab.name} again", onAction = { actions.reopen(tab) }, onClick = { actions.reopen(tab) })) }
@@ -154,7 +173,7 @@ class TabsScreen(private val list: RecyclerView, private val empty: EmptyTabsBin
         val isReady = Found.isReady(tab)
         val context = root.context
         // Without a picture, the window has the colour of the website. A private one is always the same.
-        frame.background = SiteColour.card(context, if (tab.isPrivate) 0xFF4A3670.toInt() else SiteColour.of(tab.url))
+        frame.background = SiteColour.card(context, if (tab.isPrivate) context.getColor(R.color.private_card) else SiteColour.of(tab.url))
         val density = context.resources.displayMetrics.density
         // As large as leaves the title of the screen and the button below in view.
         val tall = if (isSingle) (context.resources.configuration.screenHeightDp - 340).coerceIn(180, 470) else 180
@@ -178,6 +197,12 @@ class TabsScreen(private val list: RecyclerView, private val empty: EmptyTabsBin
         badge.setTextColor(context.getColor(if (isCurrent) R.color.on_accent else R.color.text))
         root.contentDescription = listOfNotNull(tab.name, tab.host, "private".takeIf { tab.isPrivate }, "video ready".takeIf { isReady }, "in use".takeIf { tab === current }).joinToString(", ")
         root.setOnClickListener { actions.open(tab) }
+        // For a screen reader, which cannot drag.
+        (root.getTag(R.id.moves) as? List<*>)?.forEach { androidx.core.view.ViewCompat.removeAccessibilityAction(root, it as Int) }
+        val at = Tabs.pages.indexOf(tab)
+        root.setTag(R.id.moves, listOfNotNull(Tabs.pages.getOrNull(at - 1)?.let { "Move earlier" to it }, Tabs.pages.getOrNull(at + 1)?.let { "Move later" to it }).map { (label, onto) ->
+            androidx.core.view.ViewCompat.addAccessibilityAction(root, label) { _, _ -> actions.move(tab, onto); true }
+        })
         close.contentDescription = "Close ${tab.name}"
         close.setOnClickListener { actions.close(listOf(tab)) }
     }

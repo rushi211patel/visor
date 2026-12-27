@@ -8,7 +8,10 @@ import android.view.LayoutInflater
 import android.widget.LinearLayout
 import androidx.activity.ComponentActivity
 import app.visor.databinding.ChoiceBinding
+import app.visor.databinding.RenameBinding
+import app.visor.databinding.RowBinding
 import app.visor.databinding.SettingsBinding
+import app.visor.databinding.SkipLengthBinding
 
 /** Android 10 and 11 cannot keep a choice of light or dark for one app, so each screen asks for it itself, before anything is drawn. */
 fun ContextThemeWrapper.wearTheme() {
@@ -31,22 +34,26 @@ fun ComponentActivity.chooseTheme(theme: Memory.Theme) {
     })
 }
 
-/** What can be chosen about Visor, on one sheet: the theme, how videos open and what is remembered. */
+/** What can be chosen about Visor, on a page of its own, in groups. */
 class Settings(
     private val activity: ComponentActivity,
     /** The quality for saving, in words. */
     private val quality: () -> String,
     private val chooseQuality: (done: () -> Unit) -> Unit,
     private val chooseTextSize: (done: () -> Unit) -> Unit,
+    private val backUp: () -> Unit,
+    /** The start screen is to show other parts. */
+    private val homeChanged: () -> Unit = {},
 ) {
     private var sheet: Sheet? = null
     val isOpen get() = sheet?.isOpen == true
 
     fun show() {
         val view = SettingsBinding.inflate(activity.layoutInflater)
-        // With the phone lying on its side, or with large text, there is more here than the screen holds, so all of it scrolls together.
-        val sheet = Sheet(activity, "Settings").addAbove(view.root)
+        val sheet = Sheet(activity, "Settings", isWhole = true).addAbove(view.root)
         this.sheet = sheet
+        // So that the rows of a group keep within its round corners, also while they are pressed.
+        listOf(view.look, view.videos, view.websites, view.saving, view.data, view.about).forEach { it.clipToOutline = true }
         choices(view.theme, Memory.Theme.entries, Memory.theme, ::themeName) { activity.chooseTheme(it) }
         fun explain() {
             view.startNote.text = when (Memory.start) {
@@ -57,28 +64,118 @@ class Settings(
         }
         choices(view.start, Memory.Start.entries, Memory.start, ::startName) { Memory.start = it; explain() }
         explain()
+        var ytdlp: String? = null
+        var isUpdating = false
+        // Each row is made once and filled again after a tap, so that a screen reader stays on it.
+        val lines = HashMap<String, RowBinding>()
+        fun put(into: LinearLayout, row: Row) = lines.getOrPut(row.title) { RowBinding.inflate(activity.layoutInflater, into, true) }.fill(row)
         fun fill() {
-            sheet.show(listOf(
-                Row("Search engine", Memory.searchEngine.title, R.drawable.ic_search, onClick = { chooseSearch { fill() } }),
-                Row("Brightness and volume", "Kept for the next video. Speaker and headphones apart.", R.drawable.ic_sun, isOn = Memory.keepsLevels,
-                    onClick = { Memory.keepsLevels = !Memory.keepsLevels; fill() }),
-                Row("Play with the screen off", "The sound goes on, with controls on the lock screen", R.drawable.ic_sound, isOn = Memory.playsScreenOff,
-                    onClick = { Memory.playsScreenOff = !Memory.playsScreenOff; fill() }),
-                Row("Ask before saving on mobile data", "A large video can wait for Wi-Fi", R.drawable.ic_download, isOn = Memory.asksOnData,
-                    onClick = { Memory.asksOnData = !Memory.asksOnData; Downloads.followNetwork(); fill() }),
-                Row("Quality for saving", quality(), R.drawable.ic_download, onClick = { chooseQuality { fill() } }),
-                Row("Text size of websites", "${Memory.textSize}%", R.drawable.ic_text, onClick = { chooseTextSize { fill() } }),
-                Row("Desktop site", "Show every website as on a computer", R.drawable.ic_desktop, isOn = Memory.allDesktop, onClick = { Memory.allDesktop = !Memory.allDesktop; fill() }),
-            ))
+            val parts = Memory.HomePart.entries.count(Memory::shows)
+            put(view.look, Row("Home screen", if (parts == Memory.HomePart.entries.size) "All parts shown" else "$parts of ${Memory.HomePart.entries.size} parts shown", R.drawable.ic_home,
+                onClick = { chooseHome { fill(); homeChanged() } }))
+
+            put(view.videos, Row("Gestures and skipping", "Skips ${Memory.skipSeconds} seconds · " + Memory.Gesture.entries.count(Memory::has).let { if (it == Memory.Gesture.entries.size) "all gestures on" else "$it of ${Memory.Gesture.entries.size} gestures on" }, R.drawable.ic_forward, onClick = { chooseGestures { fill() } }))
+            put(view.videos, Row("Play with the screen off", "The sound goes on, with controls on the lock screen", R.drawable.ic_sound, isOn = Memory.playsScreenOff,
+                onClick = { Memory.playsScreenOff = !Memory.playsScreenOff; fill() }))
+            put(view.videos, Row("Brightness and volume", "Kept for the next video. Speaker and headphones apart.", R.drawable.ic_sun, isOn = Memory.keepsLevels,
+                onClick = { Memory.keepsLevels = !Memory.keepsLevels; fill() }))
+
+            put(view.websites, Row("Search engine", searchName(), R.drawable.ic_search, onClick = { chooseSearch { fill() } }))
+            put(view.websites, Row("Search suggestions", if (Memory.searchEngine == SearchEngine.OWN) "Your own search proposes none" else "${Memory.searchEngine.title} sees what you type. Not in private tabs.", R.drawable.ic_list,
+                isOn = Memory.suggests && Memory.searchEngine != SearchEngine.OWN, onClick = { if (Memory.searchEngine != SearchEngine.OWN) { Memory.suggests = !Memory.suggests; fill() } }))
+            put(view.websites, Row("Website text size", "${Memory.textSize}%", R.drawable.ic_text, onClick = { chooseTextSize { fill() } }))
+            put(view.websites, Row("Desktop site", "Show every website as on a computer", R.drawable.ic_desktop, isOn = Memory.allDesktop, onClick = { Memory.allDesktop = !Memory.allDesktop; fill() }))
+
+            put(view.saving, Row("Quality for saving", quality(), R.drawable.ic_picture, onClick = { chooseQuality { fill() } }))
+            put(view.saving, Row("Videos saved at once", "${Memory.parallelSaves}. The others wait for their turn.", R.drawable.ic_download, onClick = { chooseParallel { fill() } }))
+            put(view.saving, Row("Saving speed", speedName(Memory.savingSpeed), R.drawable.ic_speed, onClick = { chooseSavingSpeed { fill() } }))
+            put(view.saving, Row("Save only while charging", "Videos wait until the phone is plugged in", R.drawable.ic_bolt, isOn = Memory.savesOnlyCharging,
+                onClick = { Memory.savesOnlyCharging = !Memory.savesOnlyCharging; Downloads.chargingChanged(); fill() }))
+            put(view.saving, Row("Ask before saving on mobile data", "A large video can wait for Wi-Fi", R.drawable.ic_download, isOn = Memory.asksOnData,
+                onClick = { Memory.asksOnData = !Memory.asksOnData; Downloads.followNetwork(); fill() }))
+
+            put(view.data, Row("Back up and restore", "Bookmarks, history and settings in one file", R.drawable.ic_folder, onClick = { sheet.close(); backUp() }))
+
+            put(view.about, Row("Update yt-dlp", ytdlp ?: "Version ${Extractor.version}. It finds videos on YouTube and other websites.", R.drawable.ic_reload, onClick = {
+                if (!isUpdating) {
+                    isUpdating = true
+                    ytdlp = "Looking for a newer one…"
+                    fill()
+                    Extractor.update { said -> isUpdating = false; ytdlp = said; if (sheet.isOpen) fill() }
+                }
+            }))
+        }
+        fill()
+        sheet.show(emptyList())
+    }
+
+    private fun chooseHome(done: () -> Unit) {
+        val sheet = Sheet(activity, "Home screen", "The question and the search always stay.")
+        fun fill() {
+            sheet.show(Memory.HomePart.entries.map { part ->
+                Row(part.title, part.detail, isOn = Memory.shows(part), onClick = { Memory.setShows(part, !Memory.shows(part)); done(); fill() })
+            })
         }
         fill()
     }
 
+    private fun chooseParallel(done: () -> Unit) {
+        val sheet = Sheet(activity, "Videos saved at once", "Fewer can help a slow internet.")
+        sheet.show(listOf(1, 2, 3, 5).map { count -> Row(count.toString(), if (count == 3) "Usual" else "", isChosen = count == Memory.parallelSaves, onClick = { sheet.close(); Memory.parallelSaves = count; Downloads.parallelChanged(); done() }) })
+    }
+
+    private fun speedName(speed: Long) = if (speed == 0L) "As fast as it goes" else "At most ${if (speed < 1_000_000) "${speed / 1000} KB" else "${speed / 1_000_000} MB"} a second"
+
+    private fun chooseSavingSpeed(done: () -> Unit) {
+        val sheet = Sheet(activity, "Saving speed", "A limit leaves room for others on the same internet.")
+        sheet.show(listOf(0L, 500_000L, 1_000_000L, 2_000_000L, 5_000_000L).map { speed -> Row(speedName(speed), isChosen = speed == Memory.savingSpeed, onClick = { sheet.close(); Memory.savingSpeed = speed; done() }) })
+    }
+
+    private fun chooseGestures(done: () -> Unit) {
+        val sheet = Sheet(activity, "Gestures", "For videos in Visor's player.")
+        val view = SkipLengthBinding.inflate(activity.layoutInflater)
+        showChoiceLine(view.lengths, Memory.SKIPS, Memory.skipSeconds, { "$it s" }) { Memory.skipSeconds = it; done() }
+        sheet.addAbove(view.root)
+        fun fill() {
+            sheet.show(Memory.Gesture.entries.map { gesture ->
+                Row(gesture.title, gesture.detail, isOn = Memory.has(gesture), onClick = { Memory.set(gesture, !Memory.has(gesture)); done(); fill() })
+            })
+        }
+        fill()
+    }
+
+    /** "Your own" says which website it is. */
+    private fun searchName() = if (Memory.searchEngine == SearchEngine.OWN && SearchEngine.isOwn(Memory.ownSearch)) android.net.Uri.parse(Memory.ownSearch).host.orEmpty().removePrefix("www.") else Memory.searchEngine.title
+
     private fun chooseSearch(done: () -> Unit) {
         val sheet = Sheet(activity, "Search engine", "For what you type that is not an address.")
         sheet.show(SearchEngine.entries.map { engine ->
-            Row(engine.title, isChosen = engine == Memory.searchEngine, onClick = { Memory.searchEngine = engine; sheet.close(); done() })
+            val isOwn = engine == SearchEngine.OWN
+            Row(engine.title, if (!isOwn) "" else Memory.ownSearch.ifEmpty { "Any website that has a search" }, isChosen = engine == Memory.searchEngine, onClick = {
+                sheet.close()
+                if (isOwn) writeSearch(done) else { Memory.searchEngine = engine; done() }
+            })
         })
+    }
+
+    private fun writeSearch(done: () -> Unit) {
+        val note = "The address of a search there, with %s where your words go."
+        val sheet = Sheet(activity, "Your own search", note)
+        val view = RenameBinding.inflate(activity.layoutInflater)
+        view.name.hint = "https://example.com/search?q=%s"
+        view.name.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+        view.name.setText(Memory.ownSearch)
+        fun save() {
+            val address = view.name.text.toString().trim()
+            if (!SearchEngine.isOwn(address)) return sheet.setNote("It has to begin with https:// and hold %s once, after the website's name.")
+            Memory.ownSearch = address
+            Memory.searchEngine = SearchEngine.OWN
+            sheet.close()
+            done()
+        }
+        view.save.setOnClickListener { save() }
+        view.name.setOnEditorActionListener { _, _, _ -> save(); true }
+        sheet.add(view.root).show(emptyList())
     }
 
     private fun themeName(theme: Memory.Theme) = when (theme) { Memory.Theme.SYSTEM -> "System"; Memory.Theme.LIGHT -> "Light"; Memory.Theme.DARK -> "Dark" }

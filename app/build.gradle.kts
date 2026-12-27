@@ -1,4 +1,7 @@
-plugins { id("com.android.application") }
+plugins {
+    id("com.android.application")
+    id("com.chaquo.python")
+}
 
 // Every published build gets the next number. A build on the laptop is number 1 and does not look for updates.
 val number = providers.gradleProperty("visor.build").getOrElse("1").toInt()
@@ -61,11 +64,24 @@ android {
     lint { disable += listOf("UnsafeOptInUsageError") }
 }
 
+// yt-dlp finds the videos of websites that the finder cannot read. It is Python, which this puts into the app.
+// Building needs Python 3.14 on the computer, the same as in the app.
+chaquopy {
+    defaultConfig {
+        version = "3.14"
+        pip { install("-r", "requirements.txt") }
+    }
+}
+
 dependencies {
     implementation("androidx.activity:activity:1.13.1")
     implementation("androidx.core:core:1.20.0")
     implementation("androidx.recyclerview:recyclerview:1.4.0")
+    // Runs the JavaScript puzzles that yt-dlp has to solve, sealed off in the phone's own web view engine.
+    implementation("androidx.javascriptengine:javascriptengine:1.1.1")
     val media3 = "1.11.2"
+    // FFmpeg for the sound that the phone itself cannot decode. It is GPL-3.0, see licenses/.
+    implementation("io.github.anilbeesetti:nextlib-media3ext:1.11.1-0.19.0")
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-exoplayer-hls:$media3")
     implementation("androidx.media3:media3-exoplayer-dash:$media3")
@@ -76,6 +92,7 @@ dependencies {
     // Headphone buttons and the controls on the lock screen, so that a video can go on with the screen off.
     implementation("androidx.media3:media3-session:$media3")
     implementation("androidx.media3:media3-transformer:$media3")
+    implementation("androidx.media3:media3-muxer:$media3")
     // The length and a still of a saved film.
     implementation("androidx.media3:media3-inspector:$media3")
     implementation("androidx.media3:media3-inspector-frame:$media3")

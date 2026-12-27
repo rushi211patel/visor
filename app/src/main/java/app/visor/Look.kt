@@ -106,25 +106,47 @@ class Corners @JvmOverloads constructor(context: Context, attributes: AttributeS
 fun ScrollView.stayAtEnd() = addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> scrollTo(0, getChildAt(0).height) }
 
 /**
- * The upright player. Everything below the film keeps its height and its place, and the film takes the room that is left,
- * whatever shape it has. Where that would leave the film too little, such as a small phone with large text, all of it scrolls.
+ * The upright player. The film is as tall as its shape asks for, up to the room that the rest leaves. What is left over stands
+ * around it, or holds what plays next. Where even the least would not fit, such as a small phone with large text, all of it scrolls.
  */
 class PlayerColumn(context: Context, attributes: AttributeSet?) : ScrollView(context, attributes) {
     private val column get() = getChildAt(0) as ViewGroup
     private val film get() = column.getChildAt(0)
+    /** The width of the film over its height, or 0 while that is not known, as for a sound. */
+    var shape = 0f
+        set(value) { if (field != value) { field = value; requestLayout() } }
+    /** The line below the name, whose distance from above takes up its share of the room that is left over. */
+    private val seek get() = column.getChildAt(2)
+    private var seekSpace = -1
+    /** What stays free above the film, for the camera and the clock. */
+    var headroom = 0
+        set(value) { if (field != value) { field = value; requestLayout() } }
+    private val next get() = findViewById<View>(R.id.queue)
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         val width = MeasureSpec.getSize(widthSpec) - paddingLeft - paddingRight
+        val between = seek.layoutParams as ViewGroup.MarginLayoutParams
+        if (seekSpace < 0) seekSpace = between.topMargin
+        between.topMargin = seekSpace
+        val edges = film.layoutParams as ViewGroup.MarginLayoutParams
+        edges.topMargin = headroom
         var below = 0
         for (index in 1 until column.childCount) {
             val part = column.getChildAt(index)
-            if (part.visibility == GONE) continue
+            // What plays next may go on below the edge of the screen.
+            if (part.visibility == GONE || part === next) continue
             measureChildWithMargins(part, widthSpec, 0, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), 0)
             below += part.measuredHeight + (part.layoutParams as ViewGroup.MarginLayoutParams).run { topMargin + bottomMargin }
         }
-        val edges = film.layoutParams as ViewGroup.MarginLayoutParams
-        val room = MeasureSpec.getSize(heightSpec) - paddingTop - paddingBottom - below - edges.topMargin - edges.bottomMargin
-        edges.height = maxOf((width * 0.45f).toInt(), room)
+        val room = MeasureSpec.getSize(heightSpec) - paddingTop - paddingBottom - below - headroom - edges.bottomMargin
+        val fit = if (shape > 0) maxOf((width - edges.leftMargin - edges.rightMargin) / shape, width * 0.5f).toInt() else room
+        edges.height = maxOf((width * 0.45f).toInt(), minOf(fit, room))
+        // With something up next, the film stays at the top and that list gets the room. Otherwise the film and its name stand in it.
+        val spare = room - edges.height
+        if (spare > 0 && next?.visibility != VISIBLE) {
+            edges.topMargin = headroom + spare / 2
+            between.topMargin = seekSpace + spare - spare / 2
+        }
         super.onMeasure(widthSpec, heightSpec)
     }
 

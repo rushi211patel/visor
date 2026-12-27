@@ -34,14 +34,15 @@
                     <TextView android:id="@+id/from" style="@style/Text.Detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:maxLines="1" android:ellipsize="end" />
                 </LinearLayout>
                 <ImageButton android:id="@+id/repeat" style="@style/Round" android:layout_width="48dp" android:layout_height="48dp" android:background="@drawable/round_toggle" android:tint="@color/choice_text" android:src="@drawable/ic_repeat" android:contentDescription="@string/repeat" />
+                <ImageButton android:id="@+id/more" style="@style/Round" android:layout_width="48dp" android:layout_height="48dp" android:layout_marginStart="8dp" android:src="@drawable/ic_more" android:contentDescription="@string/more" />
             </LinearLayout>
-            <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:layout_marginHorizontal="12dp"><SeekBar android:id="@+id/time" android:layout_width="match_parent" android:layout_height="44dp" android:paddingHorizontal="11dp" android:progressDrawable="@drawable/seek" android:thumb="@drawable/knob" android:thumbTint="@color/text" android:splitTrack="false" android:background="@null" android:maxHeight="10dp" /></FrameLayout>
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="23dp">
-                <TextView android:id="@+id/position" style="@style/Text.Detail" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="44dp" android:textFontWeight="700" android:fontFeatureSettings="tnum" />
+            <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:layout_marginHorizontal="12dp"><SeekBar android:id="@+id/time" android:layout_width="match_parent" android:layout_height="48dp" android:paddingHorizontal="11dp" android:progressDrawable="@drawable/seek" android:thumb="@drawable/knob" android:thumbTint="@color/text" android:splitTrack="false" android:background="@null" android:maxHeight="10dp" /></FrameLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="23dp" android:layout_marginTop="-8dp">
+                <TextView android:id="@+id/position" style="@style/Text.Detail" android:layout_width="wrap_content" android:layout_height="48dp" android:minWidth="48dp" android:paddingTop="8dp" android:background="?android:attr/selectableItemBackgroundBorderless" android:textFontWeight="700" android:fontFeatureSettings="tnum" />
                 <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
-                <TextView android:id="@+id/duration" style="@style/Text.Detail" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="44dp" android:gravity="end" android:textFontWeight="700" android:fontFeatureSettings="tnum" />
+                <TextView android:id="@+id/duration" style="@style/Text.Detail" android:layout_width="wrap_content" android:layout_height="48dp" android:minWidth="44dp" android:paddingTop="8dp" android:gravity="end" android:textFontWeight="700" android:fontFeatureSettings="tnum" />
             </LinearLayout>
-            <LinearLayout android:id="@+id/centre" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center_horizontal" android:layout_marginTop="8dp" android:gravity="center_vertical" android:clipChildren="false" android:clipToPadding="false" android:padding="12dp">
+            <LinearLayout android:id="@+id/centre" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center_horizontal" android:gravity="center_vertical" android:clipChildren="false" android:clipToPadding="false" android:padding="12dp">
                 <ImageButton android:id="@+id/previous" style="@style/Tool" android:src="@drawable/ic_previous" android:contentDescription="@string/previous" android:visibility="gone" />
                 <ImageButton android:id="@+id/replay" android:layout_width="60dp" android:layout_height="60dp" android:layout_marginHorizontal="6dp" android:src="@drawable/ic_replay" android:scaleType="fitCenter" android:padding="15dp" android:tint="@color/text" android:background="@drawable/round_card" android:stateListAnimator="@animator/press" android:contentDescription="@string/replay" />
                 <ImageButton android:id="@+id/play" android:layout_width="88dp" android:layout_height="88dp" android:layout_marginHorizontal="12dp" android:src="@drawable/ic_pause" android:scaleType="fitCenter" android:padding="25dp" android:tint="@color/on_accent" android:background="@drawable/round_accent" android:elevation="14dp" android:outlineSpotShadowColor="@color/accent" android:outlineAmbientShadowColor="@color/accent" android:contentDescription="@string/pause" />
@@ -50,8 +51,8 @@
             </LinearLayout>
             <LinearLayout android:id="@+id/panel" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="12dp" android:paddingTop="8dp" android:paddingBottom="14dp" android:background="@drawable/panel">
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:baselineAligned="false">
-                    <app.visor.DotLabel android:id="@+id/audio" tools:viewBindingType="TextView" style="@style/Tile" android:drawableTop="@drawable/ic_voice" />
-                    <app.visor.DotLabel android:id="@+id/captions" tools:viewBindingType="TextView" style="@style/Tile" android:drawableTop="@drawable/ic_captions" />
+                    <app.visor.DotLabel android:id="@+id/audio" tools:viewBindingType="android.view.View" style="@style/Tile" android:drawableTop="@drawable/ic_voice" />
+                    <app.visor.DotLabel android:id="@+id/captions" tools:viewBindingType="android.view.View" style="@style/Tile" android:drawableTop="@drawable/ic_captions" />
                     <app.visor.DotLabel android:id="@+id/quality" tools:viewBindingType="TextView" style="@style/Tile" android:drawableTop="@drawable/ic_settings" />
                     <app.visor.DotLabel android:id="@+id/speed" tools:viewBindingType="TextView" style="@style/Tile" android:drawableTop="@drawable/ic_speed" />
                     <app.visor.DotLabel android:id="@+id/timer" tools:viewBindingType="TextView" style="@style/Tile" android:drawableTop="@drawable/ic_timer" />
@@ -59,6 +60,10 @@
                 <FrameLayout android:id="@+id/download" android:layout_width="match_parent" android:layout_height="58dp" android:layout_marginHorizontal="4dp" android:layout_marginTop="12dp" android:background="@drawable/pill_save" android:stateListAnimator="@animator/press">
                     <TextView android:id="@+id/download_label" style="@style/Label" android:textSize="17sp" android:fontFeatureSettings="tnum" android:drawableStart="@drawable/ic_download" android:drawableTint="@color/on_solid" android:textColor="@color/on_solid" android:text="@string/save_offline" />
                 </FrameLayout>
+            </LinearLayout>
+            <!-- What plays after this one, in the room that a wide film leaves. -->
+            <LinearLayout android:id="@+id/queue" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="8dp" android:paddingBottom="14dp" android:visibility="gone">
+                <TextView style="@style/Section" android:text="@string/up_next" android:accessibilityHeading="true" />
             </LinearLayout>
         </LinearLayout>
     </app.visor.PlayerColumn>

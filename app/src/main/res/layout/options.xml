@@ -4,7 +4,7 @@
     <LinearLayout android:id="@+id/quality" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="12dp" />
     <TextView android:id="@+id/languages_title" style="@style/Section" android:text="@string/languages" />
     <LinearLayout android:id="@+id/languages" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="12dp" />
-    <LinearLayout android:layout_width="match_parent" android:layout_height="56dp" android:layout_marginHorizontal="16dp" android:layout_marginTop="14dp" android:layout_marginBottom="6dp" android:baselineAligned="false">
+    <LinearLayout android:id="@+id/buttons" android:layout_width="match_parent" android:layout_height="56dp" android:layout_marginHorizontal="16dp" android:layout_marginTop="14dp" android:layout_marginBottom="6dp" android:baselineAligned="false">
         <FrameLayout android:id="@+id/play" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@drawable/pill_accent" android:stateListAnimator="@animator/press" android:contentDescription="@string/play">
             <TextView style="@style/Label" android:drawableStart="@drawable/ic_play" android:drawableTint="@color/on_accent" android:textColor="@color/on_accent" android:textSize="17sp" android:text="@string/play" android:importantForAccessibility="no" />
         </FrameLayout>

@@ -13,7 +13,7 @@ import kotlin.math.sin
 
 /** Waiting for the film: three orange drops that rise one after the other. They only draw while they are on the screen. */
 class Loading @JvmOverloads constructor(context: Context, attributes: AttributeSet? = null) : View(context, attributes) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.accent) }
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.mark) }
 
     override fun onDraw(canvas: Canvas) {
         val dot = width / 9f

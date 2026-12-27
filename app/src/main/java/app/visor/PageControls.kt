@@ -1,25 +1,68 @@
 package app.visor
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.util.AttributeSet
+import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
+import android.view.View
 import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityManager
 import android.widget.FrameLayout
+import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.core.view.isVisible
+import app.visor.databinding.ChoiceBinding
 import app.visor.databinding.PageControlsBinding
+import app.visor.databinding.SpeedBinding
 import org.json.JSONObject
 import org.mozilla.geckoview.WebExtension
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
-val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+val SPEEDS = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f)
 fun speedName(speed: Float) = if (speed == 1f) "Normal" else "${speed.toString().removeSuffix(".0")}×"
+
+/** [steps] of a twentieth away from [speed], between the slowest and the fastest of [SPEEDS]. Counted in hundredths, so that no step comes out as 1.0999999. */
+fun stepSpeed(speed: Float, steps: Int): Float = ((speed * 100).roundToInt() + steps * 5).coerceIn((SPEEDS.first() * 100).roundToInt(), (SPEEDS.last() * 100).roundToInt()) / 100f
+
+/**
+ * The choices of speed for a sheet: a fine step to either side of the one in use, and below it the usual ones.
+ * A step keeps the sheet open, so that the right speed can be found by ear. A usual one is picked and closes it.
+ */
+fun speedPanel(activity: Activity, speed: Float, apply: (Float) -> Unit, close: () -> Unit, inflater: LayoutInflater = activity.layoutInflater): View {
+    val view = SpeedBinding.inflate(inflater)
+    var now = speed
+    val buttons = mutableListOf<Pair<Float, TextView>>()
+    fun show() {
+        view.value.text = if (now == 1f) "1×" else speedName(now)
+        view.value.contentDescription = activity.getString(R.string.speed_is, speedName(now))
+        view.slower.isEnabled = now > SPEEDS.first()
+        view.faster.isEnabled = now < SPEEDS.last()
+        listOf(view.slower, view.faster).forEach { it.alpha = if (it.isEnabled) 1f else 0.35f }
+        buttons.forEach { (value, button) -> button.isActivated = value == now; button.isSelected = value == now }
+    }
+    fun pick(next: Float) { now = next; apply(next); show() }
+    view.slower.setOnClickListener { pick(stepSpeed(now, -1)) }
+    view.faster.setOnClickListener { pick(stepSpeed(now, 1)) }
+    SPEEDS.chunked(SPEEDS.size / 2).zip(listOf(view.slow, view.fast)).forEach { (speeds, line) ->
+        speeds.forEach { value ->
+            val button = ChoiceBinding.inflate(inflater, line, true).root
+            button.squeezeToFit()
+            button.text = if (value == 1f) "1×" else speedName(value)
+            button.contentDescription = speedName(value)
+            button.setOnClickListener { pick(value); close() }
+            buttons += value to button
+        }
+    }
+    show()
+    return view.root
+}
 
 /** Where the sound goes to the ears, and not into the room. */
 private val HEADPHONES = setOf(AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_USB_HEADSET,
@@ -259,9 +302,8 @@ class PageControls(private val activity: ComponentActivity, private val frame: P
     private fun chooseSpeed() {
         view.root.removeCallbacks(hideButtons)
         val sheet = Sheet(activity, activity.getString(R.string.speed))
-        sheet.onClose { activity.showBars(page == null); show(true) }.show(SPEEDS.map { item ->
-            Row(speedName(item), isChosen = item == speed, onClick = { sheet.close(); page?.postMessage(JSONObject().put("speed", item.toDouble())); hint("Speed ${speedName(item).lowercase()}") })
-        })
+        sheet.add(speedPanel(activity, speed, { item -> page?.postMessage(JSONObject().put("speed", item.toDouble())); hint("Speed ${speedName(item).lowercase()}") }, sheet::close))
+        sheet.onClose { activity.showBars(page == null); show(true) }.show(emptyList())
     }
 
     // Touches

@@ -40,7 +40,7 @@ object PrivateLock {
         prompt(activity, title) { isOwner -> isAsking = false; done(isOwner) }
     }
 
-    fun unlock(activity: Activity, done: () -> Unit) = ask(activity, activity.getString(R.string.unlock_private)) { isOwner -> if (isOwner) { isOpen = true; done() } }
+    fun unlock(activity: Activity, refused: () -> Unit = {}, done: () -> Unit) = ask(activity, activity.getString(R.string.unlock_private)) { isOwner -> if (isOwner) { isOpen = true; done() } else refused() }
 
     private fun askAndroid(activity: Activity, title: String, done: (Boolean) -> Unit) {
         runCatching {

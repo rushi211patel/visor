@@ -23,6 +23,15 @@
     <!-- Orange as words or thin lines, dark enough to read on the light background. -->
     <color name="accent_text">#B0360B</color>
     <color name="track">#DDD8D1</color>
+    <!-- Words about what went wrong. -->
+    <color name="bad">#B3261E</color>
+    <!-- What went well, as the sign on a button: deep on a light button, pale on a dark one. The same in both themes. -->
+    <color name="good_deep">#1B7A45</color>
+    <color name="good_pale">#6FD99A</color>
+    <!-- The card of a private tab. -->
+    <color name="private_card">#4A3670</color>
+    <!-- How far something has come: orange, deep enough to be seen on light screens and pictures (3 to 1 or more). -->
+    <color name="mark">#CC4415</color>
     <color name="switch_off">#85838C</color>
     <color name="ripple">#1F131316</color>
     <color name="glow">#52FF6A3D</color>

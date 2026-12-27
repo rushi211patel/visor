@@ -1,17 +1,23 @@
 // What counts as a video. The laptop app uses the same rules.
 const mediaType = /mpegurl|dash\+xml|^video\/(?!mp2t|iso\.segment)|^audio\/(?!mpegurl)/i;
-const mediaPath = /\.(?:m3u8|mpd|mp4|webm|m4v|mkv|mov)(?:$|[?#])/i;
+const mediaPath = /\.(?:m3u8|mpd|mp4|webm|m4v|mkv|mov|avi|3gp|3g2|ogv|wmv|flv|mpg|mpeg|asf)(?:$|[?#])/i;
 const segment = /\.(?:m4s|cmf[vat]|ts|aac|vtt)(?:$|[?#])|[/_.-](?:seg(?:ment)?|chunk|frag(?:ment)?|init)(?:[-_.]?\d[^/?#]*|[-_.][^/?#]*)?\.mp4(?:$|[?#])|[?&](?:bytestart|byteend)=\d|[?&](?:range|bytes)=\d+-\d/i;
 /** Sound effects and the first bytes of a stream are smaller than any video that someone came for. */
 const isTooSmall = size => size > 0 && size < 2e5;
 
-/** [request] is what the page wanted it for. What a video element loads is a video, whatever the website calls it. */
-function kindOf(url, type, request = '') {
+/** A film in one file of the kind that streams are cut into. A piece of a stream is far smaller. */
+const tsFile = /\.(?:ts|m2ts|mts)(?:$|[?#])/i;
+const isFilmTs = (url, type, size) => size >= 40e6 && tsFile.test(url) && /^$|mp2t|octet-stream/i.test(type) && !/[?&](?:bytestart|byteend|range|bytes)=\d/i.test(url);
+
+/** [request] is what the page wanted it for. What a video element loads is a video, whatever the website calls it. [size] is that of the whole file, or 0. */
+function kindOf(url, type, request = '', size = 0) {
+  if (isFilmTs(url, type, size)) return 'file';
   if (segment.test(url)) return null;
   if (/mpegurl/i.test(type) || /\.m3u8(?:$|[?#])/i.test(url)) return 'hls';
   if (/dash\+xml/i.test(type) || /\.mpd(?:$|[?#])/i.test(url)) return 'dash';
   if (request === 'media' && !/^(?:text|image)\//i.test(type)) return 'file';
-  if (mediaType.test(type) || mediaPath.test(url) && !/html|image|json|text/i.test(type)) return 'file';
+  // A name alone says little where the website names another kind of thing, such as a program.
+  if (mediaType.test(type) || mediaPath.test(url) && !/html|image|json|text|javascript|css|font|xml/i.test(type)) return 'file';
   return null;
 }
 
@@ -25,9 +31,17 @@ const kindOfText = text => /^\uFEFF?\s*#EXTM3U/.test(text) ? 'hls' : /^\uFEFF?\s
  */
 function readStart(bytes) {
   const word = at => String.fromCharCode(...bytes.slice(at, at + 4));
-  if (/^(?:styp|moof|sidx|emsg|prft)$/.test(word(4)) || word(0) === '\x1f\x43\xb6\x75') return { isPiece: true, isSilent: false };
+  if (/^(?:styp|moof|sidx|emsg|prft)$/.test(word(4)) || word(0) === '\x1f\x43\xb6\x75') return { isPiece: true, isSilent: false, isSound: false };
   const text = new TextDecoder('latin1').decode(bytes), hasIndex = text.includes('moov') && text.includes('trak');
-  return { isPiece: false, isSilent: hasIndex && text.includes('mvex') && text.includes('vide') && !text.includes('soun') };
+  // Such a file says itself which of the two it holds. Websites often call both of them a video.
+  const isApart = hasIndex && text.includes('mvex'), picture = text.includes('vide'), sound = text.includes('soun');
+  return { isPiece: false, isSilent: isApart && picture && !sound, isSound: isApart && sound && !picture };
+}
+
+/** The player that a page shows in a frame of its own: the largest one that may fill the screen, which adverts and small boxes seldom may. */
+function embedOf(frames) {
+  return frames.filter(({ url, width, height, full }) => full && /^https?:/.test(url) && width >= 200 && height >= 112)
+    .sort((a, b) => b.width * b.height - a.width * a.height)[0]?.url || '';
 }
 
 /** Short clips that show what a video is about while a finger or a mouse is over its picture. */
@@ -94,9 +108,10 @@ function readIndex(bytes) {
   }
   let at = 0;
   while (at + 16 <= bytes.length) {
-    const size = view.getUint32(at), long = size === 1;
-    if (!/^[a-z0-9 ]{4}$/i.test(word(at + 4)) || word(at + 4) === 'moov' || !long && size < 8) return { height: 0, next: 0 };
-    at += long ? Number(view.getBigUint64(at + 8)) : size;
+    const long = view.getUint32(at) === 1, size = long ? Number(view.getBigUint64(at + 8)) : view.getUint32(at);
+    // A part is at least as long as its own head. One that claims less would be read again and again.
+    if (!/^[a-z0-9 ]{4}$/i.test(word(at + 4)) || word(at + 4) === 'moov' || size < (long ? 16 : 8) || !Number.isSafeInteger(at + size)) return { height: 0, next: 0 };
+    at += size;
   }
   return { height: 0, next: at };
 }
@@ -142,6 +157,57 @@ function versionsIn(text) {
   return sets.sort((a, b) => b.length - a.length).slice(0, 20);
 }
 
+// Subtitles that a website has in files of their own
+
+const subtitleFile = /\.(?:vtt|srt|ass|ssa|ttml|dfxp)(?:$|[?#])/i;
+/** The same kinds of file also hold the small pictures over a seek bar, and the names of chapters. */
+const notSubtitles = /(?:^|[/_.-])(?:thumb(?:nail)?s?|sprites?|storyboards?|previews?|chapters?)(?:[/_.-]|\d|$)/i;
+const hasSubtitleName = url => { try { const { pathname } = new URL(url, 'https://x.invalid'); return subtitleFile.test(pathname) && !notSubtitles.test(pathname); } catch { return false; } };
+
+const languageWords = {
+  english: 'en', hindi: 'hi', tamil: 'ta', telugu: 'te', malayalam: 'ml', kannada: 'kn', marathi: 'mr', bengali: 'bn', gujarati: 'gu', punjabi: 'pa', urdu: 'ur', arabic: 'ar',
+  spanish: 'es', french: 'fr', german: 'de', italian: 'it', portuguese: 'pt', russian: 'ru', japanese: 'ja', korean: 'ko', chinese: 'zh', turkish: 'tr', indonesian: 'id', dutch: 'nl', polish: 'pl', thai: 'th', vietnamese: 'vi',
+  eng: 'en', hin: 'hi', tam: 'ta', tel: 'te', spa: 'es', fre: 'fr', fra: 'fr', ger: 'de', deu: 'de', ita: 'it', por: 'pt', rus: 'ru', jpn: 'ja', kor: 'ko', chi: 'zh', zho: 'zh', ara: 'ar'
+};
+const codes = new Set(Object.values(languageWords));
+/** The language that the name of a file says, such as "movie.en.vtt" or "?lang=fr". '' when it says none. */
+function languageOf(url) {
+  try {
+    const { pathname, searchParams } = new URL(url, 'https://x.invalid');
+    const asked = searchParams.get('lang') || searchParams.get('language') || searchParams.get('tlang');
+    if (/^[a-z]{2,3}(?:[-_][a-z0-9]+)?$/i.test(asked || '')) return asked;
+    const words = pathname.split('/').pop().replace(/\.\w+$/, '').split(/[._ -]+/).reverse();
+    for (const word of words.map(word => word.toLowerCase())) if (languageWords[word] || codes.has(word)) return languageWords[word] || word;
+  } catch { /* Not an address. */ }
+  return '';
+}
+
+/** Whether a file that was loaded holds the words of a whole film, and not a few lines of a stream or pictures for a seek bar. */
+function isSubtitleText(text) {
+  if (/#xywh=|\.(?:jpe?g|png|webp)\b/i.test(text)) return false;
+  const times = [...text.matchAll(/(?:(\d{1,2}):)?(\d{1,2}):(\d{2})[.,](\d{1,3})\s*-->|^Dialogue:[^,]*,(\d+):(\d{2}):(\d{2})\.(\d{2}),|<p\b[^>]*\bbegin="(?:(\d+):)?(\d+):(\d+)/gm)]
+    .map(found => found[2] !== undefined ? (+found[1] || 0) * 3600 + +found[2] * 60 + +found[3] : found[5] !== undefined ? +found[5] * 3600 + +found[6] * 60 + +found[7] : (+found[9] || 0) * 3600 + +found[10] * 60 + +found[11]);
+  return times.length >= 8 && Math.max(...times) - Math.min(...times) >= 90;
+}
+
+/** The subtitle files that the settings of a player name, with their language and name where it says them. */
+function subtitlesIn(text) {
+  if (text.length > 6e5 || !/\.(?:vtt|srt|ass|ssa|ttml|dfxp)/i.test(text)) return [];
+  const plain = plainText(text), found = new Map();
+  for (const match of plain.matchAll(/["']((?:https?:\/\/|\/)[^"'\s<>\\{}]{1,1500}?\.(?:vtt|srt|ass|ssa|ttml|dfxp)(?:\?[^"'\s<>\\]{0,3000})?)["']/gi)) {
+    if (found.size >= 40) break;
+    const url = match[1];
+    const start = openBefore(plain, match.index - 1, 800), end = plain.indexOf('}', match.index + match[0].length);
+    const item = start >= 0 && plain[start] === '{' && end >= 0 && end < match.index + 800 ? plain.slice(start, end) : '';
+    const value = names => new RegExp(`["']?(?:${names})["']?\\s*:\\s*["']([^"']{1,40})["']`, 'i').exec(item)?.[1] || '';
+    if (/^(?:thumbnails?|chapters?|metadata|descriptions?)$/i.test(value('kind')) || !hasSubtitleName(url)) continue;
+    const label = value('label|name');
+    const language = value('srclang|language|lang') || languageWords[label.toLowerCase()] || languageOf(url);
+    if (!found.has(url)) found.set(url, { url, language, label });
+  }
+  return [...found.values()];
+}
+
 /** The addresses of videos in the text of a script, such as the settings of a player. */
 function namedIn(text) {
   if (text.length > 6e5 || !/\.(?:m3u8|mpd|mp4|webm|mkv)/i.test(text)) return [];
@@ -177,8 +243,10 @@ function readPlaylist(kind, text, base) {
     if (line.startsWith('#EXT-X-STREAM-INF:')) {
       // The average says how large the file gets. The other number is only its peak.
       qualities.push([Number(/RESOLUTION=\d+x(\d+)/.exec(line)?.[1]) || 0, Number(/AVERAGE-BANDWIDTH=(\d+)/.exec(line)?.[1] || /[:,]BANDWIDTH=(\d+)/.exec(line)?.[1]) || 0]);
-      const next = lines.slice(index + 1).find(item => item && !item.startsWith('#'));
-      if (next) child(next);
+      // Looked for from here on, without copying the rest of a long list for every quality.
+      let at = index + 1;
+      while (at < lines.length && (!lines[at] || lines[at].startsWith('#'))) at++;
+      if (at < lines.length) child(lines[at]);
     } else if (/^#EXT-X-(?:MEDIA|I-FRAME-STREAM-INF):/.test(line)) {
       const uri = /URI="([^"]+)"/.exec(line)?.[1];
       if (uri) child(uri);
@@ -187,7 +255,8 @@ function readPlaylist(kind, text, base) {
   });
   const master = qualities.length > 0 || children.length > 0;
   // Parts that are pieces of one MP4 file would otherwise look like a separate video.
-  if (!master) for (const part of unique(lines.filter(line => line && !line.startsWith('#') && /\.mp4/i.test(line))).slice(0, 20)) child(part);
+  // So would the one .ts file that all pieces of a stream are cut from.
+  if (!master) for (const part of unique(lines.filter(line => line && !line.startsWith('#') && /\.(?:mp4|ts)(?:$|[?#])/i.test(line))).slice(0, 20)) child(part);
   const live = !master && !text.includes('#EXT-X-ENDLIST');
   const duration = master || live ? 0 : Math.round(lines.reduce((sum, line) => sum + (Number(/^#EXTINF:([\d.]+)/.exec(line)?.[1]) || 0), 0) * 1000);
   return { isProtected, live, children, ...ratesOf(qualities), duration, languages: unique(languages.filter(Boolean)) };
@@ -210,4 +279,4 @@ function refererFor(page, address) {
   } catch { return ''; }
 }
 
-if (typeof module === 'object') module.exports = { kindOf, kindOfText, mayBePlaylist, namedIn, readPlaylist, readStart, isPreview, isTooSmall, hasPreviewName, heightOf, versionsIn, toSet, isOriginalOf, readIndex, refererFor };
+if (typeof module === 'object') module.exports = { kindOf, tsFile, subtitleFile, hasSubtitleName, languageOf, isSubtitleText, subtitlesIn, kindOfText, mayBePlaylist, namedIn, readPlaylist, readStart, embedOf, isPreview, isTooSmall, hasPreviewName, heightOf, versionsIn, toSet, isOriginalOf, readIndex, refererFor };

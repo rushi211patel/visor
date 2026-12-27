@@ -13,6 +13,8 @@ class App : Application() {
         super.onCreate()
         context = this
         PrivateLock.watch(this)
+        // What is added from now on is marked as new until it is played. What was there before is not.
+        Memory.newSince
     }
 
     companion object { lateinit var context: Context private set }
@@ -71,7 +73,17 @@ object Memory {
 
     /** Where the copy of a saved video is in the phone's gallery, or null. */
     fun copy(of: String): String? = positions.getString("copy $of", null)
-    fun setCopy(of: String, place: String?) = positions.edit { if (place == null) remove("copy $of") else putString("copy $of", place) }
+    fun setCopy(of: String, place: String?) = positions.edit { if (place == null) { remove("copy $of"); remove("converted $of"); remove("whole sound $of"); remove("words $of") } else putString("copy $of", place) }
+    /** The copy holds every sound language. */
+    fun hasAllSound(of: String) = positions.getBoolean("whole sound $of", false)
+    fun setAllSound(of: String, on: Boolean) = positions.edit { if (on) putBoolean("whole sound $of", true) else remove("whole sound $of") }
+    /** The subtitle files lie beside the copy. */
+    fun hasWords(of: String) = positions.getBoolean("words $of", false)
+    fun setWords(of: String, on: Boolean) = positions.edit { if (on) putBoolean("words $of", true) else remove("words $of") }
+
+    /** Whether the phone had to convert that copy, so that it is not the original quality. */
+    fun isConverted(of: String) = positions.getBoolean("converted $of", false)
+    fun setConverted(of: String, isConverted: Boolean) = positions.edit { if (isConverted) putBoolean("converted $of", true) else remove("converted $of") }
 
     /** The name that the user gave a saved video, or null while it has its own. */
     fun name(of: String): String? = positions.getString("name $of", null)
@@ -102,9 +114,41 @@ object Memory {
         get() = CaptionSize.entries.getOrElse(store.getInt("captions", CaptionSize.NORMAL.ordinal)) { CaptionSize.NORMAL }
         set(value) = store.edit { putInt("captions", value.ordinal) }
 
+    /** The gestures on a video in Visor's player. All are on until one is switched off. */
+    enum class Gesture(val title: String, val detail: String) {
+        SKIP("Double tap to skip", "Left or right side of the video"),
+        HOLD("Hold for double speed", "While the finger rests on the video"),
+        SLIDE("Slide sideways to move", "To find a place in the video"),
+        LEVELS("Slide for brightness and volume", "Full screen: left and right side"),
+        SWIPE("Swipe for full screen", "Up and down on the video, in the middle when it fills the screen"),
+    }
+    fun has(gesture: Gesture) = store.getBoolean("gesture_$gesture", true)
+    fun set(gesture: Gesture, on: Boolean) = store.edit { putBoolean("gesture_$gesture", on) }
+
+    /** How far one skip goes, in seconds. */
+    val SKIPS = listOf(5, 10, 15, 30)
+    var skipSeconds: Int
+        get() = store.getInt("skip", 10).takeIf { it in SKIPS } ?: 10
+        set(value) = store.edit { putInt("skip", value) }
+
+    var soundStyle: SoundStyle
+        get() = SoundStyle.entries.getOrElse(store.getInt("sound_style", 0)) { SoundStyle.NORMAL }
+        set(value) = store.edit { putInt("sound_style", value.ordinal) }
+
+    /** How subtitles look. [PHONE] is what the phone's own caption settings say, and keeps what a subtitle file brings. */
+    enum class CaptionLook(val title: String) { PHONE("Usual"), WHITE("White on black"), YELLOW("Yellow"), OUTLINE("Outline") }
+    var captionLook: CaptionLook
+        get() = CaptionLook.entries.getOrElse(store.getInt("caption_look", 0)) { CaptionLook.PHONE }
+        set(value) = store.edit { putInt("caption_look", value.ordinal) }
+
     var audioLanguage: String?
         get() = store.getString("audio", null)
         set(value) = store.edit { putString("audio", value) }
+
+    /** Which subtitles come on by themselves: a language, "" for whichever a video has, or null for none. */
+    var captionLanguage: String?
+        get() = store.getString("caption_language", null)
+        set(value) = store.edit { if (value == null) remove("caption_language") else putString("caption_language", value) }
 
     /** The quality for saving: a height in lines, or [ORIGINAL]. */
     var downloadHeight: Int
@@ -115,6 +159,33 @@ object Memory {
     var textSize: Int
         get() = store.getInt("text", 100)
         set(value) = store.edit { putInt("text", value) }
+
+    fun isFavourite(of: String) = positions.getBoolean("fav $of", false)
+    fun setFavourite(of: String, on: Boolean) = positions.edit { if (on) putBoolean("fav $of", true) else remove("fav $of") }
+
+    /** Whether a video was once watched to its end. */
+    fun isDone(of: String) = positions.getBoolean("done $of", false)
+    fun setDone(of: String, on: Boolean) = positions.edit { if (on) putBoolean("done $of", true) else remove("done $of") }
+
+    var playlists: List<Playlist>
+        get() = runCatching {
+            val array = JSONArray(store.getString("playlists", "[]"))
+            List(array.length()) { at -> array.getJSONObject(at).run { val keys = getJSONArray("keys"); Playlist(getString("name"), List(keys.length()) { keys.getString(it) }) } }
+        }.getOrDefault(emptyList())
+        set(value) = store.edit { putString("playlists", JSONArray(value.map { JSONObject().put("name", it.name).put("keys", JSONArray(it.keys)) }).toString()) }
+
+    /** Whether the videos lie in a grid of large pictures, not in a list. */
+    var isGrid: Boolean
+        get() = store.getBoolean("grid", false)
+        set(value) = store.edit { putBoolean("grid", value) }
+
+    /** Whether the order of a list is turned round: oldest first, Z to A, and so on. */
+    var isReversed: Boolean
+        get() = store.getBoolean("reversed", false)
+        set(value) = store.edit { putBoolean("reversed", value) }
+    var isSavedReversed: Boolean
+        get() = store.getBoolean("saved_reversed", false)
+        set(value) = store.edit { putBoolean("saved_reversed", value) }
 
     /** The order of the videos on the phone. */
     var order: PhoneVideos.Order
@@ -131,7 +202,28 @@ object Memory {
         get() = SearchEngine.entries.getOrElse(store.getInt("search", 0)) { SearchEngine.DUCKDUCKGO }
         set(value) = store.edit { putInt("search", value.ordinal) }
 
+    /** The search of the user's own, for [SearchEngine.OWN]. */
+    var ownSearch: String
+        get() = store.getString("own_search", null).orEmpty()
+        set(value) = store.edit { putString("own_search", value) }
+
+    /** Whether the search engine proposes words while something is typed. See [Suggestions]. */
+    var suggests: Boolean
+        get() = store.getBoolean("suggests", false)
+        set(value) = store.edit { putBoolean("suggests", value) }
+
     /** Whether every website opens as on a computer. */
+    /** The parts of the start screen that can be left out. The question and the search always stay. */
+    enum class HomePart(val title: String, val detail: String) {
+        WATCHING("Continue watching", "The films stopped partway"),
+        LATER("Watch later", "What you kept for later"),
+        SITES("Websites", "Your websites, and the way to add one"),
+        VISITED("Recently visited", "The pages opened lately"),
+    }
+
+    fun shows(part: HomePart) = store.getBoolean("home_${part.name}", true)
+    fun setShows(part: HomePart, on: Boolean) = store.edit { putBoolean("home_${part.name}", on) }
+
     var allDesktop: Boolean
         get() = store.getBoolean("desktop", false)
         set(value) = store.edit { putBoolean("desktop", value); remove("desktop_others") }
@@ -174,6 +266,27 @@ object Memory {
         get() = read("later")
         set(value) = write("later", value)
 
+    /** Pages kept by the user. See [Bookmarks]. They are looked at with every letter that is typed. */
+    var bookmarks: List<Bookmark>
+        get() = marked ?: runCatching {
+            val array = JSONArray(store.getString("bookmarks", "[]"))
+            List(array.length()) { array.getJSONObject(it).run { Bookmark(getString("url"), getString("title"), optString("folder")) } }
+        }.getOrDefault(emptyList()).also { marked = it }
+        set(value) {
+            marked = value
+            store.edit { putString("bookmarks", JSONArray(value.map { JSONObject().put("url", it.url).put("title", it.title).apply { if (it.folder.isNotEmpty()) put("folder", it.folder) } }).toString()) }
+        }
+    private var marked: List<Bookmark>? = null
+
+    /**
+     * Where each of [openTabs] has been, as the browser engine writes it, in the same order, and empty where nothing is known.
+     * It can be long, so it is kept apart from the settings, which are read far more often.
+     */
+    var tabStates: List<String>
+        get() = runCatching { JSONArray(pasts.getString("states", "[]")).let { array -> List(array.length()) { array.getString(it) } } }.getOrDefault(emptyList())
+        set(value) = pasts.edit { putString("states", JSONArray(value).toString()) }
+    private val pasts: SharedPreferences by lazy { App.context.getSharedPreferences("tab_history", Context.MODE_PRIVATE) }
+
     /** Films that were started and not finished, the newest first. */
     var films: List<Film>
         get() = runCatching {
@@ -197,7 +310,12 @@ object Memory {
     }
 
     /** The same film under another name, in the same place. */
-    fun renameFilm(key: String, title: String) { if (films.any { it.key == key && it.title != title }) films = films.map { if (it.key == key) it.copy(title = title) else it } }
+    fun renameFilm(key: String, title: String) = renameFilms(mapOf(key to title))
+    /** For many at once, so that the list is read and written only once. */
+    fun renameFilms(titles: Map<String, String>) {
+        val kept = films
+        if (kept.any { titles[it.key].let { title -> title != null && title != it.title } }) films = kept.map { film -> titles[film.key]?.let { film.copy(title = it) } ?: film }
+    }
 
     fun forgetFilm(key: String) { if (films.any { it.key == key }) films = films.filter { it.key != key } }
 
@@ -218,12 +336,55 @@ object Memory {
 
     fun returnVisits(gone: List<Visit>) { visits = (visits + gone).distinctBy { it.url }.sortedByDescending { it.time }.take(VISITS_KEPT) }
 
+    // How saving goes
+
+    /** How many videos are saved at the same time. */
+    var parallelSaves: Int
+        get() = store.getInt("parallel", 3)
+        set(value) = store.edit { putInt("parallel", value) }
+    /** Bytes a second for all saving together, or 0 for as fast as it goes. */
+    var savingSpeed: Long
+        get() = store.getInt("speed_limit", 0).toLong()
+        set(value) = store.edit { putInt("speed_limit", value.toInt()) }
+    var savesOnlyCharging: Boolean
+        get() = store.getBoolean("charging", false)
+        set(value) = store.edit { putBoolean("charging", value) }
+
+    // Files that websites handed over, the newest first. What was taken in a private tab is not listed.
+
+    data class Kept(val name: String, val uri: String, val size: Long, val time: Long)
+    val files: List<Kept> get() = store.getString("files", null).orEmpty().lines().mapNotNull { line ->
+        line.split('\t').takeIf { it.size == 4 }?.let { Kept(it[0], it[1], it[2].toLongOrNull() ?: 0, it[3].toLongOrNull() ?: 0) }
+    }
+    fun keepFiles(files: List<Kept>) = store.edit { putString("files", files.take(100).joinToString("\n") { "${it.name.replace('\t', ' ').replace('\n', ' ')}\t${it.uri}\t${it.size}\t${it.time}" }) }
+
+    // Videos that have not been played yet
+
+    /** When Visor started to tell new videos apart. */
+    val newSince: Long get() = store.getLong("new_since", 0).takeIf { it > 0 } ?: System.currentTimeMillis().also { store.edit { putLong("new_since", it) } }
+    fun markSeen(of: String) = positions.edit { putBoolean("seen $of", true) }
+    /** A saved video or one of the phone, that came at [added] and has not been played. */
+    fun isNew(of: String, added: Long) = added > newSince && position(of) == 0L && !isDone(of) && !positions.getBoolean("seen $of", false)
+
+    // Protected video, which a website was allowed to play
+
+    /** Each is the website that one is on, a space, and the one that asked. */
+    private val protectedPlayers get() = store.getStringSet("protected", null).orEmpty()
+    fun allowsProtected(site: String, by: String) = "$site $by" in protectedPlayers
+    fun protectedPlayersOf(site: String) = protectedPlayers.filter { it.substringBefore(' ') == site }
+    fun allowProtected(site: String, by: String) = store.edit { putStringSet("protected", protectedPlayers + "$site $by") }
+    fun setProtected(site: String, players: List<String>) = store.edit { putStringSet("protected", protectedPlayers.filterNot { it.substringBefore(' ') == site }.toSet() + players) }
+
     fun position(of: String): Long = positions.getLong(of, 0)
     fun setPosition(of: String, position: Long) = positions.edit { if (position > 0) putLong(of, position) else remove(of) }
 
     /** How long a saved film is, in milliseconds. 0 until that is known. */
     fun length(of: String): Long = positions.getLong("length $of", 0)
     fun setLength(of: String, length: Long) = positions.edit { if (length > 0) putLong("length $of", length) else remove("length $of") }
+
+    /** Moments of a video that the user marked, in milliseconds, the earliest first. */
+    fun marks(of: String): List<Long> = positions.getString("marks $of", null)?.split(",")?.mapNotNull { it.toLongOrNull() }.orEmpty()
+    fun setMarks(of: String, marks: List<Long>) = positions.edit { if (marks.isEmpty()) remove("marks $of") else putString("marks $of", marks.sorted().distinct().joinToString(",")) }
 
     /** Why saving a video failed, so the list can still say it tomorrow. */
     fun trouble(of: String): Downloads.Trouble = Downloads.Trouble.entries.getOrElse(positions.getInt("trouble $of", 0)) { Downloads.Trouble.OTHER }
@@ -234,9 +395,52 @@ object Memory {
         visits = emptyList()
         films = emptyList()
         later = emptyList()
-        store.edit { remove("desktop_others") }
-        positions.edit { positions.all.keys.filter { !it.startsWith("length ") && !it.startsWith("trouble ") && !it.startsWith("copy ") && !it.startsWith("name ") }.forEach(::remove) }
+        store.edit { remove("desktop_others"); remove("protected"); remove("files") }
+        positions.edit { positions.all.keys.filter { !it.startsWith("length ") && !it.startsWith("trouble ") && !it.startsWith("copy ") && !it.startsWith("converted ") && !it.startsWith("whole sound ") && !it.startsWith("words ") && !it.startsWith("name ") && !it.startsWith("fav ") && !it.startsWith("seen ") && !(it.startsWith("marks ") && !it.startsWith("marks http")) }.forEach(::remove) }
     }
+
+    // What goes into a backup, and comes back from one. See [Backup].
+
+    /** The choices that travel to another phone. The lock for private videos is not one: it stays as each phone has it. */
+    private val numbers = listOf("theme", "start", "captions", "caption_look", "skip", "sound_style", "height", "text", "order", "saved_order", "search", "parallel", "speed_limit")
+    private val words = listOf("audio", "caption_language", "own_search")
+    private val switches get() = listOf("keeps_levels", "charging", "screen_off", "asks_on_data", "desktop", "suggests", "grid", "reversed", "saved_reversed") + HomePart.entries.map { "home_$it" } + Gesture.entries.map { "gesture_$it" } + Rule.entries.map { "rule_$it" }
+
+    fun settings(): Map<String, Any> = store.all.entries.mapNotNull { (key, value) ->
+        if (value != null && (key in numbers || key in words || key in switches || key == "desktop_others")) key to (if (value is Set<*>) org.json.JSONArray(value) else value) else null
+    }.toMap()
+
+    /** Only what is known, and only where it is of the right sort. */
+    fun restoreSettings(from: Map<String, Any>) = store.edit {
+        from.forEach { (key, value) ->
+            when {
+                key in numbers && value is Int -> putInt(key, value)
+                key in words && value is String -> putString(key, value)
+                key in switches && value is Boolean -> putBoolean(key, value)
+                key == "desktop_others" && value is Set<*> -> putStringSet(key, value.filterIsInstance<String>().toSet())
+            }
+        }
+    }
+
+    /** What is kept about single videos, such as where each was stopped. */
+    fun videoMemory(): Map<String, Any> = positions.all.entries.mapNotNull { (key, value) -> value?.let { key to it } }.toMap()
+
+    /** Only what is not known here yet, so a newer place in a video is not set back. */
+    fun restoreVideoMemory(from: Map<String, Any>) = positions.edit {
+        from.filterKeys { !positions.contains(it) }.forEach { (key, value) ->
+            when {
+                value is String && (key.startsWith("name ") || key.startsWith("marks ")) -> putString(key, value)
+                value is Boolean && (key.startsWith("fav ") || key.startsWith("done ")) -> putBoolean(key, value)
+                value is Number && !key.startsWith("name ") && !key.startsWith("marks ") -> putLong(key, value.toLong())
+            }
+        }
+    }
+
+    /** Whether the user ever changed the websites on the start screen. */
+    val hasOwnSites get() = store.contains("sites")
+
+    /** At the end of the films to continue, for one that comes back from a backup. */
+    fun addFilm(film: Film) { films = (films + film).take(FILMS_KEPT) }
 
     /** These lists are looked at with every letter that is typed, so they are read from the phone only once. */
     private val lists = HashMap<String, List<Visit>>()

@@ -1,6 +1,7 @@
 package app.visor
 
 import android.graphics.Bitmap
+import android.net.Uri
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.MediaSession
@@ -27,6 +28,11 @@ class Tab(var url: String = "", var title: String = "", val isPrivate: Boolean =
     var canGoForward = false
     var progress = 100
     var isSecure = false
+    /** The engine's entry that says whether this website is kept from following. It comes with every page. */
+    var tracking: GeckoSession.PermissionDelegate.ContentPermission? = null
+        set(entry) { field = entry; isUnprotected = entry?.value == GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW }
+    /** The user switched that protection off for this website. */
+    var isUnprotected = false
 
     /** Whether websites get to know this tab as one on a computer, with a computer's wide window. */
     var isDesktop = false
@@ -74,6 +80,8 @@ class Tab(var url: String = "", var title: String = "", val isPrivate: Boolean =
     var isFoundSmall = false
     /** Whoever has read why this page's video cannot be saved does not need to see it again. */
     var isNoteRead = false
+    /** The tries of "Look harder" on this website, or null where it was not asked for. */
+    var harder: LookHarder? = null
     /** Where reading started, or -1. */
     var scrolled = -1
 
@@ -108,7 +116,23 @@ object Tabs {
     /** What the user calls a tab: a page. The start screen is not one. */
     val pages get() = all.filter { !it.isHome }
 
-    fun remember() { Memory.openTabs = all.filter { !it.isHome && !it.isPrivate }.map { Memory.Visit(it.url, it.title) } }
+    /** A page's way back is kept with it, unless it is too long to be worth keeping. */
+    private const val MOST_PAST = 300_000
+
+    /** The tabs for the next start. Private tabs are not among them. */
+    fun remember() {
+        val kept = all.filter { !it.isHome && !it.isPrivate }
+        Memory.openTabs = kept.map { Memory.Visit(it.url, it.title) }
+        Memory.tabStates = kept.map { tab -> tab.state?.takeIf { it.isNotEmpty() }?.toString()?.takeIf { it.length <= MOST_PAST }.orEmpty() }
+    }
+
+    /**
+     * The way back that was kept for a tab at [url], or null. It has to end at that very page: the browser tells of its
+     * history some seconds late, and an older one would bring back the page before under the new page's name.
+     */
+    fun past(kept: String?, url: String): GeckoSession.SessionState? = kept?.takeIf { it.isNotEmpty() }?.let { text ->
+        runCatching { GeckoSession.SessionState.fromString(text)?.takeIf { state -> state[state.currentIndex].uri == url } }.getOrNull()
+    }
 }
 
 /** Services that protect their videos, and YouTube. Their videos play on the page only, so the app offers nothing there. */
@@ -118,9 +142,23 @@ object Services {
         org.json.JSONArray(text).let { list -> List(list.length()) { list.getString(it) } }
     }
 
+    fun isProtected(host: String) = protected.any { host == it || host.endsWith(".$it") }
+
+    fun isYouTube(host: String) = host == "youtube.com" || host.endsWith(".youtube.com") || host == "youtu.be"
+
+    /** A page with a video on YouTube, or a list of them. */
+    fun isYouTubeVideo(address: String): Boolean {
+        val uri = android.net.Uri.parse(address)
+        val host = uri.host.orEmpty()
+        val first = uri.pathSegments.firstOrNull().orEmpty()
+        return isYouTube(host) && (host == "youtu.be" && first.isNotEmpty() || first in listOf("watch", "shorts", "live", "playlist"))
+    }
+
+    fun isYouTubeList(address: String) = isYouTubeVideo(address) && android.net.Uri.parse(address).pathSegments.firstOrNull() == "playlist"
+
     fun note(host: String): String? = when {
-        protected.any { host == it || host.endsWith(".$it") } -> "This service protects its videos. They play here on its own page and cannot be saved."
-        host == "youtube.com" || host.endsWith(".youtube.com") -> "YouTube videos play here on the page, without the ads that uBlock Origin can block. They cannot be saved."
+        isProtected(host) -> "This service protects its videos. They play here on its own page and cannot be saved."
+        isYouTube(host) -> "YouTube videos play here on the page. Get video plays or saves them in Visor."
         else -> null
     }
 }

@@ -104,15 +104,19 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
         view.title.textSize = if (context.resources.configuration.isNarrow) 30f else 36f
         view.title.text = context.headline(context.getString(R.string.ask_light), context.getString(R.string.ask_heavy), "\n")
         view.note.isVisible = false
-        fillHero(films.firstOrNull())
+        // A part that the user left out stays out. What they have still decides whether they are new here.
+        val watching = if (Memory.shows(Memory.HomePart.WATCHING)) films else emptyList()
+        val pages = if (Memory.shows(Memory.HomePart.VISITED)) visited else emptyList()
+        fillHero(watching.firstOrNull())
         // Whoever has been to a page knows what Visor does. Then the pages visited lately matter more than the large picture.
         // What the user kept for later is a better invitation than any picture.
         fillInvite(isShown = films.isEmpty() && later.isEmpty(), isSmall = visited.isNotEmpty())
-        fillLater(later)
+        fillLater(if (Memory.shows(Memory.HomePart.LATER)) later else emptyList())
         fillSites(sites)
-        fillFilms(films.drop(1))
-        view.visited.isVisible = visited.isNotEmpty()
-        visits.submitList(visited.map { page -> page.toRow({ actions.open(page.url) }, { actions.hold(page.title, page.url) }) { actions.forget(page) } })
+        view.sites.isVisible = Memory.shows(Memory.HomePart.SITES)
+        fillFilms(watching.drop(1))
+        view.visited.isVisible = pages.isNotEmpty()
+        visits.submitList(pages.map { page -> page.toRow({ actions.open(page.url) }, { actions.hold(page.title, page.url) }) { actions.forget(page) } })
     }
 
     /** The start screen of a private tab shows nothing of what was watched or visited before. */

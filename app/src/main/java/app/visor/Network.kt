@@ -94,7 +94,8 @@ object Network {
 
     private fun agent(video: Video) = video.agent.ifEmpty { GeckoSession.getDefaultUserAgent() }
 
-    fun source(video: Video, isSaving: Boolean = false): DataSource.Factory = asking(video, (if (isSaving) saver else client).of(video), AtomicBoolean())
+    fun source(video: Video, isSaving: Boolean = false): DataSource.Factory =
+        asking(video, (if (isSaving) saver else client).of(video), AtomicBoolean()).let { if (isSaving) Brake.on(it) else it }
 
     /** For watching: over several connections, as saving does. Both ways share the video's cookies. */
     fun playing(video: Video): DataSource.Factory {

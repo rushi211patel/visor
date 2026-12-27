@@ -201,7 +201,13 @@ class NewThingsTest {
         // As the list of downloads gives them: the newest first.
         saved.fill(listOf(ready("Part 10", 100, 30_000), ready("alpha", 300, 10_000), ready("Part 2", 200, 20_000)))
         assertTrue(view.find.isVisible && view.sort.isVisible)
-        assertFalse("Opening a file belongs to the phone's list", view.file.isVisible)
+        view.sort.performClick()
+        shadowOf(activity.mainLooper).idle()
+        ShadowDialog.getLatestDialog().let { sheet ->
+            val rows = (sheet.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.list).adapter as androidx.recyclerview.widget.ConcatAdapter).adapters.last() as Rows
+            assertFalse("Opening a file belongs to the phone's list", rows.currentList.any { it.title == "Open a file" })
+            sheet.dismiss()
+        }
         assertEquals(listOf("Part 10", "alpha", "Part 2"), names())
         val orders = mapOf(PhoneVideos.Order.NAME to listOf("alpha", "Part 2", "Part 10"), PhoneVideos.Order.LONGEST to listOf("Part 10", "Part 2", "alpha"), PhoneVideos.Order.LARGEST to listOf("alpha", "Part 2", "Part 10"))
         for ((order, expected) in orders) {

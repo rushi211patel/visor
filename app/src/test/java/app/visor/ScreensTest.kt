@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import androidx.activity.ComponentActivity
@@ -17,7 +18,6 @@ import androidx.media3.exoplayer.offline.DownloadRequest
 import app.visor.databinding.BrowserBinding
 import app.visor.databinding.PageControlsBinding
 import app.visor.databinding.PlayerBinding
-import app.visor.databinding.SegmentBinding
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -65,6 +65,12 @@ abstract class ScreensTest(private val theme: String) {
     }
 
     private fun drawSheet(name: String) { shadowOf(activity.mainLooper).idle(); draw(ShadowDialog.getLatestDialog().window!!.decorView, name, height = 0) }
+
+    /** A page that fills the screen, as tall as this phone's. */
+    private fun drawPage(name: String) { shadowOf(activity.mainLooper).idle(); draw(ShadowDialog.getLatestDialog().window!!.decorView, name) }
+
+    private fun words(view: View, text: String): android.widget.TextView? = if (view is android.widget.TextView && view.text.toString() == text) view
+        else (view as? android.view.ViewGroup)?.let { group -> (0 until group.childCount).firstNotNullOfOrNull { words(group.getChildAt(it), text) } }
 
     private fun browser() = BrowserBinding.inflate(activity.layoutInflater).apply {
         page.isInvisible = true
@@ -177,6 +183,13 @@ abstract class ScreensTest(private val theme: String) {
             view.messageAction.text = "Show"
             view.host.squeezeToFit()
             draw(view.root, if (isSmall) "page-small" else "page")
+            view.foundSign.isVisible = !activity.resources.configuration.isNarrow
+            view.foundSign.showPoster(picture("sintel"))
+            draw(view.root, if (isSmall) "page-poster-small" else "page-poster")
+            view.foundSign.showPoster(null)
+            view.foundDetail.text = "Live · Up to 720p"
+            showRecording(view.foundSave, view.foundSaveText, Video("https://a.example/live.m3u8", "hls", live = true))
+            draw(view.root, if (isSmall) "page-live-small" else "page-live")
             // The name of the website is all there, also on a small phone with large text.
             assertEquals(0, view.host.layout.getEllipsisCount(0))
             // A page on its way fills the address. Once it is there the water is full and goes, and another tab starts empty.
@@ -229,6 +242,16 @@ abstract class ScreensTest(private val theme: String) {
             view.foundSmallText.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_secure, 0, 0, 0)
             view.message.isVisible = false
             draw(view.root, "page-note")
+            view.foundSmallText.setText(R.string.look_harder)
+            view.foundSmallText.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_search, 0, 0, 0)
+            draw(view.root, "page-look-harder")
+            assertEquals(0, view.foundSmallText.layout.getEllipsisCount(0))
+            view.foundSmallText.setText(R.string.get_video)
+            view.foundSmallText.setBackgroundResource(R.drawable.pill_accent)
+            view.foundSmallText.setTextColor(activity.getColor(R.color.on_accent))
+            view.foundSmallText.compoundDrawableTintList = android.content.res.ColorStateList.valueOf(activity.getColor(R.color.on_accent))
+            view.foundSmallText.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_film, 0, 0, 0)
+            draw(view.root, "page-get-video")
         }
     }
 
@@ -279,11 +302,52 @@ abstract class ScreensTest(private val theme: String) {
         draw(view.root, "protection-off")
     }
 
-    private fun download(title: String, state: Int, percent: Float = 100f, bytes: Long = 1_200_000_000, stop: Int = PAUSED_BY_USER, isPrivate: Boolean = false): Download {
+    private fun download(title: String, state: Int, percent: Float = 100f, bytes: Long = 1_200_000_000, stop: Int = PAUSED_BY_USER, isPrivate: Boolean = false, at: Long = 0): Download {
         val video = Video("https://a.example/$title", "hls", title = title, page = "https://a.example/", languages = listOf("hi", "en"), heights = listOf(1080, 720), height = 1080, isPrivate = isPrivate)
         val progress = DownloadProgress().apply { bytesDownloaded = bytes; percentDownloaded = percent }
         val reason = if (state == Download.STATE_FAILED) Download.FAILURE_REASON_UNKNOWN else Download.FAILURE_REASON_NONE
-        return Download(DownloadRequest.Builder(title, android.net.Uri.parse(video.url)).setData(video.toBytes()).build(), state, 0, 0, C.LENGTH_UNSET.toLong(), if (state == Download.STATE_STOPPED) stop else 0, reason, progress)
+        return Download(DownloadRequest.Builder(title, android.net.Uri.parse(video.url)).setData(video.toBytes()).build(), state, at, at, C.LENGTH_UNSET.toLong(), if (state == Download.STATE_STOPPED) stop else 0, reason, progress)
+    }
+
+    @Test fun `new videos are marked, in the list and the grid`() {
+        val later = System.currentTimeMillis() + 60_000
+        listOf("Sintel", "Metropolis").forEach { Memory.setLength(it, 888_000); Memory.setPosition(it, 0); Memory.setDone(it, false); Pictures.keep(it, picture(it.lowercase())) }
+        val ready = listOf(download("Sintel", Download.STATE_COMPLETED, at = later), download("Metropolis", Download.STATE_COMPLETED))
+        for (isGrid in listOf(false, true)) {
+            Memory.isGrid = isGrid
+            val view = browser()
+            view.videos.root.isVisible = true
+            view.videos.heading.text = activity.headline("Your", "videos")
+            view.nav.isVisible = true
+            view.videos.partSaved.isActivated = true
+            listOf(view.videos.find, view.videos.sort).forEach { it.isVisible = false }
+            Saved(view.videos.saved, activity, {}) { _, _, _ -> }.fill(ready)
+            draw(view.root, if (isGrid) "new-grid" else "new-list")
+            val cards = (0 until view.videos.saved.childCount).mapNotNull { view.videos.saved.getChildAt(it).findViewById<View>(R.id.fresh) }
+            assertEquals("Only the one that came later", listOf(true, false), cards.map { it.isVisible })
+        }
+        Memory.isGrid = false
+    }
+
+    @Test fun `downloaded files, how fast to save, and which languages to copy`() {
+        Memory.clear()
+        Memory.keepFiles(listOf(Memory.Kept("Annual report 2025 with a long name.pdf", "content://downloads/1", 4_200_000, 1_766_000_000_000), Memory.Kept("map.zip", "content://downloads/2", 380_000_000, 1_765_000_000_000)))
+        val task = Work.begin("file big", "Lecture notes.pdf", isCopy = false, isPrivate = false)!!
+        Work.moved(task, 42, 10_000_000)
+        showFiles(activity) {}
+        drawSheet("files")
+        ShadowDialog.getLatestDialog().dismiss()
+        Work.end(task)
+        Memory.clear()
+    }
+
+    @Test fun `a time to jump to`() {
+        for ((name, length) in listOf("jump" to 2_520_000L, "jump-long" to 8_880_000L)) {
+            val sheet = Sheet(activity, "Jump to time", "This video is ${if (length > 3_600_000) "2:28:00" else "42:00"} long")
+            sheet.add(jumpPanel(sheet.inflater, length) {}).show(emptyList())
+            drawSheet(name)
+            sheet.close()
+        }
     }
 
     @Test fun saved() {
@@ -307,7 +371,7 @@ abstract class ScreensTest(private val theme: String) {
             view.nav.isVisible = true
             view.navVideos.isActivated = true
             view.videos.partSaved.isActivated = true
-            listOf(view.videos.find, view.videos.sort, view.videos.file).forEach { it.isVisible = false }
+            listOf(view.videos.find, view.videos.sort).forEach { it.isVisible = false }
             view.videos.free.text = "64 GB free"
             val saved = Saved(view.videos.saved, activity, {}) { _, _, _ -> }
             // What the screen shows while nothing is saved is the business of the whole videos screen.
@@ -368,7 +432,7 @@ abstract class ScreensTest(private val theme: String) {
         val view = browser()
         view.videos.root.isVisible = true
         view.videos.heading.text = activity.headline("Your", "videos")
-        listOf(view.videos.find, view.videos.sort, view.videos.file).forEach { it.isVisible = false }
+        listOf(view.videos.find, view.videos.sort).forEach { it.isVisible = false }
         Saved(view.videos.saved, activity, {}) { _, _, _ -> }.fill(lists.getValue("saved-trouble"))
         draw(view.root, "saved-trouble")
         view.videos.saved.findViewHolderForAdapterPosition(1)!!.itemView.performClick()
@@ -379,7 +443,12 @@ abstract class ScreensTest(private val theme: String) {
         view.videos.saved.findViewHolderForAdapterPosition(1)!!.itemView.findViewById<View>(R.id.more).performClick()
         val more = ShadowDialog.getLatestDialog().window!!.decorView
         draw(more, "saved-ready-more", height = 0)
-        more.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.list).run { findViewHolderForAdapterPosition(adapter!!.itemCount - 1)!!.itemView.performClick() }
+        // On a small screen the list is longer than the sheet, so it is scrolled to its end first.
+        more.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.list).run {
+            scrollToPosition(adapter!!.itemCount - 1)
+            draw(more, "saved-ready-more-end", height = 0)
+            findViewHolderForAdapterPosition(adapter!!.itemCount - 1)!!.itemView.performClick()
+        }
         drawSheet("delete-ask")
         assertTrue(ShadowDialog.getLatestDialog().isShowing && ShadowDialog.getLatestDialog().window!!.decorView.findViewById<View>(R.id.keep) != null)
     }
@@ -468,6 +537,36 @@ abstract class ScreensTest(private val theme: String) {
         drawSheet("details")
     }
 
+    @Test fun `help for a site that does not work names what can be switched off there`() {
+        val done = mutableListOf<String>()
+        fun rows() = ShadowDialog.getLatestDialog().window!!.decorView.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.list)
+        SiteHelp.show(activity, "archive.org", isUnprotected = false, isAllowed = false, { done += "tracking" }, { done += "ads" })
+        drawSheet("site-help")
+        assertEquals(2, rows().adapter!!.itemCount)
+        rows().findViewHolderForAdapterPosition(0)!!.itemView.performClick()
+        SiteHelp.show(activity, "archive.org", isUnprotected = true, isAllowed = true, { done += "tracking" }, { done += "ads" })
+        drawSheet("site-help-off")
+        rows().findViewHolderForAdapterPosition(1)!!.itemView.performClick()
+        assertEquals(listOf("tracking", "ads"), done)
+        SiteHelp.show(activity, "archive.org", isUnprotected = null, isAllowed = null, {}, {})
+        drawSheet("site-help-nothing")
+        assertEquals(0, rows().adapter!!.itemCount)
+    }
+
+    @Test fun `held sideways, Play and Save stay in sight however much there is to choose`() {
+        org.robolectric.RuntimeEnvironment.setQualifiers("+w760dp-h360dp-land")
+        val wide = Robolectric.buildActivity(ComponentActivity::class.java).also { it.get().setTheme(R.style.Theme_Visor) }.setup().get()
+        val many = Video("https://media.example/x.m3u8", "hls", title = "Night of the Living Dead", heights = listOf(2160, 1440, 1080, 720, 480, 360), languages = listOf("en", "hi", "ta", "te", "bn", "mr"), duration = 5_760_000)
+        Options(wide, listOf(many), { _, _ -> }, { _, _ -> }).show()
+        val sheet = ShadowDialog.getLatestDialog().window!!.decorView
+        val height = wide.resources.displayMetrics.heightPixels
+        draw(sheet, "options-sideways", (576 * wide.resources.displayMetrics.density).toInt(), height)
+        for (id in listOf(R.id.play, R.id.save)) sheet.findViewById<View>(id).let {
+            val bottom = IntArray(2).also(it::getLocationInWindow)[1] + it.height
+            assertTrue("$bottom of $height", it.height > 0 && bottom <= height)
+        }
+    }
+
     @Test fun sheets() {
         val video = Video("https://media.example/x.m3u8", "hls", title = "Night of the Living Dead", heights = listOf(1080, 720, 480), languages = listOf("en", "hi", "ta"), rates = listOf(5_200_000, 2_800_000, 1_100_000), duration = 5_760_000)
         Options(activity, listOf(video, Video("https://media.example/trailer.mp4", "file", "video/mp4", 24_000_000)), { _, _ -> }, { _, _ -> }).show()
@@ -486,23 +585,35 @@ abstract class ScreensTest(private val theme: String) {
         drawSheet("ask-sign-in")
         Sheet(activity, "archive.org says").question(activity, "This film is in the public domain. ".repeat(40).trim(), "OK", null) {}
         drawSheet("ask-long")
-        Sheet(activity, "Language").show(listOf(Row("Hindi", isChosen = true, onClick = {}), Row("Tamil", onClick = {}), Row("English", "5.1 surround", onClick = {})))
-        drawSheet("language")
-        Sheet(activity, "Night of the Living Dead", "No video found yet. Start it on the page, and Play and Save appear.")
+        Sheet(activity, "Audio").show(listOf(Row("Hindi", isChosen = true, onClick = {}), Row("Tamil", onClick = {}), Row("English", "5.1 surround", onClick = {})))
+        drawSheet("audio")
+        Sheet(activity, "Speed").also { it.add(speedPanel(activity, 1.25f, {}, it::close)) }.show(emptyList())
+        drawSheet("speed")
+        Sheet(activity, "No video to take yet", "This page plays its video in its own way, which Visor cannot read. It can be watched here and not be saved.")
+            .show(listOf(Row(activity.getString(R.string.look_harder), "Tries what may bring it out, on this website only", R.drawable.ic_search, onClick = {})))
+        drawSheet("look-harder")
+        Sheet(activity, "Night of the Living Dead", "No video found yet. Play it on the page for a moment.")
             .setTools(Sheet.Tool("Forward", R.drawable.ic_forward, isOn = false) {}, Sheet.Tool("Reload", R.drawable.ic_reload) {}, Sheet.Tool("Add to start screen", R.drawable.ic_add) {}, Sheet.Tool("Find", R.drawable.ic_find) {}, Sheet.Tool("Share", R.drawable.ic_share) {})
             .show(listOf(Row("31", "ads and trackers blocked here", kind = Row.Kind.BANNER, onClick = {}), Row("Desktop site", "Show archive.org as on a computer", R.drawable.ic_desktop, isOn = true, onClick = {}),
                 Row("tabs", kind = Row.Kind.PAIR, pair = listOf(Row("New tab", "Start fresh", R.drawable.ic_add, onClick = {}), Row("Private tab", "Keeps no history", R.drawable.ic_private, onClick = {}))),
                 Row("places", kind = Row.Kind.PAIR, pair = listOf(Row("Videos", "Saved and on phone", R.drawable.ic_film, onClick = {}), Row("History", "Pages you visited", R.drawable.ic_clock, onClick = {}))),
-                Row("Home", icon = R.drawable.ic_home, onClick = {}), Row("Text size of websites", "100%", R.drawable.ic_text, onClick = {})))
+                Row("Home", icon = R.drawable.ic_home, onClick = {}), Row("Website text size", "100%", R.drawable.ic_text, onClick = {})))
         drawSheet("more")
         Sheet(activity, "More").show(listOf(Row("History", icon = R.drawable.ic_clock, onClick = {}), Row("Clear history", icon = R.drawable.ic_delete, onClick = {}), Row("Protection", "Ads, trackers, pop-ups and private tabs", R.drawable.ic_shield, onClick = {}),
             Row("Your websites", "Change what is on the start screen", R.drawable.ic_globe, onClick = {}), Row("Settings", "Theme, playback, saving and text size", R.drawable.ic_settings, onClick = {}),
             Row("Check for updates", "This is Visor 1.4", R.drawable.ic_reload, onClick = {})))
         drawSheet("more-start")
-        val settings = Settings(activity, { "Original" }, {}, {})
+        val settings = Settings(activity, { "Original" }, {}, {}, {})
         settings.show()
-        drawSheet("settings")
-        ShadowDialog.getLatestDialog().window!!.decorView.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.list).run { findViewHolderForAdapterPosition(1)!!.itemView.performClick() }
+        drawPage("settings")
+        val page = ShadowDialog.getLatestDialog().window!!.decorView
+        // All groups, one after the other, however far down the screen they are.
+        draw(page.findViewById<View>(R.id.list).let { list -> (list as androidx.recyclerview.widget.RecyclerView).getChildAt(0) }, "settings-all", height = 4600)
+        drawPage("settings")
+        (words(page, "Home screen")!!.parent.parent as View).performClick()
+        drawSheet("home-parts")
+        ShadowDialog.getLatestDialog().dismiss()
+        (words(page, "Search engine")!!.parent.parent as View).performClick()
         drawSheet("search-engine")
         ShadowDialog.getLatestDialog().dismiss()
         assertTrue(settings.isOpen)
@@ -511,7 +622,7 @@ abstract class ScreensTest(private val theme: String) {
         drawSheet("link")
         Memory.clear()
         listOf("https://archive.org/details/sintel" to "Sintel, a short film", "https://www.nasa.gov/live" to "NASA Live", "https://www.bbc.com/news" to "BBC News").forEach { (url, title) -> Memory.visited(url, title) }
-        val nothing = object : History.Actions { override fun open(url: String) {}; override fun hold(title: String, url: String) {}; override fun offerUndo(text: String, undo: () -> Unit) {}; override fun clearEverything() {}; override fun changed() {} }
+        val nothing = object : History.Actions { override fun open(url: String) {}; override fun hold(title: String, url: String) {}; override fun offerUndo(text: String, undo: () -> Unit) {}; override fun clearEverything() {}; override fun changed() {}; override fun cleared() {} }
         History(activity, nothing).show()
         drawSheet("history")
         History(activity, nothing).chooseClear()
@@ -602,6 +713,17 @@ abstract class ScreensTest(private val theme: String) {
             while (!isRead) { Thread.sleep(5); shadowOf(activity.mainLooper).idle() }
             if (!isAsking) screen.show(clips)
             draw(view.root, if (isAsking) "phone-ask" else "phone")
+            if (isAsking) {
+                // As the screen does it: it ends above the bar, and its last button can be scrolled there.
+                view.videos.ask.updatePadding(bottom = view.stack.height - view.bar.top + (14 * activity.resources.displayMetrics.density).toInt())
+                draw(view.root, "phone-ask")
+                view.videos.ask.scrollTo(0, view.videos.ask.getChildAt(0).height)
+                draw(view.root, "phone-ask-end")
+                val button = android.graphics.Rect(0, 0, view.videos.askFile.width, view.videos.askFile.height)
+                (view.root as ViewGroup).offsetDescendantRectToMyCoords(view.videos.askFile, button)
+                val bar = view.stack.top + view.bar.top
+                assertTrue("\"Open a file\" stays behind the bar: ${button.bottom} of $bar", button.height() > 0 && button.bottom <= bar)
+            }
             if (!isAsking) {
                 view.videos.phone.findViewHolderForAdapterPosition(0)!!.itemView.performLongClick()
                 // The activity puts the row of picked videos in the place of the bar at the bottom.
@@ -637,8 +759,7 @@ abstract class ScreensTest(private val theme: String) {
                 view.videos.phone.findViewHolderForAdapterPosition(0)!!.itemView.findViewById<View>(R.id.more).performClick()
                 drawSheet("clip-more")
                 Robolectric.setupContentProvider(Names::class.java, clips[0].uri.authority!!)
-                val menu = ShadowDialog.getLatestDialog().window!!.decorView.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.list)
-                menu.findViewHolderForAdapterPosition(2)!!.itemView.performClick()
+                (words(ShadowDialog.getLatestDialog().window!!.decorView, "Rename")!!.parent.parent as View).performClick()
                 drawSheet("clip-rename")
                 assertEquals("Beach in Goa", ShadowDialog.getLatestDialog().window!!.decorView.findViewById<android.widget.EditText>(R.id.name).text.toString())
             }
@@ -692,8 +813,8 @@ abstract class ScreensTest(private val theme: String) {
         view.from?.text = if (name == "watching") "archive.org · 1080p" else "Camera · On this phone · 1080p"
         view.position.text = "32:40"; view.duration.text = "1:36:00"
         view.time.max = 5_760_000; view.time.progress = 1_960_000; view.time.secondaryProgress = 2_400_000
-        tile(view.audio, "Language", "English"); tile(view.captions, "Subtitles", "Off"); tile(view.quality, "Quality", "1080p"); tile(view.speed, "Speed", "Normal"); tile(view.timer, "Timer", "Off")
-        listOf(view.audio, view.captions, view.quality, view.speed, view.timer).forEach { it.squeezeToFit() }
+        tile(view.audio as android.widget.TextView, "Audio", "English"); tile(view.captions as android.widget.TextView, "Subtitles", "Off"); tile(view.quality!!, "Quality", "1080p"); tile(view.speed, "Speed", "Normal"); tile(view.timer, "Timer", "Off")
+        listOf(view.audio as android.widget.TextView, view.captions as android.widget.TextView, view.quality!!, view.speed, view.timer).forEach { it.squeezeToFit() }
         view.fitUpright(androidx.core.graphics.Insets.NONE)
         view.previous.isVisible = true; view.next.isVisible = true; view.next.alpha = 0.35f
         if (name == "watching") offer(view, activity.getString(R.string.start_over_from), R.drawable.ic_reload)
@@ -714,9 +835,6 @@ abstract class ScreensTest(private val theme: String) {
         view.title.text = "Sintel"
         view.position.text = "8:35"; view.duration.text = "14:48"
         view.time.max = 888_000; view.time.progress = 515_000; view.time.secondaryProgress = 600_000
-        listOf("English", "Hindi", "Tamil", "Telugu").forEach { SegmentBinding.inflate(activity.layoutInflater, view.languages!!, true).root.run { text = it; isActivated = it == "English" } }
-        view.audio.isVisible = false
-        view.captions.text = "Subtitles"; view.quality.text = "1080p"; view.speed.text = "Normal"; view.timer.text = "Timer"
         view.previous.isVisible = true; view.next.isVisible = true
         view.upNext.isVisible = true; view.upNext.text = "Next in 5: Show S01E03"
         offer(view, activity.getString(R.string.resume_from, "8:35"), R.drawable.ic_play)
@@ -735,6 +853,33 @@ abstract class ScreensTest(private val theme: String) {
         draw(view.root, "problem-lower", 1720, 822)
     }
 
+    /** Upright, the box takes the shape of the film, and what plays next fills the room under it. */
+    @Test fun `upright player`() {
+        fun upright(name: String, film: Float, coming: Int) {
+            val view = PlayerBinding.inflate(android.view.LayoutInflater.from(android.view.ContextThemeWrapper(activity, R.style.Theme_Visor)))
+            view.title.text = app.visor.breakable("Night_of_the_Living_Dead.1968.Restored.Remastered.Edition.mkv")
+            view.title.maxLines = if (activity.resources.configuration.screenHeightDp < 700) 1 else 2
+            // As the player names its tools.
+            listOf(view.audio to "Audio", view.captions to "Subtitles", view.quality to "Auto", view.speed to "1×", view.timer to "Sleep").forEach { (tool, word) -> (tool as android.widget.TextView).text = word }
+            view.position.text = "8:35"; view.duration.text = "14:48"
+            view.time.max = 888_000; view.time.progress = 515_000
+            view.previous.isVisible = true; view.next.isVisible = true
+            view.touch.background = android.graphics.drawable.ColorDrawable(0xFF303040.toInt())
+            view.column!!.shape = film
+            view.queue!!.isVisible = coming > 0
+            listOf("Sintel" to "14:48", "A Trip to the Moon" to "14:00", "Metropolis" to "2:28:00").take(coming).forEach { (words, length) ->
+                VideoCard(activity.layoutInflater.inflate(R.layout.saved_film, view.queue, false).also(view.queue!!::addView)).run {
+                    frame.clipToOutline = true; title.text = words; detail.text = length; progress.isVisible = false; more.isVisible = false
+                    picture.setImageBitmap(picture(if (words == "Sintel") "sintel" else if (words == "Metropolis") "metropolis" else "moon"))
+                }
+            }
+            draw(view.root, name)
+        }
+        upright("player-upright", 16f / 9, 0)
+        upright("player-upright-next", 2.39f, 3)
+        upright("player-upright-tall", 9f / 16, 0)
+    }
+
     /** A line of subtitles stands above the bar of full screen while it is shown, and at its usual place without it. */
     @Test fun `subtitles keep clear of the controls`() {
         val shape = android.content.res.Configuration(activity.resources.configuration).apply { orientation = android.content.res.Configuration.ORIENTATION_LANDSCAPE; uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES }
@@ -742,7 +887,6 @@ abstract class ScreensTest(private val theme: String) {
         view.title.text = "Sintel"
         view.position.text = "8:35"; view.duration.text = "14:48"
         view.time.max = 888_000; view.time.progress = 515_000
-        view.captions.text = "Subtitles"; view.quality.text = "1080p"; view.speed.text = "Normal"; view.timer.text = "Timer"
         view.video.findViewById<View>(androidx.media3.ui.R.id.exo_shutter).isVisible = false
         view.video.background = android.graphics.drawable.BitmapDrawable(activity.resources, picture("sintel"))
         val subtitles = view.video.subtitleView!!
@@ -793,8 +937,117 @@ abstract class ScreensTest(private val theme: String) {
         show(PlayerBinding.inflate(android.view.LayoutInflater.from(android.view.ContextThemeWrapper(activity.createConfigurationContext(shape), R.style.Theme_Visor))), "sliding-wide", 1720, 822)
         val sizes = app.visor.databinding.SubtitleSizeBinding.inflate(activity.layoutInflater)
         showChoiceLine(sizes.sizes, Memory.CaptionSize.entries, Memory.CaptionSize.NORMAL, { it.title }) {}
-        Sheet(activity, "Subtitles").add(sizes.root).show(listOf(Row("Off", isChosen = true, onClick = {}), Row("English", onClick = {}), Row("Open a subtitle file", "SRT, VTT, ASS or TTML", R.drawable.ic_folder, onClick = {})))
+        Memory.CaptionLook.entries.chunked(2).zip(listOf(sizes.looks, sizes.moreLooks)).forEach { (looks, line) -> showChoiceLine(line, looks, Memory.CaptionLook.PHONE, { it.title }) {} }
+        Sheet(activity, "Subtitles").addAbove(sizes.root).show(listOf(Row("Off", isChosen = true, onClick = {}), Row("English", onClick = {}), Row("Open a subtitle file", "SRT, VTT, ASS or TTML", R.drawable.ic_folder, onClick = {})))
         drawSheet("subtitles")
+    }
+
+    /** What the player offers beyond playing: More, the timing of sound, the gestures, and a skip of thirty seconds. */
+    @Test fun `bookmarks, backup and the library's own choices`() {
+        Memory.clear()
+        Memory.bookmarks = emptyList()
+        Memory.playlists = emptyList()
+        Bookmarks.add("https://archive.org/details/sintel", "Sintel, a short film with a name that is long enough to need two lines")
+        Bookmarks.add("https://www.nasa.gov/live", "NASA Live", "Science")
+        Bookmarks.add("https://www.bbc.com/news", "BBC News", "News")
+        Bookmarks.show(activity, {}, {}, {})
+        drawSheet("bookmarks")
+        val rows = ShadowDialog.getLatestDialog().findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.list)
+        rows.findViewHolderForAdapterPosition(2)!!.itemView.performLongClick()
+        drawSheet("bookmark-more")
+        val menu = ShadowDialog.getLatestDialog().findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.list)
+        menu.findViewHolderForAdapterPosition(1)!!.itemView.performClick()
+        drawSheet("bookmark-edit")
+        Memory.bookmarks = emptyList()
+        Bookmarks.show(activity, {}, {}, {})
+        drawSheet("bookmarks-none")
+
+        // The library as a grid, with a favourite, a playlist and the sheet that orders it.
+        Memory.isGrid = true
+        Memory.setFavourite("content://media/external/video/media/1", true)
+        Library.create("Holiday")
+        Library.toggle("Holiday", "content://media/external/video/media/0")
+        Library.toggle("Holiday", "content://media/external/video/media/1")
+        shadowOf(activity.application).grantPermissions(PhoneVideos.permissions[0])
+        val view = browser()
+        view.videos.root.isVisible = true
+        view.nav.isVisible = true
+        view.navVideos.isActivated = true
+        Videos.isPhone = true
+        val fresh = notStarted()
+        val screen = Videos(view.videos, view.pickedRow, fresh, Saved(view.videos.saved, fresh, {}) { _, _, _ -> }) {}
+        val clips = listOf("Beach in Goa" to "Camera", "Night of the Living Dead 1968" to "Movies", "VID-20261224-WA0003" to "WhatsApp Video", "PXL 20260214 183000123" to "Camera").mapIndexed { index, (title, folder) ->
+            Clip(android.net.Uri.parse("content://media/external/video/media/$index"), title, folder, 61_000L * (index * 20 + 1), 41_000_000L * (index * 9 + 1), 0, 1080, "video/mp4", "Movies/") }
+        Memory.setPosition(clips[1].key, 700_000)
+        screen.start()
+        var isRead = false
+        PhoneVideos.load { isRead = true }
+        while (!isRead) { Thread.sleep(5); shadowOf(activity.mainLooper).idle() }
+        screen.show(clips)
+        draw(view.root, "library-grid")
+        view.videos.sort.performClick()
+        drawSheet("library-sort")
+        ShadowDialog.getLatestDialog().dismiss()
+        fun chip(name: String) = (0 until view.videos.folders.childCount).map { view.videos.folders.getChildAt(it) as android.widget.TextView }.first { it.text.toString() == name }
+        chip("Favourites").performClick()
+        draw(view.root, "library-favourites")
+        assertEquals("1 video · 410 MB", view.videos.free.text.toString())
+        chip("All").performClick()
+        chip("Playlists").performClick()
+        drawSheet("playlists")
+        ShadowDialog.getLatestDialog().findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.list).findViewHolderForAdapterPosition(0)!!.itemView.performClick()
+        drawSheet("playlist")
+        ShadowDialog.getLatestDialog().dismiss()
+        Memory.isGrid = false
+        Memory.playlists = emptyList()
+        Memory.setFavourite(clips[1].key, false)
+    }
+
+    @Test fun `player sheets`() {
+        Memory.clear()
+        Memory.skipSeconds = 30
+        val film = Video(java.io.File("../tests/media/film-360.mp4").absoluteFile.toURI().toString(), ON_PHONE, "video/mp4", title = "Night of the Living Dead", chapters = listOf(Chapter(0, "The cemetery"), Chapter(1500, "The farmhouse")))
+        val items = listOf(film, film.copy(url = "file:///second.mp4", title = "A Trip to the Moon", chapters = emptyList())).map { PlayerActivity.Item(it, null) }
+        items.forEach { it.list = items }
+        Memory.setMarks(items[0].place, listOf(1000L))
+        PlayerActivity.open(activity, items[0])
+        val screen = Robolectric.buildActivity(PlayerActivity::class.java).setup()
+        val player = PlayerActivity::class.java.getDeclaredField("player").apply { isAccessible = true }.get(screen.get()) as androidx.media3.exoplayer.ExoPlayer
+        for (i in 1..300) if (player.duration <= 0) { shadowOf(activity.mainLooper).idleFor(java.time.Duration.ofMillis(20)); Thread.sleep(10) }
+        screen.get().findViewById<View>(R.id.more).performClick()
+        drawSheet("player-more")
+        org.robolectric.shadows.ShadowDialog.getLatestDialog().dismiss()
+        // The button that ends a part lies over the film.
+        PlayerActivity::class.java.getDeclaredMethod("startPart").apply { isAccessible = true }.invoke(screen.get())
+        draw(screen.get().findViewById(android.R.id.content), "player-part")
+        screen.pause().stop().destroy()
+        Memory.skipSeconds = 10
+        Sheet(activity, "Sound timing", "Move it later if you hear words before the lips move.").also { it.add(delayPanel(activity, 300, 5_000) {}) }.show(emptyList())
+        drawSheet("player-timing")
+        Settings::class.java.getDeclaredMethod("chooseGestures", Function0::class.java).apply { isAccessible = true }.invoke(Settings(activity, { "Original" }, {}, {}, {}), { })
+        drawSheet("player-gestures")
+    }
+
+    /** Full screen: only what is used while watching lies on the film, and the three dots open a dark panel beside it. */
+    @Test fun `full screen and its panel`() {
+        org.robolectric.RuntimeEnvironment.setQualifiers("+land")
+        Memory.clear()
+        val film = Video(java.io.File("../tests/media/film-360.mp4").absoluteFile.toURI().toString(), ON_PHONE, "video/mp4", title = "Night of the Living Dead", chapters = listOf(Chapter(0, "The cemetery")))
+        val items = listOf(film, film.copy(url = "file:///second.mp4", title = "A Trip to the Moon")).map { PlayerActivity.Item(it, null) }
+        items.forEach { it.list = items }
+        PlayerActivity.open(activity, items[0])
+        val screen = Robolectric.buildActivity(PlayerActivity::class.java).setup()
+        val player = PlayerActivity::class.java.getDeclaredField("player").apply { isAccessible = true }.get(screen.get()) as androidx.media3.exoplayer.ExoPlayer
+        for (i in 1..300) if (player.duration <= 0) { shadowOf(activity.mainLooper).idleFor(java.time.Duration.ofMillis(20)); Thread.sleep(10) }
+        val root = screen.get().findViewById<View>(android.R.id.content)
+        screen.get().findViewById<View>(R.id.touch).background = android.graphics.drawable.BitmapDrawable(activity.resources, picture("sintel"))
+        screen.get().findViewById<View>(R.id.hint).isVisible = false
+        draw(root, "full-screen")
+        screen.get().findViewById<View>(R.id.more).performClick()
+        shadowOf(activity.mainLooper).idle()
+        // As wide and as tall as the panel stands beside the film.
+        org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.let { draw(it.decorView, "full-screen-more", it.attributes.width, activity.resources.displayMetrics.heightPixels) }
+        screen.pause().stop().destroy()
     }
 
     /** A silent phone's button over the film, and the Save button part of the way, upright, sideways and over a page. */

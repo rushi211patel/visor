@@ -94,7 +94,8 @@ class PartsDownloader(private val item: MediaItem, private val source: CacheData
         val cache = source.cache!!
         // Without the length, the player would ask the website where the file ends, even offline.
         cache.applyContentMetadataMutations(key, ContentMetadataMutations().also { ContentMetadataMutations.setContentLength(it, size) })
-        val step = maxOf(SMALLEST_PART, size / MOST_PARTS + 1)
+        // Google's video servers slow a request for a long stretch down, and hand short ones over at full speed.
+        val step = maxOf(SMALLEST_PART, size / MOST_PARTS + 1).let { if (item.localConfiguration!!.uri.host.orEmpty().endsWith(".googlevideo.com")) minOf(it, 10L shl 20) else it }
         val parts = (0 until size step step).map { start -> start to minOf(step, size - start) }
         val saved = AtomicLongArray(LongArray(parts.size) { cache.getCachedBytes(key, parts[it].first, parts[it].second) })
         val waiting = ConcurrentLinkedQueue(parts.indices.toList())

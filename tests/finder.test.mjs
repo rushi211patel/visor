@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import vm from 'node:vm';
 
 const source = readFileSync(new URL('../app/src/main/assets/finder/rules.js', import.meta.url), 'utf8');
 const module = { exports: {} };
 new Function('module', source)(module);
-const { kindOf, kindOfText, mayBePlaylist, namedIn, readPlaylist, readStart, isPreview, isTooSmall, hasPreviewName, heightOf, versionsIn, isOriginalOf, readIndex, refererFor } = module.exports;
+const { kindOf, kindOfText, mayBePlaylist, namedIn, readPlaylist, readStart, isPreview, isTooSmall, hasPreviewName, heightOf, versionsIn, isOriginalOf, readIndex, refererFor, hasSubtitleName, languageOf, isSubtitleText, subtitlesIn, embedOf } = module.exports;
 const base = 'https://media.example/show/index.m3u8';
 
 test('recognises videos by type and by address', () => {
@@ -23,6 +24,46 @@ test('ignores pieces of a stream and pages', () => {
     assert.equal(kindOf(`https://a.example/${name}`, 'video/mp4'), null, name);
   assert.equal(kindOf('https://a.example/watch/film.mp4', 'text/html; charset=utf-8'), null);
   assert.equal(kindOf('https://a.example/', 'text/html'), null);
+});
+
+test('knows the words of a whole film from a few lines of a stream and from pictures for a seek bar', () => {
+  const cues = (count, gap, line = i => 'Hello') => 'WEBVTT\n\n' + Array.from({ length: count }, (_, i) => `00:${String(Math.floor(i * gap / 60)).padStart(2, '0')}:${String(i * gap % 60).padStart(2, '0')}.000 --> 00:59:59.000\n${line(i)}\n`).join('\n');
+  assert.equal(isSubtitleText(cues(40, 20)), true);
+  assert.equal(isSubtitleText(cues(3, 2)), false);
+  assert.equal(isSubtitleText(cues(40, 20, i => `sprite.jpg#xywh=${i},0,160,90`)), false);
+  assert.equal(isSubtitleText(Array.from({ length: 9 }, (_, i) => `Dialogue: 0,0:0${i}:00.00,0:59:00.00,Default,,0,0,0,,Hi`).join('\n')), true);
+  assert.equal(hasSubtitleName('https://a.example/subs/film.en.vtt?t=1'), true);
+  for (const name of ['thumbnails.vtt', 'sprite-1.vtt', 'chapters.vtt', 'storyboard.vtt', 'film.mp4']) assert.equal(hasSubtitleName(`https://a.example/${name}`), false, name);
+  assert.deepEqual(['film.en.vtt', 'film_English.srt', 'x.vtt?lang=pt-BR', 'film.vtt'].map(name => languageOf(`https://a.example/${name}`)), ['en', 'en', 'pt-BR', '']);
+});
+
+test('finds the subtitles that the settings of a player name', () => {
+  const settings = String.raw`jwplayer("p").setup({tracks:[{file:"https:\/\/a.example\/s\/en.vtt",label:"English",kind:"captions"},{"file":"/s/hi.srt","label":"Hindi"},{file:"/t/thumbnails.vtt",kind:"thumbnails"}]})`;
+  assert.deepEqual(subtitlesIn(settings), [
+    { url: 'https://a.example/s/en.vtt', language: 'en', label: 'English' },
+    { url: '/s/hi.srt', language: 'hi', label: 'Hindi' },
+  ]);
+  assert.deepEqual(subtitlesIn('var x = 1'), []);
+});
+
+test('offers the other kinds of video file, also under a name that says nothing', () => {
+  for (const name of ['a.avi', 'b.3gp', 'c.ogv', 'd.wmv', 'e.flv', 'f.mpg?x=1'])
+    assert.equal(kindOf(`https://a.example/${name}`, 'application/octet-stream'), 'file', name);
+  // Programs and pages with such a name are no films.
+  assert.equal(kindOf('https://a.example/x.avi', 'application/javascript'), null);
+  assert.equal(kindOf('https://a.example/x.3gp', 'text/html'), null);
+});
+
+test('takes one large .ts file for a film, and the small pieces of a stream for pieces', () => {
+  assert.equal(kindOf('https://a.example/film.ts', 'video/mp2t', 'media', 700e6), 'file');
+  assert.equal(kindOf('https://a.example/film.ts?t=1', 'application/octet-stream', '', 700e6), 'file');
+  assert.equal(kindOf('https://a.example/seg-3.ts', 'video/mp2t', 'xmlhttprequest', 8e6), null);
+  assert.equal(kindOf('https://a.example/1.ts', 'video/mp2t', 'xmlhttprequest'), null);
+  // Cut out of a larger file, or a page about one.
+  assert.equal(kindOf('https://a.example/x.ts?range=0-900', 'video/mp2t', '', 700e6), null);
+  assert.equal(kindOf('https://a.example/x.ts', 'text/html', '', 700e6), null);
+  // One large file that a playlist cuts into pieces is named by it, so that it is not offered beside the stream.
+  assert.deepEqual(readPlaylist('hls', '#EXTM3U\n#EXT-X-BYTERANGE:9@0\nall.ts\n#EXT-X-BYTERANGE:9@9\nall.ts\n#EXT-X-ENDLIST', base).children, ['https://media.example/show/all.ts']);
 });
 
 test('takes what a video element loads for a video, whatever the website calls it', () => {
@@ -102,11 +143,13 @@ test('reads how large each quality gets, and how long a stream is', () => {
 
 test('tells a piece of a stream from a film by its first bytes', () => {
   const media = name => new Uint8Array(readFileSync(new URL('media/' + name, import.meta.url)));
-  assert.deepEqual(readStart(media('film-360.mp4')), { isPiece: false, isSilent: false });
-  assert.deepEqual(readStart(media('film.webm')), { isPiece: false, isSilent: false });
+  assert.deepEqual(readStart(media('film-360.mp4')), { isPiece: false, isSilent: false, isSound: false });
+  assert.deepEqual(readStart(media('film.webm')), { isPiece: false, isSilent: false, isSound: false });
   assert.equal(readStart(media('dash-0-1.m4s')).isPiece, true);
   // The first bytes of a stream with only a picture.
-  assert.deepEqual(readStart(media('dash-0-init.mp4')), { isPiece: false, isSilent: true });
+  assert.deepEqual(readStart(media('dash-0-init.mp4')), { isPiece: false, isSilent: true, isSound: false });
+  // And of the sound that belongs to it, which a website may call a video too.
+  assert.deepEqual(readStart(media('dash-2-init.mp4')), { isPiece: false, isSilent: false, isSound: true });
   assert.equal(isTooSmall(media('dash-0-init.mp4').length), true);
   assert.equal(isTooSmall(0), false);
 });
@@ -170,9 +213,26 @@ test('reads the height of the picture from the file itself', () => {
   for (const nothing of [new Uint8Array(0), new Uint8Array(5000), media('hls-720-0.ts').slice(0, 5000), new TextEncoder().encode('<html>'.repeat(100))]) assert.deepEqual(readIndex(nothing), { height: 0, next: 0 });
 });
 
+test('a file that says nonsense about its own parts is left alone', () => {
+  // A part that gives its length the long way, and claims less than its own head. The finder once read such a one forever.
+  for (const length of [0n, 1n, 15n, 1n << 62n]) {
+    const bytes = new Uint8Array(256);
+    bytes.set([0, 0, 0, 1, ...new TextEncoder().encode('ftyp')]);
+    new DataView(bytes.buffer).setBigUint64(8, length);
+    assert.deepEqual({ ...vm.runInNewContext('readIndex(bytes)', { readIndex, bytes }, { timeout: 1000 }) }, { height: 0, next: 0 }, String(length));
+  }
+});
+
 test('says no more about the page than a browser does', () => {
   assert.equal(refererFor('https://a.example/secret?id=1#x', 'https://a.example/v.mp4'), 'https://a.example/secret?id=1');
   assert.equal(refererFor('https://a.example/secret?id=1', 'https://b.example/v.mp4'), 'https://a.example/');
   assert.equal(refererFor('https://a.example/secret', 'http://a.example/v.mp4'), '');
   assert.equal(refererFor('', 'https://b.example/v.mp4'), '');
+});
+
+test('picks the player that a page shows in a frame of its own', () => {
+  const frame = (url, width, height, full = true) => ({ url, width, height, full });
+  assert.equal(embedOf([frame('https://ads.example/big', 800, 600, false), frame('https://play.example/e/1', 360, 203), frame('https://play.example/e/small', 210, 118)]), 'https://play.example/e/1');
+  // Too small to be watched, or no website.
+  assert.equal(embedOf([frame('https://a.example/dot', 1, 1), frame('about:blank', 400, 300)]), '');
 });
