@@ -240,6 +240,10 @@ The finder is also tested in the real engine, against a small website with test 
 
 uBlock Origin is downloaded from Mozilla's add-on store when the app first starts, and updates itself.
 
+## The old name, Visor
+
+The app was renamed from Visor to Oriel in December 2026. The app ID (`app.visor.browser`), the code package, the signing key and the GitHub repository keep the old name on purpose. With another app ID, the new app would be a separate one without the saved videos, and with another signing key, updates would no longer install. Notes for AI-assisted development are in [AGENTS.md](AGENTS.md).
+
 ## Licences
 
 Oriel, its source code and its app, is free software under the GNU General Public License, version 3: see [licenses/GPL-3.0.txt](licenses/GPL-3.0.txt). It comes without any warranty. The parts it is built from keep their own licences:
