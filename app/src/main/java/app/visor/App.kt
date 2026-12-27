@@ -27,7 +27,7 @@ object Memory {
     private val store: SharedPreferences by lazy { App.context.getSharedPreferences("memory", Context.MODE_PRIVATE) }
     private val positions: SharedPreferences by lazy { App.context.getSharedPreferences("positions", Context.MODE_PRIVATE) }
 
-    /** [time] is 0 for the websites on the start screen, and for pages that an older version of Visor kept. */
+    /** [time] is 0 for the websites on the start screen, and for pages that an older version of Oriel kept. */
     data class Visit(val url: String, val title: String, val time: Long = 0)
 
     /** The film to continue on the start screen. It says where the film was, never the address of the video itself. */
@@ -114,7 +114,7 @@ object Memory {
         get() = CaptionSize.entries.getOrElse(store.getInt("captions", CaptionSize.NORMAL.ordinal)) { CaptionSize.NORMAL }
         set(value) = store.edit { putInt("captions", value.ordinal) }
 
-    /** The gestures on a video in Visor's player. All are on until one is switched off. */
+    /** The gestures on a video in Oriel's player. All are on until one is switched off. */
     enum class Gesture(val title: String, val detail: String) {
         SKIP("Double tap to skip", "Left or right side of the video"),
         HOLD("Hold for double speed", "While the finger rests on the video"),
@@ -267,7 +267,7 @@ object Memory {
         get() = store.getLong("ask_update", 0)
         set(value) = store.edit { putLong("ask_update", value) }
 
-    /** The update that waits until Android lets Visor install it. Android closes the app when that permission changes. */
+    /** The update that waits until Android lets Oriel install it. Android closes the app when that permission changes. */
     var waitingUpdate: Int
         get() = store.getInt("waiting_update", 0)
         set(value) = store.edit(commit = true) { putInt("waiting_update", value) }
@@ -385,7 +385,7 @@ object Memory {
 
     // Videos that have not been played yet
 
-    /** When Visor started to tell new videos apart. */
+    /** When Oriel started to tell new videos apart. */
     val newSince: Long get() = store.getLong("new_since", 0).takeIf { it > 0 } ?: System.currentTimeMillis().also { store.edit { putLong("new_since", it) } }
     fun markSeen(of: String) = positions.edit { putBoolean("seen $of", true) }
     /** A saved video or one of the phone, that came at [added] and has not been played. */

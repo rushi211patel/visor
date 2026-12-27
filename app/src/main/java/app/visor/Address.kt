@@ -78,7 +78,7 @@ class Address private constructor(val url: String, /** True when "https://" was 
             return host != "localhost" && ('.' !in host || listOf(".local", ".lan", ".home", ".home.arpa", ".internal").any(host::endsWith))
         }
 
-        /** Whether this page shows what someone searched for. Visor never keeps those. */
+        /** Whether this page shows what someone searched for. Oriel never keeps those. */
         fun isSearch(url: String) = search.matches(url) || Memory.ownSearch.takeIf(SearchEngine::isOwn)?.let { url.startsWith(it.substringBefore("%s")) } == true
 
         fun read(text: String): Address {

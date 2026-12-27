@@ -121,7 +121,7 @@ abstract class PhoneTest {
     }
 }
 
-/** Visor itself, with a website of its own. */
+/** Oriel itself, with a website of its own. */
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
 class VisorTest : PhoneTest() {
 
@@ -348,7 +348,7 @@ class VisorTest : PhoneTest() {
 
     /**
      * The virtual phone is slow just after it starts, and Android may then say that another app, such as the phone's start screen,
-     * "isn't responding". That box lies over Visor and takes the touch. It is told to wait. A box about Visor itself fails the test.
+     * "isn't responding". That box lies over Oriel and takes the touch. It is told to wait. A box about Oriel itself fails the test.
      */
     private fun closeBoxAboutAnotherApp() {
         repeat(10) {
@@ -360,7 +360,7 @@ class VisorTest : PhoneTest() {
             Thread.sleep(500)
         }
         picture("box-stays")
-        throw AssertionError("A box of the phone stays over Visor")
+        throw AssertionError("A box of the phone stays over Oriel")
     }
 
     /** A finger on the screen, at places from 0 to 1 across and down. */

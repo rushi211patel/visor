@@ -11,7 +11,7 @@ object SiteHelp {
     fun show(activity: Activity, host: String, isUnprotected: Boolean?, isAllowed: Boolean?, switchTracking: () -> Unit, switchAds: () -> Unit): Sheet {
         val isNothing = isUnprotected == null && isAllowed == null
         val sheet = Sheet(activity, "This site does not work?",
-            if (isNothing) "Visor is not blocking anything on $host. Reload the page, or try it as a desktop site." else "Try one at a time. It changes $host only, and the page loads again.")
+            if (isNothing) "Oriel is not blocking anything on $host. Reload the page, or try it as a desktop site." else "Try one at a time. It changes $host only, and the page loads again.")
         return sheet.show(listOfNotNull(
             isUnprotected?.let { isOff ->
                 Row(if (isOff) "Protect it from tracking again" else "Turn off tracking protection", if (isOff) "For now this website can follow you" else "For a sign-in, comments or a video that stays empty",

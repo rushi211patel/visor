@@ -108,7 +108,7 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
         val watching = if (Memory.shows(Memory.HomePart.WATCHING)) films else emptyList()
         val pages = if (Memory.shows(Memory.HomePart.VISITED)) visited else emptyList()
         fillHero(watching.firstOrNull())
-        // Whoever has been to a page knows what Visor does. Then the pages visited lately matter more than the large picture.
+        // Whoever has been to a page knows what Oriel does. Then the pages visited lately matter more than the large picture.
         // What the user kept for later is a better invitation than any picture.
         fillInvite(isShown = films.isEmpty() && later.isEmpty(), isSmall = visited.isNotEmpty())
         fillLater(if (Memory.shows(Memory.HomePart.LATER)) later else emptyList())

@@ -1,6 +1,6 @@
-"""Asks yt-dlp which videos a page has. It only finds the addresses; Visor's own player and downloader do the rest.
+"""Asks yt-dlp which videos a page has. It only finds the addresses; Oriel's own player and downloader do the rest.
 
-Visor hands in a "bridge" with two methods: lookup(name) gives the addresses of a website, the way Visor itself looks them up,
+Oriel hands in a "bridge" with two methods: lookup(name) gives the addresses of a website, the way Oriel itself looks them up,
 and solve(script) runs a piece of JavaScript in a sealed engine and gives back its result.
 """
 import http.cookiejar
@@ -63,7 +63,7 @@ def for_sandbox(script):
 
 
 def _register():
-    """Tells yt-dlp that Visor runs its JavaScript. Once for each copy of yt-dlp that is loaded."""
+    """Tells yt-dlp that Oriel runs its JavaScript. Once for each copy of yt-dlp that is loaded."""
     global _registered
     if _registered:
         return
@@ -93,7 +93,7 @@ def _register():
 
 
 def use(path):
-    """Takes the newer yt-dlp that Visor has downloaded to [path] instead of the one that came with the app."""
+    """Takes the newer yt-dlp that Oriel has downloaded to [path] instead of the one that came with the app."""
     global _registered
     if path in sys.path:
         return

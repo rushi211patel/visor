@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- What Visor knows stays on this phone: not in a backup online, and not on a new phone. -->
+<!-- What Oriel knows stays on this phone: not in a backup online, and not on a new phone. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" path="." />

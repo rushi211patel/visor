@@ -90,7 +90,7 @@ class PlayerFeaturesTest {
         choose("This video")
         assertEquals(Player.REPEAT_MODE_ONE, screen.player().repeatMode)
         choose("The whole list")
-        assertEquals("The list is played round by Visor, not by the player", Player.REPEAT_MODE_OFF, screen.player().repeatMode)
+        assertEquals("The list is played round by Oriel, not by the player", Player.REPEAT_MODE_OFF, screen.player().repeatMode)
         assertTrue(screen.on<View>(R.id.repeat).isActivated)
         assertTrue("Before the first lies the last", screen.on<View>(R.id.previous).isEnabled)
         screen.on<View>(R.id.previous).performClick()

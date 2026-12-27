@@ -35,7 +35,7 @@ object Found {
         var isMoved = false
     }
 
-    /** What a page without a video for Visor has to say about that. */
+    /** What a page without a video for Oriel has to say about that. */
     enum class Note { NONE, PROTECTED, UNKNOWN }
 
     private const val SMALLEST_FILE = 200_000L
@@ -267,7 +267,7 @@ object Found {
     /** Whether a better quality of [video] may still turn up. */
     fun isLooking(tab: Int, video: Video) = pages[tab]?.looking?.run { video.url in this || video.asked in this } == true
 
-    /** Whether the page in [tab] has a video that Visor can play. */
+    /** Whether the page in [tab] has a video that Oriel can play. */
     fun isReady(tab: Tab) = !tab.isHome && !Services.isProtected(tab.host) && of(tab.number).isNotEmpty()
 
     /** Why there is nothing to play or save here, once the page has shown that it does have a video. */

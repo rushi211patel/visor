@@ -29,7 +29,7 @@ data class Clip(val uri: Uri, val title: String, val folder: String, val length:
     fun describe() = listOfNotNull(if (height > 0) "${height}p" else null, if (size > 0) readableSize(size) else null, folder.ifEmpty { null }).joinToString(" · ")
 }
 
-/** Reads the list of videos on the phone. Android gives Visor only videos, and only after the user has said yes. Nothing about them leaves the phone. */
+/** Reads the list of videos on the phone. Android gives Oriel only videos, and only after the user has said yes. Nothing about them leaves the phone. */
 object PhoneVideos {
     /** With [SOME], the user picked single videos in Android's own question. */
     enum class Access { NONE, SOME, ALL }
@@ -99,7 +99,7 @@ object PhoneVideos {
         return (bare + ending).takeIf { bare.isNotEmpty() && it != file }
     }
 
-    /** For a video that Android has let Visor change. */
+    /** For a video that Android has let Oriel change. */
     fun rename(uri: Uri, name: String, done: (Boolean) -> Unit) = worker.execute {
         val isDone = runCatching { App.context.contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, name) }, null, null) > 0 }.getOrDefault(false)
         main.post { done(isDone) }
@@ -115,7 +115,7 @@ object PhoneVideos {
     fun newPlace(typed: String): String? = typed.replace(Regex("""[\\/:*?"<>|\p{Cntrl}]"""), " ").replace(Regex("""\s+"""), " ").trim().trimStart('.').trim().take(60).trim()
         .ifEmpty { null }?.let { "Movies/$it/" }
 
-    /** For a video that Android has let Visor change. */
+    /** For a video that Android has let Oriel change. */
     fun move(uri: Uri, path: String, done: (Boolean) -> Unit) = worker.execute {
         val isDone = runCatching { App.context.contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.RELATIVE_PATH, path) }, null, null) > 0 }.getOrDefault(false)
         main.post { done(isDone) }

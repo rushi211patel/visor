@@ -77,13 +77,13 @@ class BrowserActivity : ComponentActivity() {
     private enum class Screen { WEB, TABS, VIDEOS, PROTECTION }
 
     private var generation = 0
-    /** Which of Visor's own screens was in view last. */
+    /** Which of Oriel's own screens was in view last. */
     private var shownPlace: View? = null
 
     private companion object {
         var screen = Screen.WEB
         var screens = 0
-        // From the menu that opens when Visor's icon is held.
+        // From the menu that opens when Oriel's icon is held.
         const val NEW_TAB = "app.visor.NEW_TAB"
         const val PRIVATE_TAB = "app.visor.PRIVATE_TAB"
         const val IN_SETTINGS = "settings"
@@ -125,7 +125,7 @@ class BrowserActivity : ComponentActivity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        // When a link started Visor and the icon is tapped later, Android puts a second browser on top. The one below is the right one.
+        // When a link started Oriel and the icon is tapped later, Android puts a second browser on top. The one below is the right one.
         val isIcon = intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)
         if (!isTaskRoot && isIcon) return finish()
         isFromIcon = isTaskRoot && isIcon
@@ -170,7 +170,7 @@ class BrowserActivity : ComponentActivity() {
         val isNew = Tabs.all.isEmpty()
         if (isNew) {
             Export.clearLeftovers()
-            // Stills of films that were cleared, if Visor was closed before Undo had gone.
+            // Stills of films that were cleared, if Oriel was closed before Undo had gone.
             Pictures.clearUnused(Downloads.all().map { it.request.id })
             val pasts = Memory.tabStates
             Memory.openTabs.forEachIndexed { index, visit -> Tabs.all += Tab(visit.url, visit.title, false).apply { waiting = visit.url; this.state = Tabs.past(pasts.getOrNull(index), visit.url); isReturning = this.state != null } }
@@ -195,7 +195,7 @@ class BrowserActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); openLink(intent) }
 
-    /** Links from other apps, and web addresses shared to Visor. The notifications open the saved videos. */
+    /** Links from other apps, and web addresses shared to Oriel. The notifications open the saved videos. */
     private fun openLink(intent: Intent) {
         val wish = intent.action
         if (wish == SHOW_SAVED || wish == NEW_TAB || wish == PRIVATE_TAB) {
@@ -434,7 +434,7 @@ class BrowserActivity : ComponentActivity() {
         val next = afterNearby
         afterNearby = null
         next?.invoke()
-        if (!isAllowed) tell("Without \"Nearby devices\", Visor cannot reach your router or home server.", "Settings") { showAppSettings() }
+        if (!isAllowed) tell("Without \"Nearby devices\", Oriel cannot reach your router or home server.", "Settings") { showAppSettings() }
     }
 
     private fun isShutOut(url: String) = Build.VERSION.SDK_INT >= 37 && Address.isAtHome(url) && checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED
@@ -626,7 +626,7 @@ class BrowserActivity : ComponentActivity() {
             override fun onLoadRequest(session: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny> = when (Uri.parse(request.uri).scheme) {
                 "http", "https", "about", "data", "blob", "moz-extension", "javascript" -> {
                     val isNewWindow = request.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW
-                    // Where the user's own tap leads is no longer where Visor sent the tab.
+                    // Where the user's own tap leads is no longer where Oriel sent the tab.
                     if (request.hasUserGesture && !request.isDirectNavigation) tab.asked = null
                     // A tap on a link to a device at home, before Android was asked.
                     if (request.hasUserGesture && !request.isDirectNavigation && !isNewWindow && tab === this@BrowserActivity.tab && isShutOut(request.uri)) {
@@ -659,7 +659,7 @@ class BrowserActivity : ComponentActivity() {
             }
             override fun onSessionStateChange(session: GeckoSession, state: GeckoSession.SessionState) {
                 tab.state = state
-                // Told after Visor was left, so it is written down here, or the next start would not have it.
+                // Told after Oriel was left, so it is written down here, or the next start would not have it.
                 if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) Tabs.remember()
             }
             override fun onSecurityChange(session: GeckoSession, info: GeckoSession.ProgressDelegate.SecurityInformation) { tab.isSecure = info.isSecure; changed(tab) }
@@ -749,7 +749,7 @@ class BrowserActivity : ComponentActivity() {
 
     /** Calls and emails open another app. Only a tap on the page can ask for them, and the user says yes. */
     private fun offerToLeave(from: Tab, address: Uri, isTapped: Boolean) {
-        if (!isTapped || from !== tab || screen != Screen.WEB) return tell("This page tried to open another app. Visor stayed here.")
+        if (!isTapped || from !== tab || screen != Screen.WEB) return tell("This page tried to open another app. Oriel stayed here.")
         val isCall = address.scheme == "tel"
         val whom = address.schemeSpecificPart.orEmpty().substringBefore('?').take(60)
         tell(if (isCall) "Call $whom?" else if (whom.isEmpty()) "Write an email?" else "Write an email to $whom?", if (isCall) "Call" else "Write") {
@@ -762,8 +762,8 @@ class BrowserActivity : ComponentActivity() {
     private fun offerApp(from: Tab, address: String, isTapped: Boolean) {
         val outside = outsideLink(address, packageName)
         val intent = outside?.intent
-        if (intent == null || !isTapped || from !== tab || screen != Screen.WEB) return tell("This page tried to open another app. Visor stayed here.")
-        // The name is known only for the apps that Android lets Visor see, and only where one app is meant.
+        if (intent == null || !isTapped || from !== tab || screen != Screen.WEB) return tell("This page tried to open another app. Oriel stayed here.")
+        // The name is known only for the apps that Android lets Oriel see, and only where one app is meant.
         val name = packageManager.resolveActivity(intent, 0)?.activityInfo?.takeIf { it.packageName != "android" && it.packageName != packageName }?.loadLabel(packageManager)
         tell(if (name != null) "Open in $name?" else "Open in another app?", "Open") {
             runCatching { startActivity(intent) }.onFailure { outside.fallback?.let { load(from, it) } ?: tell("This phone has no app for that.") }
@@ -815,7 +815,7 @@ class BrowserActivity : ComponentActivity() {
         return GeckoResult.fromValue("data:text/html;charset=utf-8;base64," + Base64.encodeToString(page.toByteArray(), Base64.NO_WRAP))
     }
 
-    /** Visor's own letters for the pages it writes itself, which have no way to the app's files. */
+    /** Oriel's own letters for the pages it writes itself, which have no way to the app's files. */
     private val pageFonts by lazy {
         listOf(500 to R.font.urbanist_medium, 700 to R.font.urbanist_bold, 800 to R.font.urbanist_extrabold).joinToString("") { (weight, font) ->
             val data = resources.openRawResource(font).use { Base64.encodeToString(it.readBytes(), Base64.NO_WRAP) }
@@ -828,7 +828,7 @@ class BrowserActivity : ComponentActivity() {
         showBars(!on)
         controls.follow(if (on) tab.film else null)
         if (!on) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        // Beside the camera, black belongs to the film. Visor's own colour would look like a strip on it.
+        // Beside the camera, black belongs to the film. Oriel's own colour would look like a strip on it.
         val behind = getColor(if (on) R.color.black else R.color.background)
         view.root.setBackgroundColor(behind)
         // While the phone turns, the page does not reach over the whole screen yet. The engine fills the rest.
@@ -914,7 +914,7 @@ class BrowserActivity : ComponentActivity() {
         updateBack()
     }
 
-    /** With nothing in Visor to go back to, Android's own "back" takes over, so it can show where it leads while the finger is still moving. */
+    /** With nothing in Oriel to go back to, Android's own "back" takes over, so it can show where it leads while the finger is still moving. */
     private fun updateBack() {
         val handler = backHandler ?: return
         val isAtStart = screen == Screen.WEB && tab.isHome && !tab.canGoBack && !isTyping && !isFinding && !isFullScreen && !isOnBlockerSettings &&
@@ -1372,7 +1372,7 @@ class BrowserActivity : ComponentActivity() {
         val name = listOf(element.linkText, element.altText, element.title).firstNotNullOfOrNull { it?.trim()?.ifEmpty { null } }
         val sheet = Sheet(this, name ?: if (link != null) "Link" else if (picture != null) "Picture" else "Video", shortAddress(url))
         sheet.show(listOfNotNull(
-            media?.let { address -> Row("Play in Visor", icon = R.drawable.ic_play, onClick = { sheet.close(); play((Found.of(tab.number).firstOrNull { it.url == address || it.asked == address } ?: Video(address, "file", referer = Network.refererFor(tab.url, address))).let { it.copy(title = cleanTitle(tab.name, tab.url), page = tab.url, isPrivate = tab.isPrivate) }) }) },
+            media?.let { address -> Row("Play in Oriel", icon = R.drawable.ic_play, onClick = { sheet.close(); play((Found.of(tab.number).firstOrNull { it.url == address || it.asked == address } ?: Video(address, "file", referer = Network.refererFor(tab.url, address))).let { it.copy(title = cleanTitle(tab.name, tab.url), page = tab.url, isPrivate = tab.isPrivate) }) }) },
         ) + (if (link != null) linkRows(sheet, name.orEmpty(), link) else emptyList()) + listOfNotNull(
             picture?.let { Row("Save the picture", icon = R.drawable.ic_picture, onClick = { sheet.close(); savePicture(tab, it) }) },
             picture?.takeIf { link == null }?.let { Row("Open the picture", icon = R.drawable.ic_add, onClick = { sheet.close(); openBeside(it) }) },
@@ -1501,7 +1501,7 @@ class BrowserActivity : ComponentActivity() {
             },
             if (protectedPlayers.isEmpty() || tab.isPrivate) null
             else Memory.protectedPlayersOf(home).isNotEmpty().let { isAllowed ->
-                Row("Protected video", if (isAllowed) "Allowed on this website" else "Visor asks before it plays", R.drawable.ic_film, isOn = isAllowed, onClick = {
+                Row("Protected video", if (isAllowed) "Allowed on this website" else "Oriel asks before it plays", R.drawable.ic_film, isOn = isAllowed, onClick = {
                     Memory.setProtected(home, if (isAllowed) emptyList() else protectedPlayers)
                     fill()
                 })
@@ -1524,7 +1524,7 @@ class BrowserActivity : ComponentActivity() {
             textSize,
             Row("Settings", "Theme, playback, saving and text size", R.drawable.ic_settings, onClick = choose(settings::show)),
         ) else listOfNotNull(
-            Updates.next?.let { Row("Update to Visor ${it.name}", readableSize(it.toGet), R.drawable.ic_download, onClick = choose { showUpdate(it) }) },
+            Updates.next?.let { Row("Update to Oriel ${it.name}", readableSize(it.toGet), R.drawable.ic_download, onClick = choose { showUpdate(it) }) },
             pages,
             bookmarks,
             if (hasFiles(tab.isPrivate)) Row("Downloaded files", "What websites handed over", R.drawable.ic_folder, onClick = choose { showFiles(this, tab.isPrivate) { tell(it) } }) else null,
@@ -1532,7 +1532,7 @@ class BrowserActivity : ComponentActivity() {
             Row("Protection", "Ads, trackers, pop-ups and private tabs", R.drawable.ic_shield, onClick = choose { go(Screen.PROTECTION) }),
             Row("Your websites", "Change what is on the start screen", R.drawable.ic_globe, onClick = choose(::addSite)),
             Row("Settings", "Theme, playback, saving and text size", R.drawable.ic_settings, onClick = choose(settings::show)),
-            if (Updates.isPossible && Updates.next == null) Row("Check for updates", "This is Visor ${BuildConfig.VERSION_NAME}", R.drawable.ic_reload, onClick = choose(::checkForUpdate)) else null,
+            if (Updates.isPossible && Updates.next == null) Row("Check for updates", "This is Oriel ${BuildConfig.VERSION_NAME}", R.drawable.ic_reload, onClick = choose(::checkForUpdate)) else null,
         )) }
         fill()
     }
@@ -1604,7 +1604,7 @@ class BrowserActivity : ComponentActivity() {
                     bytes.toString("UTF-8")
                 }
             }.getOrNull()?.let(Backup::read)
-            runOnUiThread { if (!isDestroyed) content?.let(::offerRestore) ?: tell("This is not a backup of Visor.") }
+            runOnUiThread { if (!isDestroyed) content?.let(::offerRestore) ?: tell("This is not a backup of Oriel.") }
         }
     }
 
@@ -1629,7 +1629,7 @@ class BrowserActivity : ComponentActivity() {
     }
 
     private fun chooseTextSize(done: () -> Unit = {}) {
-        val sheet = Sheet(this, "Website text size", "Visor's own text follows the size you chose in Android.").onClose(done)
+        val sheet = Sheet(this, "Website text size", "Oriel's own text follows the size you chose in Android.").onClose(done)
         sheet.show(listOf(80, 90, 100, 110, 125, 150).map { size -> Row("$size%", if (size == 100) "Normal" else "", isChosen = size == Memory.textSize, onClick = { sheet.close(); Memory.textSize = size; Engine.applyTextSize() }) })
     }
 
@@ -1637,11 +1637,11 @@ class BrowserActivity : ComponentActivity() {
     private fun videoNote() = when {
         videosHere().isNotEmpty() -> ""
         Found.hasProtected(tab.number) -> "The video here is protected. It plays on the page and cannot be saved."
-        Found.note(tab.number) == Found.Note.UNKNOWN -> "This page plays its video in its own way, which Visor cannot read. It can be watched here and not be saved."
+        Found.note(tab.number) == Found.Note.UNKNOWN -> "This page plays its video in its own way, which Oriel cannot read. It can be watched here and not be saved."
         else -> "No video found yet. Play it on the page for a moment."
     }
 
-    /** Only where there may be a video that Visor is allowed to take: not on pages with a note of their own, and not where it is protected. */
+    /** Only where there may be a video that Oriel is allowed to take: not on pages with a note of their own, and not where it is protected. */
     private fun canLookHarder() = tab.url.startsWith("http") && Services.note(tab.host) == null && !tab.host.endsWith("youtube.com") && videosHere().isEmpty() && !Found.hasProtected(tab.number)
 
     private val isSearchingHarder get() = tab.harder?.site == Address.site(tab.url) && canLookHarder()
@@ -1791,7 +1791,7 @@ class BrowserActivity : ComponentActivity() {
             switchTracking = { switchTracking(asked) }, switchAds = ::allowAds)
     }
 
-    /** For this one website. In a private tab, the choice goes when Visor closes. */
+    /** For this one website. In a private tab, the choice goes when Oriel closes. */
     private fun switchTracking(asked: Tab) {
         val entry = asked.tracking ?: return
         val isOff = !asked.isUnprotected
@@ -1842,7 +1842,7 @@ class BrowserActivity : ComponentActivity() {
         // Before onResume, or behind another app, nobody would see it.
         if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
         val isOpen = updateSheet?.isOpen == true
-        // Back from Android's settings. Android may have closed Visor on the way, so the wish is kept on the phone.
+        // Back from Android's settings. Android may have closed Oriel on the way, so the wish is kept on the phone.
         if (Memory.waitingUpdate == version.code) {
             Memory.waitingUpdate = 0
             if (isOpen) updateSheet?.refresh() else showUpdate(version)
@@ -1903,15 +1903,15 @@ class BrowserActivity : ComponentActivity() {
     }
 
     private fun showAccess() {
-        val sheet = Sheet(this, "What Visor can see", Privacy.closed())
+        val sheet = Sheet(this, "What Oriel can see", Privacy.closed())
         sheet.show(listOfNotNull(
             Row("Internet", "To open websites and save videos", R.drawable.ic_globe),
-            Row("Your videos", when (PhoneVideos.access(this)) { PhoneVideos.Access.NONE -> "No. Visor asks only when you tap Show my videos."; PhoneVideos.Access.SOME -> "Only the ones you picked, to play them"; PhoneVideos.Access.ALL -> "Yes, to list and play them. Websites cannot see them." }, R.drawable.ic_film),
+            Row("Your videos", when (PhoneVideos.access(this)) { PhoneVideos.Access.NONE -> "No. Oriel asks only when you tap Show my videos."; PhoneVideos.Access.SOME -> "Only the ones you picked, to play them"; PhoneVideos.Access.ALL -> "Yes, to list and play them. Websites cannot see them." }, R.drawable.ic_film),
             if (Build.VERSION.SDK_INT < 37) null else Row("Devices at home",
-                if (checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED) "Yes, for addresses like your router's that you open" else "No. Visor asks when you open an address at home.", R.drawable.ic_globe),
-            Row("Notifications", "Only to show how saving goes, and new versions of Visor", R.drawable.ic_download),
+                if (checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED) "Yes, for addresses like your router's that you open" else "No. Oriel asks when you open an address at home.", R.drawable.ic_globe),
+            Row("Notifications", "Only to show how saving goes, and new versions of Oriel", R.drawable.ic_download),
             Row("Its own updates", "Android checks that each one comes from the same maker", R.drawable.ic_reload),
-            if (!Memory.locksPrivate) null else Row("Fingerprint or screen lock", "Only to unlock private videos. Android tells Visor yes or no.", R.drawable.ic_fingerprint),
+            if (!Memory.locksPrivate) null else Row("Fingerprint or screen lock", "Only to unlock private videos. Android tells Oriel yes or no.", R.drawable.ic_fingerprint),
             Row("Check it in Android's settings", icon = R.drawable.ic_settings, onClick = { sheet.close(); showAppSettings() }),
         ))
     }

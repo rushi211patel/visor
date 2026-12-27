@@ -146,7 +146,7 @@ data class Video(
             heights = json.list("heights").mapNotNull { it.toIntOrNull() }, languages = json.list("languages"), rates = json.list("rates").mapNotNull { it.toLongOrNull() },
             versions = versions(json), sound = json.optJSONObject("sound")?.run { Sound(getString("url"), optLong("size"), optString("type")) }, subtitles = subtitles(json), chapters = chapters(json), poster = json.optString("poster"), duration = json.optLong("duration"), asked = json.optString("asked"), height = json.optInt("height"), isSilent = json.optBoolean("isSilent"), isPrivate = json.optBoolean("isPrivate"), most = json.optInt("most"), isTall = json.optBoolean("isTall"),
             sessions = buildMap {
-                // The finder and older versions of Visor name a cookie without its website, which is the one of the address.
+                // The finder and older versions of Oriel name a cookie without its website, which is the one of the address.
                 fun add(address: String, cookie: String, authorization: String = "") { if (cookie.isNotEmpty() || authorization.isNotEmpty()) Network.website(address)?.let { put(it, Session(cookie, authorization)) } }
                 add(json.optString("asked"), json.optString("askedCookie"))
                 add(json.getString("url"), json.optString("cookie"), json.optString("authorization"))

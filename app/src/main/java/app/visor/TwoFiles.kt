@@ -7,7 +7,7 @@ import androidx.media3.exoplayer.offline.Downloader
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 
-// Some websites hand over a film's picture and its sound as two files. Visor plays and saves both as one video.
+// Some websites hand over a film's picture and its sound as two files. Oriel plays and saves both as one video.
 
 /** The sound that goes with a picture without one: where it is, and the name it is saved under. */
 class SoundTrack(val url: String, val key: String?)

@@ -367,7 +367,7 @@ object Downloads {
     private val retries = HashMap<String, Int>()
     private var isWatching = false
 
-    /** Looks out for the internet coming back, for as long as Visor is open. */
+    /** Looks out for the internet coming back, for as long as Oriel is open. */
     private fun watchConnection() {
         if (isWatching) return
         context.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
@@ -389,7 +389,7 @@ object Downloads {
     /** What stopped only because nothing answered goes on by itself, from where it was. */
     fun retryAfterConnection() = all().filter { it.state == Download.STATE_FAILED && Memory.trouble(it.request.id) == Trouble.CONNECTION }.forEach {
         val waits = Memory.asksOnData && isOnData && !Memory.mayUseData(it.request.id)
-        // Android refuses this to an app that is not on the screen. Then it happens when Visor is opened again.
+        // Android refuses this to an app that is not on the screen. Then it happens when Oriel is opened again.
         if (retries.merge(it.request.id, 1, Int::plus)!! <= RETRIES) runCatching { start(it.request, waits) }
     }
 
@@ -400,7 +400,7 @@ object Downloads {
         val saved = all().filter { it.state == Download.STATE_COMPLETED }
         SubtitleFiles.clearUnused(all().map { it.request.id })
         Recording.recover()
-        // Android may have closed Visor between finishing a download and forgetting its sign-in.
+        // Android may have closed Oriel between finishing a download and forgetting its sign-in.
         val leftOver = saved.filter { Video.from(it.request.data).run { this != withoutSecrets() } }
         // Both write to the list of downloads, which is never done while the screen waits.
         thread { expireSignIns(); leftOver.forEach(::forgetSecrets) }
@@ -446,7 +446,7 @@ class DownloadsService : DownloadService(1, DEFAULT_FOREGROUND_NOTIFICATION_UPDA
         return super.onStartCommand(intent, flags, startId)
     }
 
-    /** Android limits how long an app may work in the background. The rest continues when Visor is opened again. */
+    /** Android limits how long an app may work in the background. The rest continues when Oriel is opened again. */
     override fun onTimeout(startId: Int, fgsType: Int) {
         Downloads.manager.pauseDownloads()
         stopSelf()

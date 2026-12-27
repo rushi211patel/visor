@@ -13,7 +13,7 @@ import android.os.IBinder
 import android.os.Looper
 
 /**
- * What Visor does beside the screen: copies to the phone, and files that websites hand over. It goes on when the screen is left,
+ * What Oriel does beside the screen: copies to the phone, and files that websites hand over. It goes on when the screen is left,
  * with a notification that says how far it is and can cancel it. All of it is read and changed on the screen's thread.
  */
 object Work {
@@ -39,7 +39,7 @@ object Work {
         if (key in tasks) return null
         val task = Task(key, title, isCopy, isPrivate)
         tasks[key] = task
-        // Where Android does not let it start, the work goes on all the same, for as long as Visor is kept open.
+        // Where Android does not let it start, the work goes on all the same, for as long as Oriel is kept open.
         runCatching { App.context.startForegroundService(Intent(App.context, WorkService::class.java)) }
         changed()
         return task
@@ -66,7 +66,7 @@ object Work {
     private fun changed() = listeners.toList().forEach { it() }
 }
 
-/** Keeps Visor awake while [Work] has something to do. */
+/** Keeps Oriel awake while [Work] has something to do. */
 class WorkService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private val notifications by lazy { getSystemService(NotificationManager::class.java) }
@@ -111,7 +111,7 @@ class WorkService : Service() {
         stopSelf()
     }
 
-    /** Android limits how long an app may work in the background. What runs goes on while Visor stays open. */
+    /** Android limits how long an app may work in the background. What runs goes on while Oriel stays open. */
     override fun onTimeout(startId: Int, fgsType: Int) = end()
 
     override fun onDestroy() { main.removeCallbacks(tick); super.onDestroy() }

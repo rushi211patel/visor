@@ -1,5 +1,5 @@
 // The browser engine loads the finder anew only when the number in its manifest goes up. A change to its files without
-// that reaches nobody who has Visor already. This notes the files as they were for the number that they have.
+// that reaches nobody who has Oriel already. This notes the files as they were for the number that they have.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

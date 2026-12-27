@@ -11,7 +11,7 @@ private val notForApps = setOf("http", "https", "about", "data", "blob", "javasc
 
 /**
  * What [address] asks another app to do, or null where it asks for none. A page may only ask for what any link in a browser may:
- * never a part of an app by name, never a file of the phone, and nothing of [own], which is Visor.
+ * never a part of an app by name, never a file of the phone, and nothing of [own], which is Oriel.
  */
 fun outsideLink(address: String, own: String): Outside? {
     val scheme = Uri.parse(address).scheme?.lowercase() ?: return null

@@ -77,7 +77,7 @@ object Pictures {
         missing -= of
     }
 
-    /** A picture that the user asked to keep, as a photo in Pictures/Visor. [done] hears on the screen's thread whether it was written. */
+    /** A picture that the user asked to keep, as a photo in Pictures/Oriel. [done] hears on the screen's thread whether it was written. */
     fun keepInGallery(picture: Bitmap, title: String, done: (Boolean) -> Unit) = disk.execute {
         val resolver = App.context.contentResolver
         var made: Uri? = null
@@ -85,7 +85,7 @@ object Pictures {
             val entry = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, galleryName(title))
                 put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Visor/")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Oriel/")
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
             val place = resolver.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), entry)!!

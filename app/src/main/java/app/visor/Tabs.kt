@@ -12,7 +12,7 @@ class Tab(var url: String = "", var title: String = "", val isPrivate: Boolean =
     val session = GeckoSession(GeckoSessionSettings.Builder().suspendMediaWhenInactive(true).useTrackingProtection(true).usePrivateMode(isPrivate).build())
     /** An address to open when the tab is shown for the first time, so restored tabs cost nothing until then. */
     var waiting: String? = null
-    /** Where Visor sent this tab, until the page that came of it has said where its picture is. */
+    /** Where Oriel sent this tab, until the page that came of it has said where its picture is. */
     var asked: String? = null
     /** The number the browser gave this tab. It connects the tab to the videos found in it. */
     var number = -1
@@ -107,7 +107,7 @@ object Tabs {
     val all = mutableListOf<Tab>()
     lateinit var current: Tab
 
-    /** Closed since Visor started, the newest first, to open again. Private tabs are never in here. */
+    /** Closed since Oriel started, the newest first, to open again. Private tabs are never in here. */
     val closed = mutableListOf<Tab>()
 
     /** A tab that the user opens is private when that was asked for, or when every tab has to be. */
@@ -158,7 +158,7 @@ object Services {
 
     fun note(host: String): String? = when {
         isProtected(host) -> "This service protects its videos. They play here on its own page and cannot be saved."
-        isYouTube(host) -> "YouTube videos play here on the page. Get video plays or saves them in Visor."
+        isYouTube(host) -> "YouTube videos play here on the page. Get video plays or saves them in Oriel."
         else -> null
     }
 }

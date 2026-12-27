@@ -12,10 +12,10 @@ import android.os.CancellationSignal
 
 /**
  * Keeps saved private videos out of sight until Android has seen the fingerprint or the screen lock.
- * It hides them in Visor's lists. The files themselves stay as they are.
+ * It hides them in Oriel's lists. The files themselves stay as they are.
  */
 object PrivateLock {
-    /** Opened with the fingerprint or the screen lock, until Visor is left. */
+    /** Opened with the fingerprint or the screen lock, until Oriel is left. */
     var isOpen = false
         private set
 
@@ -55,13 +55,13 @@ object PrivateLock {
         }.onFailure { done(false) }
     }
 
-    /** Locks again as soon as nothing of Visor is on the screen, also when the screen goes off. */
+    /** Locks again as soon as nothing of Oriel is on the screen, also when the screen goes off. */
     fun watch(app: Application) = app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
         private val shown = mutableSetOf<Activity>()
         override fun onActivityStarted(activity: Activity) { shown += activity }
         override fun onActivityStopped(activity: Activity) {
             shown -= activity
-            // A video in the small window stays on the screen after Visor was left, so it does not count.
+            // A video in the small window stays on the screen after Oriel was left, so it does not count.
             // While the screen is built anew, for another theme, nobody has left.
             if (shown.all { it.isInPictureInPictureMode } && !activity.isChangingConfigurations) lock()
         }

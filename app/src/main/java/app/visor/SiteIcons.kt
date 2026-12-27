@@ -46,7 +46,7 @@ object SiteIcons {
 
     /**
      * A page said where its website's picture is. Only an encrypted address outside the home network is ever asked.
-     * [asked] is the address that Visor was sent to, and that led to this page.
+     * [asked] is the address that Oriel was sent to, and that led to this page.
      */
     fun seen(page: String, address: String, asked: String? = null) {
         if (!address.startsWith("https://") || Address.isAtHome(address)) return

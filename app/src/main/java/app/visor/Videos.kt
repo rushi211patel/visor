@@ -30,7 +30,7 @@ import app.visor.databinding.VideosBinding
 import app.visor.databinding.ViewOptionsBinding
 import java.util.Date
 
-/** The screen with all videos to watch without a website: the ones saved in Visor, and the ones that are on the phone anyway. */
+/** The screen with all videos to watch without a website: the ones saved in Oriel, and the ones that are on the phone anyway. */
 class Videos(private val view: VideosBinding, private val row: PickedRowBinding, private val activity: ComponentActivity, private val saved: Saved, private val tell: (String) -> Unit) {
     companion object {
         /** Which of the two lists is shown. Stays while the app is open, like the screen itself. */
@@ -152,7 +152,7 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
 
     fun stop() {
         isStarted = false; clipsPicked.clear(); saved.picked.clear(); saved.stop()
-        // Visor was left and has locked: nothing private may still be drawn when it comes back.
+        // Oriel was left and has locked: nothing private may still be drawn when it comes back.
         if (PrivateLock.isLocked) saved.relist()
     }
 
@@ -240,14 +240,14 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
             view.askDetail.text = "Your videos are still on your phone."
         } else {
             view.askTitle.text = "No videos yet"
-            view.askDetail.text = if (access == PhoneVideos.Access.SOME) "You have not picked any videos for Visor." else "Videos from your camera, chats and downloads appear here."
+            view.askDetail.text = if (access == PhoneVideos.Access.SOME) "You have not picked any videos for Oriel." else "Videos from your camera, chats and downloads appear here."
         }
         val isRetry = isFailed && access != PhoneVideos.Access.NONE
         view.askYes.isVisible = isRetry || access != PhoneVideos.Access.ALL
         view.askYes.setText(if (isRetry) R.string.retry else if (access == PhoneVideos.Access.SOME) R.string.pick_more else R.string.show_mine)
     }
 
-    // What Android lets Visor see
+    // What Android lets Oriel see
 
     private fun ask() = permission.launch(PhoneVideos.permissions)
 
@@ -261,7 +261,7 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
         load()
         if (PhoneVideos.access(activity) != PhoneVideos.Access.NONE || activity.shouldShowRequestPermissionRationale(PhoneVideos.permissions[0])) return
         // After two refusals, Android no longer asks. Then only its settings help.
-        val sheet = Sheet(activity, "Android did not open your videos", "If you want them here, allow \"Photos and videos\" for Visor in Android's settings. Opening a single file works without it.")
+        val sheet = Sheet(activity, "Android did not open your videos", "If you want them here, allow \"Photos and videos\" for Oriel in Android's settings. Opening a single file works without it.")
         sheet.show(listOf(
             Row("Android's settings", "Permissions, then Photos and videos", R.drawable.ic_settings, onClick = { sheet.close(); runCatching { activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${activity.packageName}"))) } }),
             Row("Open a file", icon = R.drawable.ic_folder, onClick = { sheet.close(); openFile() }),
@@ -378,7 +378,7 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
     /** Which videos are shown, how they lie, and in which order. */
     private fun chooseOrder() {
         val isPicked = isPhone && PhoneVideos.access(activity) == PhoneVideos.Access.SOME
-        val sheet = Sheet(activity, "Sort and view", if (isPicked) "Visor sees only the videos you picked." else "")
+        val sheet = Sheet(activity, "Sort and view", if (isPicked) "Oriel sees only the videos you picked." else "")
         val options = ViewOptionsBinding.inflate(activity.layoutInflater)
         // Two lines of two, so that each name fits also with large text.
         val lines = listOf(options.shows, options.moreShows)
@@ -427,7 +427,7 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
     private fun playFile(uri: Uri) {
         // Without this, the film could not continue after the phone was restarted.
         runCatching { activity.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-        PlayerActivity.open(activity, itemFor(activity, uri) ?: return tell("This list holds no web addresses that Visor can play."))
+        PlayerActivity.open(activity, itemFor(activity, uri) ?: return tell("This list holds no web addresses that Oriel can play."))
     }
 
     /** Null where the phone does not know when a video came, in place of the first day of 1970. */
@@ -457,7 +457,7 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
             sheet.close()
             if (isCopy) {
                 if (clip.size > Downloads.freeSpace) return tell("There is not enough free space for a copy.")
-                tell("Copying… Keep Visor open.")
+                tell("Copying… Keep Oriel open.")
                 PhoneVideos.copy(clip, path) { isDone ->
                     if (activity.isDestroyed) return@copy
                     tell(if (isDone) "Copied to ${path.trimEnd('/')}" else "It could not be copied.")
@@ -573,29 +573,29 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
     }
 }
 
-/** What Visor tells about what it can see. It differs, because Android did not always have a permission for videos alone. */
+/** What Oriel tells about what it can see. It differs, because Android did not always have a permission for videos alone. */
 object Privacy {
-    fun asking(version: Int = Build.VERSION.SDK_INT) = "From your camera, chats and downloads, with everything Visor's player can do. Android will ask you first. " +
-        (if (version >= 33) "Visor then sees your videos only, no photos or other files. " else "This Android can only allow photos, music and videos together; Visor opens the videos and nothing else. ") +
+    fun asking(version: Int = Build.VERSION.SDK_INT) = "From your camera, chats and downloads, with everything Oriel's player can do. Android will ask you first. " +
+        (if (version >= 33) "Oriel then sees your videos only, no photos or other files. " else "This Android can only allow photos, music and videos together; Oriel opens the videos and nothing else. ") +
         "They never leave your phone, and websites cannot see them."
 
-    fun closed(version: Int = Build.VERSION.SDK_INT) = "Contacts, messages, location, camera, microphone and other apps are closed to Visor, and to every website in it. " +
+    fun closed(version: Int = Build.VERSION.SDK_INT) = "Contacts, messages, location, camera, microphone and other apps are closed to Oriel, and to every website in it. " +
         (if (version >= 33) "So are your photos and documents. A website gets a file only when you pick it yourself."
-        else "A website gets a file only when you pick it yourself. If you show Visor your videos, this Android also lets it read photos and music; Visor does not open them.")
+        else "A website gets a file only when you pick it yourself. If you show Oriel your videos, this Android also lets it read photos and music; Oriel does not open them.")
 }
 
-/** Another app, such as the phone's files, opens a video with Visor. This hands it to the player and is gone. */
+/** Another app, such as the phone's files, opens a video with Oriel. This hands it to the player and is gone. */
 class OpenActivity : android.app.Activity() {
     override fun onCreate(state: android.os.Bundle?) {
         super.onCreate(state)
         val uri = intent?.data
-        // Only what the other app may give away, never something from inside Visor.
+        // Only what the other app may give away, never something from inside Oriel.
         if (intent?.action == Intent.ACTION_VIEW && uri?.scheme == "content" && !uri.authority.orEmpty().startsWith(packageName)) {
-            // Android lets Visor read it only this time, so there is nothing to continue later. Videos in the phone's own list are the exception.
+            // Android lets Oriel read it only this time, so there is nothing to continue later. Videos in the phone's own list are the exception.
             val isKnown = uri.authority == MediaStore.AUTHORITY && PhoneVideos.access(this) == PhoneVideos.Access.ALL
             val item = itemFor(this, uri, isPrivate = !isKnown)
             if (item != null) PlayerActivity.open(this, item, uri)
-            else android.widget.Toast.makeText(this, "This list holds no web addresses that Visor can play.", android.widget.Toast.LENGTH_LONG).show()
+            else android.widget.Toast.makeText(this, "This list holds no web addresses that Oriel can play.", android.widget.Toast.LENGTH_LONG).show()
         }
         finish()
     }

@@ -501,7 +501,7 @@ class SavingTest {
         site.answer = { if (it.path == "/large.mp4") Answer(body = film) else null }
         val video = Video("${site.one}/large.mp4", "file", "video/mp4", 0, "Film", "${site.one}/film")
         room(100_000_000)
-        // However fast this computer is, the file cannot be complete before Visor has looked at the room that is left.
+        // However fast this computer is, the file cannot be complete before Oriel has looked at the room that is left.
         site.gate = CountDownLatch(1)
         save(video)
         waitFor("it to stop") { Downloads.all().singleOrNull()?.run { state == Download.STATE_STOPPED && stopReason == NO_SPACE } == true }
@@ -923,7 +923,7 @@ class SavingTest {
         val question = org.robolectric.shadows.ShadowDialog.getLatestDialog()
         assertTrue(question.isShowing)
         assertEquals("", message)
-        assertEquals("The gallery copies of 2 do not hold everything. Once deleted, what is only in Visor has to be saved from the website again.",
+        assertEquals("The gallery copies of 2 do not hold everything. Once deleted, what is only in Oriel has to be saved from the website again.",
             question.window!!.decorView.findViewById<android.widget.TextView>(R.id.note).text.toString())
         question.dismiss()
         saved.picked.set(listOf("whole"))

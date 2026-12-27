@@ -33,7 +33,7 @@ class Prompts(private val activity: ComponentActivity) : PromptDelegate, Permiss
 
     private fun finishFiles(files: List<Uri>) { onFiles?.invoke(files); onFiles = null }
 
-    /** Who is asking, so that a website's words are never taken for Visor's own. */
+    /** Who is asking, so that a website's words are never taken for Oriel's own. */
     private fun site(session: GeckoSession) = Tabs.all.firstOrNull { it.session === session }?.host?.ifEmpty { null } ?: "This website"
 
     /** Shows a sheet whose every way out answers the website, which otherwise waits forever. */
@@ -126,14 +126,14 @@ class Prompts(private val activity: ComponentActivity) : PromptDelegate, Permiss
             val words = "Allow $site to play protected video on its page?"
             if (home.isEmpty()) return permission("Play protected video?", words)
             if (Memory.allowsProtected(home, site)) return GeckoResult.fromValue(allow)
-            return permission("Play protected video?", "$words Visor remembers your yes. You can take it back in the menu.") { Memory.allowProtected(home, site) }
+            return permission("Play protected video?", "$words Oriel remembers your yes. You can take it back in the menu.") { Memory.allowProtected(home, site) }
         }
         return when (request.permission) {
             PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE -> GeckoResult.fromValue(allow)
             // The service's own, licensed player needs this to show protected films on its page.
             PermissionDelegate.PERMISSION_MEDIA_KEY_SYSTEM_ACCESS -> protectedVideo()
             PermissionDelegate.PERMISSION_STORAGE_ACCESS -> permission("Allow cookies?", "Allow ${Uri.parse(request.thirdPartyOrigin.orEmpty()).host ?: "another website"} to use its cookies on $site?")
-            // Location, notifications, and other devices at home: Visor has no access to them or gives none.
+            // Location, notifications, and other devices at home: Oriel has no access to them or gives none.
             else -> GeckoResult.fromValue(deny)
         }
     }

@@ -173,7 +173,7 @@ class PlayerActivity : ComponentActivity() {
         private fun keep(item: Item) { last = item.takeUnless { it.isPrivate } }
 
         /** Handed over in memory. An address in an intent would end up in the phone's own records. */
-        fun open(activity: Activity, item: Item, /** A file that another app lets Visor read. The player needs that promise too. */ promised: Uri? = null,
+        fun open(activity: Activity, item: Item, /** A file that another app lets Oriel read. The player needs that promise too. */ promised: Uri? = null,
             /** The picture that was tapped. The player grows out of it, as Android does it, and not at all where animations are off. */ from: View? = null) {
             next = item
             keep(item)
@@ -224,7 +224,7 @@ class PlayerActivity : ComponentActivity() {
         updateBack()
     }
 
-    /** Android may close Visor in the background to make room. What played is handed back then, and goes on where it was. */
+    /** Android may close Oriel in the background to make room. What played is handed back then, and goes on where it was. */
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
         // Nothing of a private video is handed to the phone to hold.
@@ -595,7 +595,7 @@ class PlayerActivity : ComponentActivity() {
         sheet.isPrivate = item.isPrivate
         // Closing the question without an answer goes on where the video was.
         sheet.onClose {
-            // A private question closes by itself when Visor is left. Nothing starts to play behind the user's back.
+            // A private question closes by itself when Oriel is left. Nothing starts to play behind the user's back.
             if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) || item !== asked) return@onClose
             showBars(false)
             player.play()
@@ -645,7 +645,7 @@ class PlayerActivity : ComponentActivity() {
     /** Leaves this video for another one. The speed and the sleep timer stay. */
     private fun change(to: Item) {
         stayHere()
-        // The countdown to the next part runs on while Visor is away, and the lock may have closed meanwhile.
+        // The countdown to the next part runs on while Oriel is away, and the lock may have closed meanwhile.
         if (to.isShut) return
         remember()
         view.root.removeCallbacks(tick)
@@ -1084,7 +1084,7 @@ class PlayerActivity : ComponentActivity() {
 
     private fun chooseTimer() {
         val running = if (stopAt > 0) "Stops in ${timerName()}. " else ""
-        val sheet = playerSheet("Sleep timer", running + "Pauses the video, and Visor remembers where you were.")
+        val sheet = playerSheet("Sleep timer", running + "Pauses the video, and Oriel remembers where you were.")
         val lines = LinearLayout(sheet.context).apply {
             orientation = LinearLayout.VERTICAL
             val edge = (12 * resources.displayMetrics.density).toInt()
@@ -1240,7 +1240,7 @@ class PlayerActivity : ComponentActivity() {
 
     // The private lock
 
-    /** A saved private video, and the lock closed while Visor was away: nothing of it shows until its owner is back. */
+    /** A saved private video, and the lock closed while Oriel was away: nothing of it shows until its owner is back. */
     private var isHeld = false
     private var isPlayOwed = false
 
@@ -1300,7 +1300,7 @@ class PlayerActivity : ComponentActivity() {
     /** With the screen off a video goes on as sound, and sound goes on anyway, until it is left with "back" or paused. */
     private val playsOn get() = Memory.playsScreenOff && !isFinishing && (item.video.isAudio || !getSystemService(PowerManager::class.java).isInteractive)
 
-    /** Whether the sound can go on without this screen. Nothing of a private video does, and a file that another app lent is only Visor's while this screen is. */
+    /** Whether the sound can go on without this screen. Nothing of a private video does, and a file that another app lent is only Oriel's while this screen is. */
     private val canListen get() = !item.isPrivate && intent?.data == null && problem == null
 
     /** Hands the video to the bar. The screen is closed by whoever asks, or is closing already. */
@@ -2116,7 +2116,7 @@ class PlayerActivity : ComponentActivity() {
     private fun addSubtitles(uri: Uri) {
         if (!::player.isInitialized) return
         val name = runCatching { contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull() ?: uri.lastPathSegment.orEmpty()
-        val type = subtitleType(name) ?: return hint("This is not a subtitle file that Visor knows", 3000)
+        val type = subtitleType(name) ?: return hint("This is not a subtitle file that Oriel knows", 3000)
         subtitles = uri to type
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
         val position = player.currentPosition

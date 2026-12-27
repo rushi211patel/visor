@@ -121,7 +121,7 @@ class BrowserFeaturesTest {
         assertFalse(named.intent.hasExtra("browser_fallback_url"))
         assertEquals("https://shop.example/", named.fallback)
 
-        // Visor's own parts and the phone's files are never reached this way.
+        // Oriel's own parts and the phone's files are never reached this way.
         assertNull(outsideLink("intent://x#Intent;scheme=shop;package=$own;component=$own/.PlayerActivity;end", own)!!.intent)
         assertNull(outsideLink("intent:///data/x#Intent;scheme=file;end", own)!!.intent)
         assertNull(outsideLink("intent://x#Intent;scheme=content;end", own)!!.intent)
@@ -262,8 +262,8 @@ class BrowserFeaturesTest {
     fun `a file that is no backup, or holds what it should not, is not taken over`() {
         assertNull(Backup.read("not a backup"))
         assertNull(Backup.read("""{"app":"Other","format":1}"""))
-        assertNull(Backup.read("""{"app":"Visor","format":99}"""))
-        val content = Backup.read("""{"app":"Visor","format":1,"bookmarks":[{"url":"javascript:alert(1)","title":"x"},{"url":"file:///x","title":"y"},{"url":"https://a.example","title":"z"},7],
+        assertNull(Backup.read("""{"app":"Oriel","format":99}"""))
+        val content = Backup.read("""{"app":"Oriel","format":1,"bookmarks":[{"url":"javascript:alert(1)","title":"x"},{"url":"file:///x","title":"y"},{"url":"https://a.example","title":"z"},7],
             "films":[{"title":"t","key":"content://other.app/1","saved":false,"position":1,"length":2}],"videos":{"data x":true,"copy x":"y"},"settings":{"locks_private":false,"skip":"a lot"}}""")!!
         assertEquals(listOf("z"), content.bookmarks.map { it.title })
         assertTrue(content.films.isEmpty())

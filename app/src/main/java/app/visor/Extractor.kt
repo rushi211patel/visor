@@ -20,7 +20,7 @@ import kotlin.concurrent.thread
 
 /**
  * Asks yt-dlp for the videos of a page that the finder cannot read, YouTube above all. yt-dlp only looks: what it finds goes to
- * Visor's own player and downloader, so nothing is converted and the quality stays the original one.
+ * Oriel's own player and downloader, so nothing is converted and the quality stays the original one.
  * It runs only when asked, and never with a Google account.
  */
 object Extractor {
@@ -84,7 +84,7 @@ object Extractor {
         return module
     }
 
-    // What yt-dlp said, turned into one video of Visor's
+    // What yt-dlp said, turned into one video of Oriel's
 
     private class Format(json: JSONObject, seconds: Long) {
         val url: String = json.getString("url")
@@ -244,7 +244,7 @@ object Extractor {
     }
 
     private fun get(address: String): ByteArray = Network.plain.newBuilder().callTimeout(2, TimeUnit.MINUTES).build()
-        .newCall(Request.Builder().url(address).header("User-Agent", "Visor").build()).execute().use { answer ->
+        .newCall(Request.Builder().url(address).header("User-Agent", "Oriel").build()).execute().use { answer ->
             if (!answer.isSuccessful) throw IOException("${answer.code}")
             val body = answer.body!!
             body.source().run { if (request(LARGEST + 1)) throw IOException("Too large") }
@@ -252,7 +252,7 @@ object Extractor {
         }
 }
 
-/** What the Python side asks of Visor. It calls these by name, so they are kept as they are. */
+/** What the Python side asks of Oriel. It calls these by name, so they are kept as they are. */
 @Keep
 class Bridge(private val job: Extractor.Job) {
     /** The same encrypted lookup as for pages, because some providers answer certain names with an address of their own. */

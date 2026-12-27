@@ -1,5 +1,5 @@
-# Runs Visor on a virtual phone before it becomes a new version. Push to the branch "try" to start it.
-# Meanwhile, another computer runs the tests, checks the code and builds the app. When all of that went well, it becomes a new version of Visor Test.
+# Runs Oriel on a virtual phone before it becomes a new version. Push to the branch "try" to start it.
+# Meanwhile, another computer runs the tests, checks the code and builds the app. When all of that went well, it becomes a new version of Oriel Test.
 # A push without a change in the app itself, such as one to the tests or to these steps, is tried as well but makes no new version.
 # The report and its pictures are put in the branch "report", which always holds only the last one.
 name: Try on a phone
@@ -142,13 +142,13 @@ jobs:
           awk -F'"' '/<testcase /{name=$2} /<failure /{print "::error::" name ": " substr($2, 1, 300)}' app/build/test-results/testDebugUnitTest/*.xml || true
           grep -h ': Error: ' app/build/reports/lint-results-debug.txt | sed 's/^/::error::/' || true
 
-      # The tag "test" is at the last version of Visor Test. A phone would otherwise be offered the app that it already has.
+      # The tag "test" is at the last version of Oriel Test. A phone would otherwise be offered the app that it already has.
       - name: Look for a change in the app
         id: app
         if: github.ref == 'refs/heads/try'
         run: |
           if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] && git diff --quiet refs/tags/test HEAD -- $(cat release/app-files); then
-            echo "::notice::Nothing changed in the app itself, so there is no new version of Visor Test."
+            echo "::notice::Nothing changed in the app itself, so there is no new version of Oriel Test."
           else
             echo "new=yes" >> "$GITHUB_OUTPUT"
           fi
@@ -166,7 +166,7 @@ jobs:
           rm "$VISOR_KEY_FILE"
           # Signed with another key, this version would never install as an update.
           signer=$("$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner" verify --print-certs app/build/outputs/apk/trial/app-trial.apk)
-          grep -qi "SHA-256 digest: $(cat release/key.sha256)" <<< "$signer" || { echo "::error::The app is not signed with Visor's key."; exit 1; }
+          grep -qi "SHA-256 digest: $(cat release/key.sha256)" <<< "$signer" || { echo "::error::The app is not signed with Oriel's key."; exit 1; }
 
       - name: Hand over
         if: steps.app.outputs.new == 'yes'

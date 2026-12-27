@@ -237,7 +237,7 @@ class PlayerTest {
         }
         val list = listOf(saved("Secret", true), saved("Open", false), saved("Hidden", true), saved("Last", false))
         list.forEach { it.list = list }
-        // Opens the video at [index] with the lock open, leaves Visor, and comes back to it.
+        // Opens the video at [index] with the lock open, leaves Oriel, and comes back to it.
         fun away(index: Int): org.robolectric.android.controller.ActivityController<PlayerActivity> {
             val from = Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).get()
             PrivateLock.unlock(from) {}

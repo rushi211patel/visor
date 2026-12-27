@@ -71,7 +71,7 @@ private val HEADPHONES = setOf(AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceIn
 /** How long something that can be tapped stays over a film. Longer for whoever needs it, as set in Android's accessibility settings. */
 fun Context.offerTime(): Long = getSystemService(AccessibilityManager::class.java).getRecommendedTimeoutMillis(8000, AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS).toLong()
 
-/** A slide up or down on a film: brightness on its left half and volume on its right. The same in Visor's own player and over the video of a page. */
+/** A slide up or down on a film: brightness on its left half and volume on its right. The same in Oriel's own player and over the video of a page. */
 class Levels(private val activity: ComponentActivity) {
     private val sound = activity.getSystemService(AudioManager::class.java)
     private var isBrightness = false
@@ -172,7 +172,7 @@ class PageFrame @JvmOverloads constructor(context: Context, attributes: Attribut
 }
 
 /**
- * Visor's controls over a video that a page shows in full screen: brightness, volume, a picture without bars, speed and a lock.
+ * Oriel's controls over a video that a page shows in full screen: brightness, volume, a picture without bars, speed and a lock.
  * The page keeps its own player with its own controls, and gets every touch that is not a slide up or down or made with two fingers.
  */
 class PageControls(private val activity: ComponentActivity, private val frame: PageFrame, private val view: PageControlsBinding) {
@@ -233,7 +233,7 @@ class PageControls(private val activity: ComponentActivity, private val frame: P
         withdrawSound.run()
     }
 
-    /** For when Visor leaves the screen while the video still fills it. */
+    /** For when Oriel leaves the screen while the video still fills it. */
     fun keep() { if (page != null) levels.keep() }
 
     /** What the page says about its video. */
@@ -250,7 +250,7 @@ class PageControls(private val activity: ComponentActivity, private val frame: P
     }
 
     /**
-     * A wide picture is small on an upright phone, so the screen turns for it, as in Visor's own player.
+     * A wide picture is small on an upright phone, so the screen turns for it, as in Oriel's own player.
      * Not where the page decided the way itself, not on a locked screen, and not on a large screen, which is wide enough as it is.
      */
     private fun turnSideways() {

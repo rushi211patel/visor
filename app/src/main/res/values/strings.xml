@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Visor</string>
+    <string name="app_name">Oriel</string>
     <string name="address">Search or address</string>
     <string name="back">Back</string>
     <string name="home">Home</string>
@@ -167,7 +167,7 @@
     <string name="locked_note">Locked · tap to unlock</string>
     <string name="lock_now">Lock now</string>
     <string name="rule_lock">Lock private videos</string>
-    <string name="lock_about">Their names and pictures show only after your fingerprint or screen lock. Visor locks them again when you leave it. They are hidden inside Visor, not encrypted.</string>
+    <string name="lock_about">Their names and pictures show only after your fingerprint or screen lock. Oriel locks them again when you leave it. They are hidden inside Oriel, not encrypted.</string>
     <string name="unlock_private">Unlock private videos</string>
     <string name="search_bookmarks">Search bookmarks</string>
     <string name="folder_hint">Folder, or leave empty</string>

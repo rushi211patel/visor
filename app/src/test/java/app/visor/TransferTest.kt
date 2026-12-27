@@ -261,7 +261,7 @@ class TransferTest {
         assertThrows(Updates.Mismatch::class.java) { Updates.build(file("whole").inputStream(), file("old"), ByteArrayOutputStream(), 100, hash(next)) }
     }
 
-    @Test fun `Visor and Visor Test look for their versions in different places`() {
+    @Test fun `Oriel and Oriel Test look for their versions in different places`() {
         assertEquals(listOf("latest/download", "download/v7"), listOf(Updates.placeOf(isTest = false), Updates.placeOf(7, isTest = false)))
         assertEquals(listOf("download/test", "download/test"), listOf(Updates.placeOf(isTest = true), Updates.placeOf(7, isTest = true)))
         // This is how the names of their files look.

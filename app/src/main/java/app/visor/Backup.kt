@@ -7,12 +7,12 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * One file with what Visor remembers, written where the user chooses and read from where the user picks it. It never holds
+ * One file with what Oriel remembers, written where the user chooses and read from where the user picks it. It never holds
  * anything of private tabs or private videos, and not the saved videos themselves, which are far too large for such a file.
  */
 object Backup {
     const val TYPE = "application/json"
-    /** More than any backup of Visor can be, so a wrong file is not read without end. */
+    /** More than any backup of Oriel can be, so a wrong file is not read without end. */
     const val MOST = 20_000_000
     private const val FORMAT = 1
     /** What is known about one video, by the word in front of its name in the file. The place in a video has no word. */
@@ -39,14 +39,14 @@ object Backup {
         }
     }
 
-    fun name(now: Long = System.currentTimeMillis()) = "Visor backup ${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(now))}.json"
+    fun name(now: Long = System.currentTimeMillis()) = "Oriel backup ${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(now))}.json"
 
     /** [hidden] are the numbers of the saved private videos, about which nothing goes into the file. */
     fun write(hidden: Set<String>, now: Long = System.currentTimeMillis()): String {
         fun pages(list: List<Memory.Visit>) = JSONArray(list.map { JSONObject().put("url", it.url).put("title", it.title).put("time", it.time) })
         val videos = Memory.videoMemory().filterKeys { key -> aboutVideo(key) != null && aboutVideo(key) !in hidden }
         return JSONObject()
-            .put("app", "Visor").put("format", FORMAT).put("made", now)
+            .put("app", "Oriel").put("format", FORMAT).put("made", now)
             .put("settings", JSONObject(Memory.settings()))
             .put("bookmarks", JSONArray(Memory.bookmarks.map { JSONObject().put("url", it.url).put("title", it.title).put("folder", it.folder) }))
             .put("history", pages(Memory.visits))
@@ -65,10 +65,10 @@ object Backup {
 
     private fun isWeb(url: String) = url.startsWith("https://") || url.startsWith("http://")
 
-    /** Null for a file that is no backup of Visor. Anything in it that does not fit is left out. */
+    /** Null for a file that is no backup of Oriel. Anything in it that does not fit is left out. */
     fun read(text: String): Content? = runCatching {
         val file = JSONObject(text)
-        if (file.getString("app") != "Visor" || file.getInt("format") > FORMAT) return null
+        if (file.getString("app") !in setOf("Oriel", "Visor") || file.getInt("format") > FORMAT) return null
         fun <T : Any> entries(name: String, read: (JSONObject) -> T?): List<T> {
             val array = file.optJSONArray(name) ?: return emptyList()
             return (0 until array.length()).mapNotNull { at -> runCatching { read(array.getJSONObject(at)) }.getOrNull() }
@@ -94,7 +94,7 @@ object Backup {
         Memory.restoreSettings(content.settings)
         Memory.bookmarks = (Memory.bookmarks + content.bookmarks).distinctBy { it.url }
         Memory.returnVisits(content.history)
-        // Where the websites on the start screen were never touched, they are the ones of the file, not those Visor came with.
+        // Where the websites on the start screen were never touched, they are the ones of the file, not those Oriel came with.
         if (content.websites.isNotEmpty()) Memory.sites = if (Memory.hasOwnSites) (Memory.sites + content.websites).distinctBy { it.url } else content.websites
         Later.restore(content.later)
         content.films.reversed().filter { film -> Memory.films.none { it.key == film.key } }.forEach { Memory.addFilm(it) }

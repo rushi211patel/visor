@@ -9,5 +9,5 @@ dependencyResolutionManagement {
         maven("https://maven.mozilla.org/maven2") { content { includeGroup("org.mozilla.geckoview") } }
     }
 }
-rootProject.name = "Visor"
+rootProject.name = "Oriel"
 include(":app")

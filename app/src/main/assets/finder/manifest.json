@@ -1,8 +1,8 @@
 {
   "manifest_version": 2,
-  "name": "Visor finder",
-  "version": "2.2",
-  "description": "Tells Visor which videos a page has loaded.",
+  "name": "Oriel finder",
+  "version": "2.3",
+  "description": "Tells Oriel which videos a page has loaded.",
   "browser_specific_settings": { "gecko": { "id": "finder@visor.app" } },
   "background": { "scripts": ["rules.js", "background.js"] },
   "content_scripts": [

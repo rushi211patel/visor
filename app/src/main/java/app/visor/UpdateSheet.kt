@@ -39,13 +39,13 @@ class UpdateSheet(private val activity: Activity, private var version: Updates.V
     fun look() {
         stopWaiting()
         sheet.setTitle("Checking for updates")
-        sheet.setNote("This is Visor ${BuildConfig.VERSION_NAME}")
+        sheet.setNote("This is Oriel ${BuildConfig.VERSION_NAME}")
         view.run {
             mark.isVisible = false
             notes.isVisible = false
             buttons.isVisible = false
             showProgress(isWaiting = true)
-            say("Looking for a newer Visor", isCentred = true)
+            say("Looking for a newer Oriel", isCentred = true)
         }
         view.detail.postDelayed(slow, 6000)
     }
@@ -53,13 +53,13 @@ class UpdateSheet(private val activity: Activity, private var version: Updates.V
     fun found(found: Updates.Version) {
         stopWaiting()
         version = found
-        sheet.setTitle("Visor ${found.name} is ready")
+        sheet.setTitle("Oriel ${found.name} is ready")
         sheet.setNote("")
         view.mark.isVisible = false
         refresh()
     }
 
-    fun upToDate() = result("Visor is up to date", "Version ${BuildConfig.VERSION_NAME} is the newest one.", R.drawable.ic_check, R.string.done)
+    fun upToDate() = result("Oriel is up to date", "Version ${BuildConfig.VERSION_NAME} is the newest one.", R.drawable.ic_check, R.string.done)
 
     fun failed(tryAgain: () -> Unit) {
         again = tryAgain
@@ -108,9 +108,9 @@ class UpdateSheet(private val activity: Activity, private var version: Updates.V
             showProgress(isWaiting = step == Updates.Step.INSTALLING, percent = percent.takeIf { step == Updates.Step.GETTING })
             say(when {
                 step == Updates.Step.GETTING -> "Getting the update, $percent% of $size"
-                step == Updates.Step.INSTALLING -> "Installing. Visor closes for a moment, then you can open it again."
+                step == Updates.Step.INSTALLING -> "Installing. Oriel closes for a moment, then you can open it again."
                 problem.isNotEmpty() -> problem
-                !isAllowed -> "$size. Android asks once whether Visor may install its own updates. Switch that on, then come back."
+                !isAllowed -> "$size. Android asks once whether Oriel may install its own updates. Switch that on, then come back."
                 else -> "$size. Your tabs and saved videos stay."
             }, isCentred = step == Updates.Step.INSTALLING, isRead = step != Updates.Step.GETTING)
             if (!isBusy) detail.setTextColor(activity.getColor(if (problem.isNotEmpty()) R.color.bad else R.color.soft))

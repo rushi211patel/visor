@@ -103,7 +103,7 @@ class LaterAndLockTest {
         assertFalse("A private tab shows nothing of it", view.later.isVisible)
     }
 
-    @Test fun `the lock needs a screen lock, opens only for the owner and closes when Visor is left`() {
+    @Test fun `the lock needs a screen lock, opens only for the owner and closes when Oriel is left`() {
         assertFalse("Off until it is switched on", PrivateLock.isLocked)
         Memory.locksPrivate = true
         assertTrue(PrivateLock.isLocked)
@@ -120,7 +120,7 @@ class LaterAndLockTest {
         PrivateLock.unlock(screen.get()) { done++ }
         assertEquals(1, done)
         assertFalse(PrivateLock.isLocked)
-        // The player on top of it keeps it open. Only leaving Visor closes it.
+        // The player on top of it keeps it open. Only leaving Oriel closes it.
         val player = activity().start()
         screen.stop()
         assertFalse(PrivateLock.isLocked)

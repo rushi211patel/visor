@@ -236,7 +236,7 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
     private fun reason(trouble: Downloads.Trouble) = when (trouble) {
         Downloads.Trouble.LINK -> "The website no longer hands it over. Save it once more from its page."
         Downloads.Trouble.SPACE -> "Your phone is full. Free some space, then try again."
-        Downloads.Trouble.CONNECTION -> "The website or your internet did not answer. Visor tries again by itself when the internet is back."
+        Downloads.Trouble.CONNECTION -> "The website or your internet did not answer. Oriel tries again by itself when the internet is back."
         else -> "Try again, or save it once more from its page."
     }
 
@@ -281,7 +281,7 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
             // Also while it is being saved. Not once it has failed, as its link may be gone, nor on a full phone.
             if (isDone) Row("Play", icon = R.drawable.ic_play, onClick = { sheet.close(); play(download) })
             else if (download.state != Download.STATE_FAILED && download.stopReason != NO_SPACE) Row("Play", "The part that is not saved yet comes from the internet", R.drawable.ic_play, onClick = { sheet.close(); play(download) }) else null,
-            if (download.request.id in copies) Row("Cancel the copy", "The video in Visor stays", R.drawable.ic_close, onClick = { sheet.close(); Work.cancel(download.request.id) })
+            if (download.request.id in copies) Row("Cancel the copy", "The video in Oriel stays", R.drawable.ic_close, onClick = { sheet.close(); Work.cancel(download.request.id) })
             else if (isDone) copyRow(download, video, sheet) else null,
             if (isDone && !video.isAudio && !video.isSilent) Row("Save only the sound", "Puts it in your Music folder, for listening", R.drawable.ic_audio, onClick = { sheet.close(); copy(download, video.languages.distinct().firstOrNull(), isSoundOnly = true) }) else null,
             if (isDone) Row("Rename", icon = R.drawable.ic_text, onClick = { sheet.close(); rename(download, video) }) else null,
@@ -309,7 +309,7 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         sheet.isPrivate = video.isPrivate
     }
 
-    /** As with one film: those that are whole in the gallery go at once, with Undo. Otherwise Visor asks first. */
+    /** As with one film: those that are whole in the gallery go at once, with Undo. Otherwise Oriel asks first. */
     fun deletePicked() {
         val downloads = films.filter { it.request.id in picked }
         val chosen = downloads.map { it.request.id }
@@ -328,9 +328,9 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         val which = listOfNotNull(
             when {
                 onlyHere == 0 -> null
-                chosen.size == 1 -> "it is only in Visor"
-                onlyHere == chosen.size -> "they are only in Visor"
-                else -> "$onlyHere of them ${if (onlyHere == 1) "is" else "are"} only in Visor"
+                chosen.size == 1 -> "it is only in Oriel"
+                onlyHere == chosen.size -> "they are only in Oriel"
+                else -> "$onlyHere of them ${if (onlyHere == 1) "is" else "are"} only in Oriel"
             },
             when {
                 inPart == 0 -> null
@@ -338,7 +338,7 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
                 else -> "the gallery ${if (inPart == 1) "copy of 1 does" else "copies of $inPart do"} not hold everything"
             },
         ).joinToString(", and ").replaceFirstChar { it.uppercase() }
-        val sheet = Sheet(activity, "Delete ${videosWord(chosen.size)}?", "$which. Once deleted, what is only in Visor has to be saved from the website again.")
+        val sheet = Sheet(activity, "Delete ${videosWord(chosen.size)}?", "$which. Once deleted, what is only in Oriel has to be saved from the website again.")
         val buttons = ConfirmBinding.inflate(activity.layoutInflater)
         buttons.keep.setOnClickListener { sheet.close() }
         buttons.delete.setOnClickListener { sheet.close(); delete() }
@@ -351,7 +351,7 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         return when {
             !Export.hasCopy(download.request.id) -> copying("Copy to phone", if (video.isPrivate) "Puts it in your gallery, where others can see it" else "Puts it in your gallery, for other apps and sharing")
             video.kind != "file" && video.languages.distinct().size > 1 && !Memory.hasAllSound(download.request.id) -> copying("Copy another language", "One copy is in your gallery already")
-            else -> Row("Already on your phone", "In your gallery, in the ${if (video.isAudio) "Music" else "Movies"} folder under Visor", R.drawable.ic_check)
+            else -> Row("Already on your phone", "In your gallery, in the ${if (video.isAudio) "Music" else "Movies"} folder under Oriel", R.drawable.ic_check)
         }
     }
 
@@ -378,7 +378,7 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         view.name.post { activity.getSystemService(InputMethodManager::class.java).showSoftInput(view.name, 0) }
     }
 
-    /** A film that is whole in the gallery goes at once, with Undo. Whatever is only here would be gone for good, so Visor asks first. */
+    /** A film that is whole in the gallery goes at once, with Undo. Whatever is only here would be gone for good, so Oriel asks first. */
     private fun askToRemove(download: Download, video: Video) {
         val id = download.request.id
         if (download.state != Download.STATE_COMPLETED) return remove(download, video.title)
@@ -386,7 +386,7 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         // Null when there is no copy at all.
         val lacks = if (Export.hasCopy(id)) Export.lacking(download, video) else null
         if (lacks?.isEmpty() == true) return remove(download, video.title)
-        val note = if (lacks == null) "“${video.title}” is only in Visor. Once deleted, it has to be saved from its website again."
+        val note = if (lacks == null) "“${video.title}” is only in Oriel. Once deleted, it has to be saved from its website again."
             else "The copy of “${video.title}” in your gallery lacks ${if (lacks.size == 1) lacks.first() else lacks.dropLast(1).joinToString() + " and " + lacks.last()}. Once deleted, that has to be saved from the website again."
         val sheet = Sheet(activity, "Delete this video?", note).setPicture(Pictures.shelf(id))
         sheet.isPrivate = video.isPrivate
@@ -412,7 +412,7 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
     private fun chooseLanguage(download: Download, video: Video) {
         val languages = video.languages.distinct()
         if (video.kind == "file" || languages.size < 2) return copy(download, languages.firstOrNull())
-        val sheet = Sheet(activity, "Which language?", "The video in Visor keeps them all.")
+        val sheet = Sheet(activity, "Which language?", "The video in Oriel keeps them all.")
         sheet.isPrivate = video.isPrivate
         val all = Row("All ${languages.size} languages", "One file, in which players let you choose. It takes longer.", R.drawable.ic_check, onClick = { sheet.close(); copy(download, languages.first(), others = languages.drop(1)) })
         sheet.show(listOf(all) + languages.map { language -> Row(languageName(language), "Only this one", R.drawable.ic_voice, onClick = { sheet.close(); copy(download, language) }) })
@@ -477,7 +477,7 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         fillBar(bar, item.id, item.percent, if (isNow) R.color.mark else R.color.soft)
         val still = Pictures.shelf(item.id)
         showPicture(frame, picture, still)
-        // For one that was begun before its picture could be fetched, or before Visor kept it.
+        // For one that was begun before its picture could be fetched, or before Oriel kept it.
         if (still == null) item.download?.let { Pictures.keepPoster(item.id, Video.from(it.request.data)) { items.notifyItemRangeChanged(0, items.itemCount, Unit) } }
         title.text = item.title
         val isLong = item.download?.run { state == Download.STATE_FAILED || stopReason == NO_SPACE } == true

@@ -494,7 +494,7 @@ abstract class ScreensTest(private val theme: String) {
         draw(view.root, "saved-trouble")
         view.videos.saved.findViewHolderForAdapterPosition(1)!!.itemView.performClick()
         drawSheet("saved-more")
-        // A film that is only in Visor is asked about before it goes. "Delete" is the last row of what can be done with it.
+        // A film that is only in Oriel is asked about before it goes. "Delete" is the last row of what can be done with it.
         Saved(view.videos.saved, activity, {}) { _, _, _ -> }.fill(ready)
         draw(view.root, "saved-ready")
         view.videos.saved.findViewHolderForAdapterPosition(1)!!.itemView.findViewById<View>(R.id.more).performClick()
@@ -700,7 +700,7 @@ abstract class ScreensTest(private val theme: String) {
             androidx.media3.exoplayer.offline.Download.STATE_DOWNLOADING, 0, 0, -1, 0, 0, androidx.media3.exoplayer.offline.DownloadProgress().apply { percentDownloaded = percent; bytesDownloaded = 12_000_000 })
         assertEquals(null, download(-1f).knownPercent())
         assertEquals(42, download(42.6f).knownPercent())
-        // What a website asks, on Visor's own sheet.
+        // What a website asks, on Oriel's own sheet.
         Sheet(activity, "Play protected video?").question(activity, "Allow archive.org to play protected video on its page?", "Allow", "Don't allow") {}
         drawSheet("ask-permission")
         val name = app.visor.databinding.QuestionFieldBinding.inflate(activity.layoutInflater).root.apply { hint = "User name" }
@@ -713,7 +713,7 @@ abstract class ScreensTest(private val theme: String) {
         drawSheet("audio")
         Sheet(activity, "Speed").also { it.add(speedPanel(activity, 1.25f, {}, it::close)) }.show(emptyList())
         drawSheet("speed")
-        Sheet(activity, "No video to take yet", "This page plays its video in its own way, which Visor cannot read. It can be watched here and not be saved.")
+        Sheet(activity, "No video to take yet", "This page plays its video in its own way, which Oriel cannot read. It can be watched here and not be saved.")
             .show(listOf(Row(activity.getString(R.string.look_harder), "First tries without tracking protection on archive.org", R.drawable.ic_search, onClick = {})))
         drawSheet("look-harder")
         Sheet(activity, "Night of the Living Dead", "No video found yet. Play it on the page for a moment.")
@@ -725,7 +725,7 @@ abstract class ScreensTest(private val theme: String) {
         drawSheet("more")
         Sheet(activity, "More").show(listOf(Row("History", icon = R.drawable.ic_clock, onClick = {}), Row("Clear history", icon = R.drawable.ic_delete, onClick = {}), Row("Protection", "Ads, trackers, pop-ups and private tabs", R.drawable.ic_shield, onClick = {}),
             Row("Your websites", "Change what is on the start screen", R.drawable.ic_globe, onClick = {}), Row("Settings", "Theme, playback, saving and text size", R.drawable.ic_settings, onClick = {}),
-            Row("Check for updates", "This is Visor 1.4", R.drawable.ic_reload, onClick = {})))
+            Row("Check for updates", "This is Oriel 1.4", R.drawable.ic_reload, onClick = {})))
         drawSheet("more-start")
         val settings = Settings(activity, { "Original" }, {}, {}, {})
         settings.show()
@@ -783,7 +783,7 @@ abstract class ScreensTest(private val theme: String) {
         sheet.look()
         sheet.found(version)
         idle()
-        assertEquals("Visor 1.7 is ready", title())
+        assertEquals("Oriel 1.7 is ready", title())
         assertEquals(dialog, ShadowDialog.getLatestDialog())
         sheet.upToDate()
         find(R.id.later).performClick()
@@ -1295,7 +1295,7 @@ abstract class ScreensTest(private val theme: String) {
         draw(page.root, "quiet-page", 1720, 822)
     }
 
-    /** What Visor lays over a page whose video fills the screen. The page's own controls are only hinted at. */
+    /** What Oriel lays over a page whose video fills the screen. The page's own controls are only hinted at. */
     @Test fun pageInFullScreen() {
         val view = PageControlsBinding.inflate(activity.layoutInflater)
         view.root.background = android.graphics.drawable.BitmapDrawable(activity.resources, picture("sintel"))

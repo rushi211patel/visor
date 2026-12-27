@@ -1,4 +1,4 @@
-// While a video of the page fills the screen, Visor lays controls of its own over it. This is their hand on the page: whether the picture
+// While a video of the page fills the screen, Oriel lays controls of its own over it. This is their hand on the page: whether the picture
 // fills the screen, and how fast it plays. The video stays in the page's own player.
 let app = null, film = null, isFilled = false;
 const changes = new ResizeObserver(() => fill());

@@ -23,7 +23,7 @@ fun ContextThemeWrapper.wearTheme() {
     applyOverrideConfiguration(Configuration().apply { fontScale = 0f; uiMode = night })
 }
 
-/** Light or dark for all of Visor, and for the websites that have both. */
+/** Light or dark for all of Oriel, and for the websites that have both. */
 fun ComponentActivity.chooseTheme(theme: Memory.Theme) {
     Memory.theme = theme
     Engine.applyTheme()
@@ -36,7 +36,7 @@ fun ComponentActivity.chooseTheme(theme: Memory.Theme) {
     })
 }
 
-/** What can be chosen about Visor, on a page of its own, in groups. */
+/** What can be chosen about Oriel, on a page of its own, in groups. */
 class Settings(
     private val activity: ComponentActivity,
     /** The quality for saving, in words. */
@@ -98,7 +98,7 @@ class Settings(
 
             put(view.data, Row("Back up and restore", "Bookmarks, history and settings in one file", R.drawable.ic_folder, onClick = { sheet.close(); backUp() }))
 
-            put(view.about, Row("Visor ${BuildConfig.VERSION_NAME}", "Free software under the GNU General Public License 3. Tap for the licences.", R.drawable.ic_shield, onClick = ::showLicences))
+            put(view.about, Row("Oriel ${BuildConfig.VERSION_NAME}", "Free software under the GNU General Public License 3. Tap for the licences.", R.drawable.ic_shield, onClick = ::showLicences))
             put(view.about, Row("Update yt-dlp", ytdlp ?: "Version ${Extractor.version}. It finds videos on YouTube and other websites.", R.drawable.ic_reload, onClick = {
                 if (!isUpdating) {
                     isUpdating = true
@@ -135,7 +135,7 @@ class Settings(
     }
 
     private fun chooseGestures(done: () -> Unit) {
-        val sheet = Sheet(activity, "Gestures", "For videos in Visor's player.")
+        val sheet = Sheet(activity, "Gestures", "For videos in Oriel's player.")
         val view = SkipLengthBinding.inflate(activity.layoutInflater)
         showChoiceLine(view.lengths, Memory.SKIPS, Memory.skipSeconds, { "$it s" }) { Memory.skipSeconds = it; done() }
         sheet.addAbove(view.root)
@@ -181,9 +181,9 @@ class Settings(
         sheet.add(view.root).show(emptyList())
     }
 
-    /** What Visor is made of, and the two licence texts that have to come with it. */
+    /** What Oriel is made of, and the two licence texts that have to come with it. */
     private fun showLicences() {
-        val sheet = Sheet(activity, "Licences", "Visor is free software under the GNU General Public License 3, without any warranty.")
+        val sheet = Sheet(activity, "Licences", "Oriel is free software under the GNU General Public License 3, without any warranty.")
         fun read(title: String, file: String) = Row(title, "Read the licence", R.drawable.ic_text, onClick = {
             val words = TextView(activity).apply {
                 setTextAppearance(R.style.Text_Body)

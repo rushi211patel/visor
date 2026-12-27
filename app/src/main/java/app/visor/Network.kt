@@ -61,7 +61,7 @@ object Network {
     /** For saving: the newer protocol would send all requests over one connection, which makes several of them useless. */
     private val saver by lazy { client.newBuilder().protocols(listOf(Protocol.HTTP_1_1)).build() }
 
-    /** For Visor's own files. It knows no cookies and never leaves an encrypted connection. */
+    /** For Oriel's own files. It knows no cookies and never leaves an encrypted connection. */
     val plain by lazy { client.newBuilder().followSslRedirects(false).build() }
 
     /** "https://a.example" for an address there, as a browser tells websites apart. Null for anything else. */
