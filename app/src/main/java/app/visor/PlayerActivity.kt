@@ -213,6 +213,8 @@ class PlayerActivity : ComponentActivity() {
         }
         connectButtons()
         connectGestures()
+        // Subtitles keep clear of the bar, also once the video's shape, the phone's edges or "Fill the screen" move one of them.
+        listOfNotNull(view.video.subtitleView, view.filmBar).forEach { it.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> view.liftSubtitles() } }
         if (!::player.isInitialized) return
         PlayerView.switchTargetView(player, old?.video, view.video)
         old?.let { view.video.resizeMode = if (isFull) it.video.resizeMode else AspectRatioFrameLayout.RESIZE_MODE_FIT }
@@ -1029,6 +1031,7 @@ class PlayerActivity : ComponentActivity() {
         val show = visible && !isInPictureInPictureMode
         view.controls.isVisible = show && !isLocked
         view.unlock?.isVisible = show && isLocked
+        view.liftSubtitles()
         showOffer()
         showSoundOffer()
         view.touch.contentDescription = if (view.controls.isVisible) "Hide controls" else getString(R.string.show_controls)
@@ -1389,3 +1392,21 @@ internal fun PlayerView.holdPicture(picture: Bitmap?) {
 }
 
 private const val HELD_PICTURE = "held picture"
+
+/**
+ * The seek bar and buttons of full screen lie over the film. While they are shown, subtitles stand above them, so that both can be read.
+ * Without them, subtitles still stay on the screen when the film is larger than it.
+ */
+internal fun PlayerBinding.liftSubtitles() {
+    val shown = video.subtitleView ?: return
+    val bar = filmBar ?: return
+    if (shown.height == 0) return
+    val screen = root as ViewGroup
+    // Where they are laid out, however far they are lifted at the moment.
+    fun top(of: View) = Rect().also { screen.offsetDescendantRectToMyCoords(of, it) }.top
+    val margin = SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION
+    val lowestLine = top(shown) + shown.height * (1 - margin)
+    val floor = if (controls.isVisible) top(bar).toFloat() else screen.height * (1 - margin)
+    val lift = minOf(0f, floor - lowestLine)
+    if (shown.translationY != lift) shown.animate().translationY(lift).setDuration(150)
+}

@@ -3,8 +3,8 @@ package app.visor
 import android.app.Activity
 
 /** What there is to know about one video, on one sheet. What is not known is left out. */
-fun showDetails(activity: Activity, vararg facts: Pair<String, String?>) {
-    Sheet(activity, "Details").show(facts.mapNotNull { (label, value) -> value?.takeIf { it.isNotEmpty() }?.let { Row(label, it) } })
+fun showDetails(activity: Activity, vararg facts: Pair<String, String?>): Sheet {
+    return Sheet(activity, "Details").show(facts.mapNotNull { (label, value) -> value?.takeIf { it.isNotEmpty() }?.let { Row(label, it) } })
 }
 
 /** "MKV" for "video/x-matroska". Where the type says nothing, the end of the file's name may. */

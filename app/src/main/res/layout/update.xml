@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="20dp" android:paddingBottom="6dp">
+    <ImageView android:id="@+id/mark" android:layout_width="64dp" android:layout_height="64dp" android:layout_gravity="center_horizontal" android:layout_marginTop="8dp" android:background="@drawable/round_accent" android:scaleType="fitCenter" android:padding="17dp" android:tint="@color/on_accent" android:importantForAccessibility="no" android:visibility="gone" />
     <TextView android:id="@+id/notes" style="@style/Text.Body" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:lineSpacingExtra="3dp" android:maxLines="12" android:ellipsize="end" />
     <TextView android:id="@+id/detail" style="@style/Text.Detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" />
     <LinearLayout android:id="@+id/buttons" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:baselineAligned="false">

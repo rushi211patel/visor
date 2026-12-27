@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- An evening sky, the same in light and dark. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"><gradient android:angle="270" android:startColor="#FF171430" android:centerColor="#FF3B1E3A" android:centerY="0.65" android:endColor="#FF1A0F1C" /><corners android:radius="@dimen/radius_xl" /></shape>

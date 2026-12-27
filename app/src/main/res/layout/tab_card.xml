@@ -1,19 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The letters stand for a picture and fill a box of a fixed size, so they are measured like one. -->
-<!-- One open tab: its page as a picture, its name on it, and a cross to close it. -->
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" android:layout_width="match_parent" android:layout_height="236dp" android:layout_margin="7dp"
-    android:background="@drawable/picture_large" android:stateListAnimator="@animator/press" android:clickable="true" android:focusable="true">
-    <FrameLayout android:id="@+id/frame" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/picture_large">
+<!-- One open tab as a small window: its name and a cross on top, its page below. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_margin="6dp" android:orientation="vertical"
+    android:paddingHorizontal="6dp" android:paddingBottom="6dp" android:background="@drawable/tab_window" android:stateListAnimator="@animator/press" android:clickable="true" android:focusable="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp" android:gravity="center_vertical" android:paddingStart="6dp">
+        <!-- Only where the card is as wide as the screen. In half of it the name needs the room. -->
+        <TextView android:id="@+id/badge" tools:ignore="SpUsage" android:layout_width="30dp" android:layout_height="30dp" android:layout_marginEnd="10dp" android:gravity="center" android:fontFamily="@font/urbanist" android:textFontWeight="800" android:textSize="13dp" android:textAllCaps="true" android:includeFontPadding="false" android:importantForAccessibility="no" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingVertical="4dp">
+            <TextView android:id="@+id/title" style="@style/Text.Item" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="14sp" android:textFontWeight="800" android:ellipsize="end" />
+            <TextView android:id="@+id/host" style="@style/Text.Detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:textSize="13sp" android:singleLine="true" android:ellipsize="start" />
+        </LinearLayout>
+        <ImageButton android:id="@+id/close" android:contentDescription="@string/close" style="@style/Tool" android:layout_width="44dp" android:layout_height="48dp" android:padding="13dp" android:scaleType="fitCenter" android:src="@drawable/ic_close" android:tint="@color/text" />
+    </LinearLayout>
+    <FrameLayout android:id="@+id/frame" android:layout_width="match_parent" android:layout_height="180dp">
         <TextView android:id="@+id/letter" tools:ignore="SpUsage" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:fontFamily="@font/urbanist" android:textFontWeight="800" android:textSize="44dp" android:textAllCaps="true" android:textColor="@color/white" android:includeFontPadding="false" android:importantForAccessibility="no" />
         <ImageView android:id="@+id/sign" android:layout_width="44dp" android:layout_height="44dp" android:layout_gravity="center" android:src="@drawable/ic_private" android:tint="@color/white" android:importantForAccessibility="no" />
-        <ImageView android:id="@+id/picture" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:importantForAccessibility="no" />
-        <View android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/card_shade" />
-        <TextView android:id="@+id/ready" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_margin="10dp" android:paddingHorizontal="8dp" android:paddingVertical="6dp" android:background="@drawable/badge_accent" android:fontFamily="@font/urbanist" android:textFontWeight="800" android:textSize="12sp" android:includeFontPadding="false" android:textColor="@color/on_accent" android:text="@string/video_ready" />
-        <!-- Orange for the tab in use. The same room around the words either way, so that nothing shifts. -->
-        <LinearLayout android:id="@+id/plate" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom" android:layout_marginHorizontal="6dp" android:layout_marginBottom="6dp" android:orientation="vertical" android:paddingHorizontal="10dp" android:paddingVertical="8dp">
-            <TextView android:id="@+id/title" style="@style/Text.Item" android:layout_width="match_parent" android:layout_height="wrap_content" android:textFontWeight="800" android:textColor="@color/white" android:maxLines="2" android:ellipsize="end" />
-            <TextView android:id="@+id/host" style="@style/Text.Detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:textSize="13sp" android:textColor="@color/film_soft" android:singleLine="true" android:ellipsize="start" />
-        </LinearLayout>
+        <ImageView android:id="@+id/picture" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="matrix" android:importantForAccessibility="no" />
+        <TextView android:id="@+id/ready" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom" android:layout_margin="8dp" android:paddingHorizontal="10dp" android:paddingVertical="7dp" android:background="@drawable/badge_accent" android:fontFamily="@font/urbanist" android:textFontWeight="800" android:textSize="12sp" android:includeFontPadding="false" android:textColor="@color/on_accent" android:text="@string/video_ready" />
     </FrameLayout>
-    <ImageButton android:id="@+id/close" android:contentDescription="@string/close" style="@style/Tool" android:layout_gravity="top|end" android:padding="16dp" android:scaleType="fitCenter" android:background="@drawable/close_card" android:src="@drawable/ic_close" android:tint="@color/ground_dark" />
-</FrameLayout>
+</LinearLayout>

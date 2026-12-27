@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The edge in the colour of the card, which parts a picture from the one under it. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"><stroke android:width="2dp" android:color="@color/card" /><corners android:radius="14dp" /></shape>

@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One of the small pictures that lie over each other on the start screen. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="@color/well" /><corners android:radius="14dp" /></shape>

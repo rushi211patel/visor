@@ -17,6 +17,10 @@
             <Switch android:id="@+id/follow" style="@style/Rule" android:text="@string/rule_follow" />
             <Switch android:id="@+id/always_private" style="@style/Rule" android:text="@string/rule_private" />
         </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="@dimen/gutter" android:layout_marginTop="14dp" android:orientation="vertical" android:background="@drawable/card_flat" android:clipToOutline="true" android:paddingVertical="6dp">
+            <Switch android:id="@+id/lock_private" style="@style/Rule" android:text="@string/rule_lock" />
+            <TextView style="@style/Text.Detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingHorizontal="18dp" android:paddingBottom="10dp" android:textSize="13sp" android:text="@string/lock_about" />
+        </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="@dimen/gutter" android:layout_marginTop="14dp" android:layout_marginBottom="6dp" android:baselineAligned="false">
             <FrameLayout android:id="@+id/allow" android:layout_width="0dp" android:layout_height="56dp" android:layout_weight="1" android:layout_marginEnd="10dp" android:background="@drawable/pill_card" android:stateListAnimator="@animator/press">
                 <TextView android:id="@+id/allow_text" style="@style/Label" android:textSize="15sp" android:text="@string/allow_ads" />

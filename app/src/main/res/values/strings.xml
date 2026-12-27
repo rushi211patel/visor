@@ -10,6 +10,7 @@
     <string name="clear">Clear</string>
     <string name="close">Close</string>
     <string name="retry">Try again</string>
+    <string name="done">Done</string>
     <string name="remove">Remove</string>
     <string name="return_page">Go back</string>
     <string name="loading">Loading</string>
@@ -109,12 +110,9 @@
     <string name="private_light">This is a</string>
     <string name="private_heavy">private tab</string>
     <string name="private_note">Nothing here is kept: no history, cookies or sign-ins.</string>
-    <string name="good_morning">Good morning</string>
-    <string name="good_afternoon">Good afternoon</string>
-    <string name="good_evening">Good evening</string>
-    <string name="hello_private">Just this time</string>
-    <string name="first_title">Watch from any website</string>
-    <string name="first_detail">Play it, or save it for later.</string>
+    <string name="first_title">Your next favourite is waiting</string>
+    <string name="first_detail">Or search for anything you like.</string>
+    <string name="first_action">Find something to watch</string>
     <string name="your">Your</string>
     <string name="videos_word">videos</string>
     <string name="theme">Theme</string>
@@ -139,4 +137,16 @@
     <string name="open_copied">Open the link you copied</string>
     <string name="video_name">Name</string>
     <string name="undo">Undo</string>
+    <string name="later_title">Watch later</string>
+    <string name="later_add">Watch later</string>
+    <string name="later_remove">Remove from Watch later</string>
+    <string name="later_added">Added to Watch later</string>
+    <string name="later_removed">Removed from Watch later</string>
+    <string name="private_videos">Private videos</string>
+    <string name="private_section">Private</string>
+    <string name="locked_note">Locked · tap to unlock</string>
+    <string name="lock_now">Lock now</string>
+    <string name="rule_lock">Lock private videos</string>
+    <string name="lock_about">Their names and pictures show only after your fingerprint or screen lock. Visor locks them again when you leave it. They are hidden inside Visor, not encrypted.</string>
+    <string name="unlock_private">Unlock private videos</string>
 </resources>

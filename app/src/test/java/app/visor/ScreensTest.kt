@@ -100,6 +100,9 @@ abstract class ScreensTest(private val theme: String) {
         view.navHome.isActivated = true
         Home(view.home, object : Home.Actions {}).run { showPrivate(Memory.sites); showShield(Engine.Shield.ON) }
         draw(view.root, "home-private")
+        Home(view.home, object : Home.Actions {}).showShield(Engine.Shield.OFF)
+        draw(view.root, "home-unprotected")
+        assertEquals("Not protected", view.home.status.contentDescription)
 
         // After the first visits, without anything to continue: the picture is a narrow band, and the visits are in view.
         val used = browser()
@@ -111,10 +114,10 @@ abstract class ScreensTest(private val theme: String) {
         home.show(emptyList(), Memory.sites, visits)
         home.showShield(Engine.Shield.ON)
         draw(used.root, "home-used")
-        val small = used.home.visor.height
+        val small = used.home.invite.height
         home.show(emptyList(), Memory.sites, emptyList())
         draw(used.root, "home-new-again")
-        assertTrue("$small", used.home.visor.height > small * 2)
+        assertTrue("$small", used.home.invitePicture.isVisible && used.home.invite.height >= small + used.home.invitePicture.height)
     }
 
     @Test fun `each film on the start screen has a cross, and one word clears them all`() {
@@ -139,17 +142,19 @@ abstract class ScreensTest(private val theme: String) {
         draw(view.root, "home-one")
         assertEquals(listOf(true, true, false), listOf(view.remove, view.watching, view.filmsLine).map { it.isVisible })
         home.show(emptyList(), emptyList(), emptyList())
-        // The large card stays, and says what Visor does.
-        assertEquals(listOf(false, false, true), listOf(view.remove, view.watching, view.visor).map { it.isVisible })
+        // In place of the films comes the invitation, which opens the search.
+        assertEquals(listOf(false, false, true), listOf(view.visor, view.watching, view.invite).map { it.isVisible })
+        view.invite.performClick()
+        assertEquals("play null", done.last())
         // The question stands above the card, also on a phone that lies on its side.
-        fun isClear() = view.title.bottom <= view.visor.top
+        fun isClear() = (view.title.parent as View).bottom <= view.invite.top
         draw(view.root, "home-cleared")
         assertTrue("Above the card", isClear())
         val screen = activity.resources.displayMetrics
         draw(view.root, "home-sideways", width = (1000 * screen.density).toInt(), height = screen.widthPixels)
         assertTrue("Above the card when wide", isClear())
         home.showPrivate(emptyList())
-        assertEquals(listOf(false, false), listOf(view.remove, view.visor).map { it.isVisible })
+        assertEquals(listOf(false, false), listOf(view.visor, view.invite).map { it.isVisible })
     }
 
     @Test fun page() {
@@ -379,6 +384,76 @@ abstract class ScreensTest(private val theme: String) {
         assertTrue(ShadowDialog.getLatestDialog().isShowing && ShadowDialog.getLatestDialog().window!!.decorView.findViewById<View>(R.id.keep) != null)
     }
 
+    @Test fun `watch later`() {
+        Memory.clear()
+        listOf("Night" to "night", "moon" to "moon", "metro" to "metropolis", "Sintel" to "sintel").forEach { (page, file) -> Pictures.keep(page, picture(file)) }
+        val kept = listOf(Memory.Visit("Night", "Night of the Living Dead"), Memory.Visit("moon", "A Trip to the Moon"), Memory.Visit("metro", "Metropolis, a film with a long name that needs a second line"))
+        val visits = listOf(Memory.Visit("https://archive.org/details/sintel", "Sintel, a short film"), Memory.Visit("https://www.nasa.gov/live", "NASA Live"))
+        for ((name, films) in listOf("later-home" to listOf(Memory.Film("Sintel", "Sintel", true, 510_000, 888_000)), "later-home-empty" to emptyList())) {
+            val view = browser()
+            view.home.root.isVisible = true
+            view.nav.isVisible = true
+            view.navHome.isActivated = true
+            Home(view.home, object : Home.Actions {}).run { show(films, Memory.sites, if (films.isEmpty()) visits else emptyList(), kept); showShield(Engine.Shield.ON) }
+            draw(view.root, name)
+        }
+        for (isKept in listOf(false, true)) {
+            val view = browser()
+            view.root.setBackgroundColor(android.graphics.Color.WHITE)
+            view.stack.background = null
+            view.pageRow.isVisible = true
+            view.host.text = "archive.org"
+            view.tabs.setImageDrawable(TabCount(activity).apply { count = 4 })
+            view.drawer.isVisible = true
+            view.foundTitle.text = "2 videos ready"
+            view.foundSign.isVisible = !activity.resources.configuration.isNarrow
+            view.foundDetail.text = "Up to 1080p · Hindi, English"
+            view.foundLater.isActivated = isKept
+            view.foundLater.setImageResource(if (isKept) R.drawable.ic_later_on else R.drawable.ic_later)
+            view.foundLater.imageTintList = android.content.res.ColorStateList.valueOf(activity.getColor(if (isKept) R.color.white else R.color.on_accent))
+            draw(view.root, if (isKept) "later-card-kept" else "later-card")
+        }
+        listOf("Night" to "night", "moon" to "moon", "metro" to "metropolis").forEach { (page, file) -> Pictures.keep("https://www.archive.org/details/$page", picture(file)) }
+        Memory.later = kept.map { it.copy(url = "https://www.archive.org/details/${it.url}") }
+        Later.show(activity, {}, {}, {})
+        drawSheet("later-list")
+    }
+
+    @Test fun `private videos behind the lock`() {
+        val films = listOf("Sintel" to 888_000L, "A Trip to the Moon" to 840_000L, "Metropolis" to 8_880_000L)
+        films.forEach { (title, length) -> Memory.setLength(title, length); Pictures.keep(title, picture(title.substringAfterLast(' ').lowercase())) }
+        val ready = films.map { download(it.first, Download.STATE_COMPLETED, isPrivate = it.first == "A Trip to the Moon") }
+        Memory.locksPrivate = true
+        shadowOf(activity.getSystemService(android.app.KeyguardManager::class.java)).setIsDeviceSecure(true)
+        val usual = PrivateLock.prompt
+        PrivateLock.prompt = { _, _, done -> done(true) }
+        try {
+            val view = browser()
+            view.videos.root.isVisible = true
+            view.nav.isVisible = true
+            view.navVideos.isActivated = true
+            val saved = Saved(view.videos.saved, activity, {}) { _, _, _ -> }
+            Videos.isPhone = false
+            Videos(view.videos, view.pickedRow, notStarted(), saved) {}
+            PrivateLock.lock()
+            fun show(name: String) { Thread.sleep(300); draw(view.root, name); Thread.sleep(100); draw(view.root, name) }
+            saved.fill(ready)
+            show("lock-locked")
+            PrivateLock.unlock(activity) { saved.relist() }
+            show("lock-open")
+
+            val protection = browser()
+            protection.protection.root.isVisible = true
+            protection.nav.isVisible = true
+            Protection(protection.protection, {}, {}, {}, {}, {}, {}).show(Engine.Shield.ON, "", "")
+            draw(protection.root, "lock-switch", height = 0)
+        } finally {
+            PrivateLock.prompt = usual
+            PrivateLock.lock()
+            Memory.locksPrivate = false
+        }
+    }
+
     @Test fun `the question about mobile data and a website to edit`() {
         @Suppress("DEPRECATION")
         shadowOf(activity.getSystemService(android.net.ConnectivityManager::class.java)).setActiveNetworkInfo(org.robolectric.shadows.ShadowNetworkInfo.newInstance(
@@ -447,12 +522,50 @@ abstract class ScreensTest(private val theme: String) {
         drawSheet("update")
         UpdateSheet(activity, version, {}, {}).show().fill(Updates.Step.GETTING, 43, "", true)
         drawSheet("update-running")
+        UpdateSheet(activity, null, {}, {}).show()
+        drawSheet("update-looking")
+        UpdateSheet(activity, null, {}, {}).show().upToDate()
+        drawSheet("update-newest")
+        UpdateSheet(activity, null, {}, {}).show().failed {}
+        drawSheet("update-failed")
+    }
+
+    @Test fun `looking for a newer version stays in one sheet, and only a closed offer is put off`() {
+        var postponed = 0
+        var tries = 0
+        val version = Updates.Version(7, "1.7", emptyList(), 202_000_000, "", null, Updates.Part("whole", 95_000_000))
+        fun idle() = shadowOf(activity.mainLooper).idle()
+        fun find(id: Int) = ShadowDialog.getLatestDialog().window!!.decorView.findViewById<View>(id)
+        fun title() = (find(R.id.title) as android.widget.TextView).text.toString()
+
+        val sheet = UpdateSheet(activity, null, {}) { postponed++ }.show()
+        idle()
+        val dialog = ShadowDialog.getLatestDialog()
+        assertEquals("Checking for updates", title())
+        sheet.failed { tries++ }
+        find(R.id.install).performClick()
+        assertEquals(1, tries)
+        sheet.look()
+        sheet.found(version)
+        idle()
+        assertEquals("Visor 1.7 is ready", title())
+        assertEquals(dialog, ShadowDialog.getLatestDialog())
+        sheet.upToDate()
+        find(R.id.later).performClick()
+        idle()
+        assertEquals(1, postponed)
+
+        UpdateSheet(activity, null, {}) { postponed++ }.show()
+        idle()
+        find(R.id.close).performClick()
+        idle()
+        assertEquals(1, postponed)
     }
 
     @Test fun tabs() {
         // A tab keeps the top of its page in the tall shape of its card, so that nothing is cut off at the sides.
-        assertEquals(360 to 480, TabsScreen.shrink(Bitmap.createBitmap(1080, 2200, Bitmap.Config.ARGB_8888)).run { width to height })
-        for (name in listOf("tabs", "tabs-none", "tabs-bare")) {
+        assertEquals(540 to 720, TabsScreen.shrink(Bitmap.createBitmap(1080, 2200, Bitmap.Config.ARGB_8888)).run { width to height })
+        for (name in listOf("tabs", "tabs-one", "tabs-none", "tabs-bare")) {
             val view = browser()
             view.openTabs.isVisible = true
             view.tabsRow.isVisible = true
@@ -462,7 +575,7 @@ abstract class ScreensTest(private val theme: String) {
                 Tab("https://www.bbc.com/news", "BBC News", false).apply { picture = TabsScreen.shrink(picture("metropolis")) }, Tab("https://a.example/", "A private page", true))
             Found.receive(org.json.JSONObject("""{"event":"video","tab":77,"url":"https://a.example/x.m3u8","kind":"hls"}"""))
             val closed = if (name == "tabs-bare") emptyList() else listOf(Tab("https://archive.org/details/sintel", "Sintel, a short film", false), Tab("https://www.dailymotion.com/", "Dailymotion", false))
-            TabsScreen(view.openTabs, view.tabsEmpty, object : TabsScreen.Actions {}).show(if (name == "tabs") open else emptyList(), closed, open[2], 411, Memory.sites)
+            TabsScreen(view.openTabs, view.tabsEmpty, object : TabsScreen.Actions {}).show(when (name) { "tabs" -> open; "tabs-one" -> listOf(open[0]); else -> emptyList() }, closed, if (name == "tabs-one") open[0] else open[2], 411, Memory.sites)
             assertEquals(name == "tabs-bare", view.tabsEmpty.root.isVisible)
             if (name == "tabs-bare") drawAbove(view, view.tabsEmpty.root, name) else draw(view.root, name)
         }
@@ -480,7 +593,7 @@ abstract class ScreensTest(private val theme: String) {
             val fresh = Robolectric.buildActivity(ComponentActivity::class.java).also { it.get().setTheme(R.style.Theme_Visor) }.create().get()
             val screen = Videos(view.videos, view.pickedRow, fresh, Saved(view.videos.saved, fresh, {}) { _, _, _ -> }) {}
             val clips = listOf("Beach in Goa" to "Camera", "Night of the Living Dead 1968" to "Movies", "Show S01E02 The return of a very long title that needs two lines" to "Movies", "VID-20261224-WA0003" to "WhatsApp Video", "PXL 20260214 183000123" to "Camera", "screen-20261224-183000" to "Screenrecorder").mapIndexed { index, (title, folder) ->
-                Clip(android.net.Uri.parse("content://media/external/video/media/$index"), title, folder, 61_000L * (index * 20 + 1), 41_000_000L * (index * 9 + 1), 0, 1080, "video/mp4", PhoneVideos.readable(title, 1_792_000_000_000)) }
+                Clip(android.net.Uri.parse("content://media/external/video/media/$index"), title, folder, 61_000L * (index * 20 + 1), 41_000_000L * (index * 9 + 1), 0, 1080, "video/mp4") }
             Memory.setPosition(clips[1].key, 700_000)
             screen.start()
             // The list of this phone is empty. It has to arrive before the one that is drawn.
@@ -574,7 +687,7 @@ abstract class ScreensTest(private val theme: String) {
         val places = mutableListOf<List<Int>>()
         for ((name, frame) in listOf("watching" to wide, "watching-upright" to tall, "watching-starting" to null)) {
         val view = PlayerBinding.inflate(activity.layoutInflater)
-        view.title.text = if (name == "watching") "Night of the Living Dead" else "Video, 14 Feb, 6:30 pm"
+        view.title.text = if (name == "watching") "Night of the Living Dead" else "PXL_20260214_130012345.TS"
         view.title.maxLines = if (activity.resources.configuration.isShort) 1 else 2
         view.from?.text = if (name == "watching") "archive.org · 1080p" else "Camera · On this phone · 1080p"
         view.position.text = "32:40"; view.duration.text = "1:36:00"
@@ -620,6 +733,32 @@ abstract class ScreensTest(private val theme: String) {
         view.problemLower.isVisible = true
         view.problemLower.text = activity.getString(R.string.play_lower, 720)
         draw(view.root, "problem-lower", 1720, 822)
+    }
+
+    /** A line of subtitles stands above the bar of full screen while it is shown, and at its usual place without it. */
+    @Test fun `subtitles keep clear of the controls`() {
+        val shape = android.content.res.Configuration(activity.resources.configuration).apply { orientation = android.content.res.Configuration.ORIENTATION_LANDSCAPE; uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES }
+        val view = PlayerBinding.inflate(android.view.LayoutInflater.from(android.view.ContextThemeWrapper(activity.createConfigurationContext(shape), R.style.Theme_Visor)))
+        view.title.text = "Sintel"
+        view.position.text = "8:35"; view.duration.text = "14:48"
+        view.time.max = 888_000; view.time.progress = 515_000
+        view.captions.text = "Subtitles"; view.quality.text = "1080p"; view.speed.text = "Normal"; view.timer.text = "Timer"
+        view.video.findViewById<View>(androidx.media3.ui.R.id.exo_shutter).isVisible = false
+        view.video.background = android.graphics.drawable.BitmapDrawable(activity.resources, picture("sintel"))
+        val subtitles = view.video.subtitleView!!
+        subtitles.setCues(listOf(androidx.media3.common.text.Cue.Builder().setText("I have been looking for you for a very long time.").build()))
+        activity.setContentView(view.root)
+        draw(view.root, "subtitles-behind", 1720, 822)
+        view.liftSubtitles()
+        shadowOf(activity.mainLooper).idleFor(java.time.Duration.ofSeconds(1))
+        draw(view.root, "subtitles-lifted", 1720, 822)
+        val bar = IntArray(2).also(view.filmBar!!::getLocationInWindow)
+        val at = IntArray(2).also(subtitles::getLocationInWindow)
+        assertTrue("The words end above the bar", at[1] + subtitles.height * 0.92f <= bar[1] + 1)
+        view.controls.isVisible = false
+        view.liftSubtitles()
+        shadowOf(activity.mainLooper).idleFor(java.time.Duration.ofSeconds(1))
+        assertEquals("Back where they belong", 0f, subtitles.translationY)
     }
 
     /** The small picture over the bar while sliding, and repeat switched on. */

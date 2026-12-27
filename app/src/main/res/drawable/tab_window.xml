@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A tab as a small window. The tab in use has the soft tint of what is chosen. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/ripple">
+    <item><selector>
+        <item android:state_activated="true"><shape><solid android:color="@color/picked" /><corners android:radius="@dimen/radius_l" /></shape></item>
+        <item><shape><solid android:color="@color/card" /><corners android:radius="@dimen/radius_l" /></shape></item>
+    </selector></item>
+    <item android:id="@android:id/mask"><shape><solid android:color="@color/white" /><corners android:radius="@dimen/radius_l" /></shape></item>
+</ripple>

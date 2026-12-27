@@ -7,13 +7,19 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
+import android.graphics.Matrix
+import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
+import android.widget.ImageView
 import androidx.core.graphics.scale
 import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
 import androidx.recyclerview.widget.DefaultItemAnimator
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.GridLayoutManager
@@ -46,9 +52,11 @@ class TabsScreen(private val list: RecyclerView, private val empty: EmptyTabsBin
     private val grid = GridLayoutManager(list.context, 2)
     private var current: Tab? = null
     private var isArriving = false
+    /** One open tab on an upright phone: its card takes the whole width, with a picture as large as fits. */
+    private var isSingle = false
 
     init {
-        grid.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() { override fun getSpanSize(position: Int) = if (items.getItemViewType(position) == Kind.TAB.ordinal) 1 else grid.spanCount }
+        grid.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() { override fun getSpanSize(position: Int) = if (items.getItemViewType(position) == Kind.TAB.ordinal && !isSingle) 1 else grid.spanCount }
         list.layoutManager = grid
         list.itemAnimator = DefaultItemAnimator().apply { removeDuration = 90; moveDuration = 150; addDuration = 90; supportsChangeAnimations = false }
         list.adapter = items
@@ -78,6 +86,7 @@ class TabsScreen(private val list: RecyclerView, private val empty: EmptyTabsBin
     fun show(open: List<Tab>, closed: List<Tab>, current: Tab?, screenWidth: Int, sites: List<Memory.Visit> = emptyList()) {
         grid.spanCount = (screenWidth / 190).coerceAtLeast(2)
         this.current = current
+        isSingle = open.size == 1 && grid.spanCount == 2
         val isBare = open.isEmpty() && closed.isEmpty()
         empty.root.isVisible = isBare
         if (isBare) {
@@ -120,7 +129,12 @@ class TabsScreen(private val list: RecyclerView, private val empty: EmptyTabsBin
                 }
                 Kind.HEADING -> HeadingBinding.inflate(inflater, parent, false).root.apply { fullWidth(parent) }
                 Kind.EMPTY -> WelcomeBinding.inflate(inflater, parent, false).root.apply { fullWidth(parent) }
-                Kind.TAB -> TabCardBinding.inflate(inflater, parent, false).root
+                Kind.TAB -> TabCardBinding.inflate(inflater, parent, false).apply {
+                    val round = 20 * parent.resources.displayMetrics.density
+                    frame.outlineProvider = object : ViewOutlineProvider() { override fun getOutline(view: View, outline: Outline) = outline.setRoundRect(0, 0, view.width, view.height, round) }
+                    frame.clipToOutline = true
+                    picture.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> picture.showTop() }
+                }.root
                 Kind.CLOSED -> RowBinding.inflate(inflater, parent, false).root.apply { asCard((7 * resources.displayMetrics.density).toInt()) }
             }) {}
         }
@@ -139,33 +153,48 @@ class TabsScreen(private val list: RecyclerView, private val empty: EmptyTabsBin
     private fun TabCardBinding.fill(tab: Tab) {
         val isReady = Found.isReady(tab)
         val context = root.context
-        // Without a picture, the card has the colour of the website. A private one is always the same.
+        // Without a picture, the window has the colour of the website. A private one is always the same.
         frame.background = SiteColour.card(context, if (tab.isPrivate) 0xFF4A3670.toInt() else SiteColour.of(tab.url))
-        frame.clipToOutline = true
+        val density = context.resources.displayMetrics.density
+        // As large as leaves the title of the screen and the button below in view.
+        val tall = if (isSingle) (context.resources.configuration.screenHeightDp - 340).coerceIn(180, 470) else 180
+        if (frame.layoutParams.height != (tall * density).toInt()) frame.updateLayoutParams { height = (tall * density).toInt() }
         title.text = tab.name
+        title.maxLines = if (isSingle) 1 else 2
         host.text = tab.host
+        host.isVisible = isSingle
         picture.setImageBitmap(tab.picture)
         picture.isVisible = tab.picture != null
+        picture.showTop()
         letter.text = Home.letters(Home.siteName(tab.url))
         letter.isVisible = tab.picture == null && !tab.isPrivate
         sign.isVisible = tab.isPrivate
         ready.isVisible = isReady
         val isCurrent = tab === current
         root.isActivated = isCurrent
-        plate.setBackgroundResource(if (isCurrent) R.drawable.tab_now else 0)
-        title.setTextColor(context.getColor(if (isCurrent) R.color.on_accent else R.color.white))
-        host.setTextColor(context.getColor(if (isCurrent) R.color.on_accent else R.color.film_soft))
+        badge.isVisible = isSingle
+        badge.text = letter.text
+        badge.setBackgroundResource(if (isCurrent) R.drawable.round_accent else R.drawable.round_well)
+        badge.setTextColor(context.getColor(if (isCurrent) R.color.on_accent else R.color.text))
         root.contentDescription = listOfNotNull(tab.name, tab.host, "private".takeIf { tab.isPrivate }, "video ready".takeIf { isReady }, "in use".takeIf { tab === current }).joinToString(", ")
         root.setOnClickListener { actions.open(tab) }
         close.contentDescription = "Close ${tab.name}"
         close.setOnClickListener { actions.close(listOf(tab)) }
     }
 
+    /** The page from its top edge, filling the frame, so that a shorter frame cuts off the bottom only. */
+    private fun ImageView.showTop() {
+        val picture = drawable ?: return
+        if (width == 0 || picture.intrinsicWidth <= 0) return
+        val scale = maxOf(width.toFloat() / picture.intrinsicWidth, height.toFloat() / picture.intrinsicHeight)
+        imageMatrix = Matrix().apply { setScale(scale, scale); postTranslate((width - picture.intrinsicWidth * scale) / 2, 0f) }
+    }
+
     companion object {
         /** The upper part of a page in the tall shape of a tab's card, small enough to keep one of every tab. */
         fun shrink(page: Bitmap): Bitmap {
             val top = Bitmap.createBitmap(page, 0, 0, page.width, minOf(page.height, page.width * 4 / 3))
-            return top.scale(360, 360 * top.height / top.width).copy(Bitmap.Config.RGB_565, false)
+            return top.scale(540, 540 * top.height / top.width).copy(Bitmap.Config.RGB_565, false)
         }
     }
 }
