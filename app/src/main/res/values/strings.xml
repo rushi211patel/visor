@@ -17,11 +17,16 @@
     <string name="options">Options</string>
     <string name="play">Play</string>
     <string name="pause">Pause</string>
+    <string name="stop_listening">Stop listening</string>
     <string name="play_again">Play again</string>
     <string name="save">Save</string>
     <string name="save_offline">Save to watch offline</string>
     <string name="save_preparing">Getting ready…</string>
     <string name="save_running">Saving · %1$d%%</string>
+    <string name="open_page">Open its page</string>
+    <string name="stay_here">Stay on this video</string>
+    <string name="save_quality">Save %1$dp</string>
+    <string name="save_running_unknown">Saving · %1$s so far</string>
     <string name="save_waiting">Waiting to save</string>
     <string name="save_paused">Paused at %1$d%% · Continue</string>
     <string name="stop_picking">Stop selecting</string>
@@ -124,7 +129,7 @@
     <string name="ask_heavy">watch today?</string>
     <string name="private_light">This is a</string>
     <string name="private_heavy">private tab</string>
-    <string name="private_note">Nothing here is kept: no history, cookies or sign-ins.</string>
+    <string name="private_note">Nothing here is kept: no history, cookies or sign-ins. What you save stays on your phone.</string>
     <string name="first_title">Your next favourite is waiting</string>
     <string name="first_detail">Or search for anything you like.</string>
     <string name="first_action">Find something to watch</string>

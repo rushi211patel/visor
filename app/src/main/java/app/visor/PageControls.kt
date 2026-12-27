@@ -275,7 +275,7 @@ class PageControls(private val activity: ComponentActivity, private val frame: P
         view.buttons.isVisible = (on || stays) && !isLocked
         view.unlock.isVisible = (on || stays) && isLocked
         view.root.removeCallbacks(hideButtons)
-        if (on) view.root.postDelayed(hideButtons, SHOWN)
+        if (on) view.root.postDelayed(hideButtons, activity.getSystemService(AccessibilityManager::class.java).getRecommendedTimeoutMillis(SHOWN.toInt(), AccessibilityManager.FLAG_CONTENT_CONTROLS).toLong())
         // The volume was turned up meanwhile, with the phone's own buttons.
         if (view.sound.isVisible && !levels.isSilent) forgetSound()
         label()

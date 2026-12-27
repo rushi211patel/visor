@@ -14,7 +14,9 @@ import android.graphics.RectF
 import android.graphics.drawable.Animatable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.LayerDrawable
+import android.os.Build
 import android.os.SystemClock
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.animation.OvershootInterpolator
 import android.widget.ImageButton
@@ -50,7 +52,11 @@ fun showRecording(button: View, label: TextView, video: Video) {
     }
 }
 
-fun showSaveState(button: View, label: TextView?, fill: Int, state: Int?, isStarting: Boolean, percent: Int, words: String, spoken: String) {
+/** How far a download is, or null while its size is not known: then what has arrived is told, never "0%". */
+fun Download.knownPercent(): Int? = percentDownloaded.takeIf { it >= 0 }?.toInt()?.coerceAtMost(100)
+
+/** [part] is what the button says while it saves. */
+fun showSaveState(button: View, label: TextView?, fill: Int, state: Int?, isStarting: Boolean, percent: Int, words: String, spoken: String, part: String = button.context.getString(R.string.save_part, percent)) {
     val isRunning = !isStarting && (state == Download.STATE_DOWNLOADING || state == Download.STATE_RESTARTING)
     val isBusy = isStarting || isRunning
     // The player's button is a sign alone, and what is done closes round it. All there, the ring is whole and green.
@@ -59,7 +65,7 @@ fun showSaveState(button: View, label: TextView?, fill: Int, state: Int?, isStar
     button.filling(fill, isHoop = isHoop)?.color = button.context.getColor(if (isWhole) R.color.good_pale else fill)
     button.background.level = if (isWhole) 10_000 else if (!isStarting && (isRunning || state == Download.STATE_QUEUED || state == Download.STATE_STOPPED)) percent * 100 else 0
 
-    val written = when { isStarting -> ""; isRunning -> button.context.getString(R.string.save_part, percent); else -> words }
+    val written = when { isStarting -> ""; isRunning -> part; else -> words }
     // Words and sign only when they change, which also leaves a screen reader in peace.
     if (button.contentDescription != spoken) button.contentDescription = spoken
     if (label != null && label.text.toString() != written) {
@@ -88,6 +94,8 @@ fun showSaveState(button: View, label: TextView?, fill: Int, state: Int?, isStar
             label.compoundDrawableTintList = ColorStateList.valueOf(ink)
         } else (button as ImageButton).setImageResource(sign)
     }
+    // Just done, in front of the user's eyes: one short tap of confirmation, also where nothing moves.
+    if (isNew && sign == R.drawable.ic_saved && Build.VERSION.SDK_INT >= 30) button.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
     // Where the user has turned animations off, the signs stand still.
     if (!ValueAnimator.areAnimatorsEnabled()) return
     val drawn = (if (label != null) label.compoundDrawablesRelative[0] else (button as ImageButton).drawable) as? Animatable ?: return

@@ -134,9 +134,10 @@ object Memory {
         SHUFFLE("Shuffle", R.drawable.ic_shuffle),
         MUTE("Mute", R.drawable.ic_mute),
         PIP("Small window", R.drawable.ic_pip, "Small\nwindow"),
+        LISTEN("Only listen", R.drawable.ic_listen, "Listen"),
         QUALITY("Quality", R.drawable.ic_settings),
         JUMP("Jump to time", R.drawable.ic_clock, "Jump to\ntime"),
-        BOOKMARKS("Bookmarks and chapters", R.drawable.ic_later, "Bookmarks"),
+        BOOKMARKS("Bookmarks and chapters", R.drawable.ic_bookmark, "Bookmarks"),
         PICTURE("Save this picture", R.drawable.ic_camera, "Save\npicture"),
         ;
         // Up next, turning the screen and saving have places of their own on the player.
@@ -404,7 +405,9 @@ object Memory {
 
     /** Whether a video stood upright when it was last played, so that it opens so. Only those are noted, as most are wide. */
     fun isTall(of: String) = positions.getBoolean("tall $of", false)
-    fun setTall(of: String, isTall: Boolean) = positions.edit { if (isTall) putBoolean("tall $of", true) else remove("tall $of") }
+    fun setTall(of: String, isTall: Boolean) = positions.edit { putBoolean("tall $of", isTall) }
+    /** Whether it was ever seen to stand upright or not. */
+    fun knowsShape(of: String) = positions.contains("tall $of")
 
     /** How long a saved film is, in milliseconds. 0 until that is known. */
     fun length(of: String): Long = positions.getLong("length $of", 0)

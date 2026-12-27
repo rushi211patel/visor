@@ -1,5 +1,7 @@
 package app.visor
 
+import android.graphics.Color
+import android.graphics.Typeface
 import android.app.Activity
 import android.app.Dialog
 import android.content.Context
@@ -180,7 +182,7 @@ fun TextView.squeezeToFit() {
         // A text that is only as wide as its words takes its room from what is around it, or it would shrink after itself.
         val around = (parent as? View)?.takeIf { layoutParams.width == ViewGroup.LayoutParams.WRAP_CONTENT }
         val room = (around?.run { width - paddingLeft - paddingRight } ?: width) - compoundPaddingLeft - compoundPaddingRight
-        val scale = if (longest <= room) 1f else (room / longest * 0.96f).coerceAtLeast(0.76f)
+        val scale = if (longest <= room) 1f else (room / longest * 0.96f).coerceAtLeast(0.9f)
         if (width > 0 && kotlin.math.abs(scale - now) > 0.01f) textScaleX = scale
     }
     // Not in the middle of a layout, and only once for several changes.
@@ -228,6 +230,7 @@ class Sheet(private val activity: Activity, title: String, note: String = "", /*
         setNote(note)
         view.close.setOnClickListener { close() }
         dialog.setContentView(view.root)
+        dialog.window?.showKeyboardFocus(if (isDark) Color.WHITE else null)
         dialog.setCanceledOnTouchOutside(true)
         dialog.window!!.run {
             setGravity(if (isSide) Gravity.END else Gravity.BOTTOM)
@@ -276,6 +279,8 @@ class Sheet(private val activity: Activity, title: String, note: String = "", /*
         }
         view.list.layoutParams = (view.list.layoutParams as LinearLayout.LayoutParams).apply { height = 0; weight = 1f }
         view.title.setTextAppearance(R.style.Text_Screen)
+        // Heavy, as every screen's important word is.
+        view.title.typeface = Typeface.create(view.title.typeface, 800, false)
         val header = view.close.parent as LinearLayout
         header.setPaddingRelative((14 * density).toInt(), (8 * density).toInt(), (14 * density).toInt(), header.paddingBottom)
         header.removeView(view.close)

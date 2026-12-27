@@ -75,6 +75,11 @@ class ExtractTest(unittest.TestCase):
         script = 'console.log(JSON.stringify({ type: "result", responses: [1], preprocessed_player: "large" }));'
         self.assertEqual({'type': 'result', 'responses': [1]}, json.loads(Bridge().solve(visor_ytdlp.for_sandbox(script))))
 
+    def test_javascript_has_what_the_solver_needs_in_a_bare_engine(self):
+        # As on the phone: the language alone, without what a browser or Node add to it.
+        script = 'console.log(JSON.stringify(structuredClone({ type: "Identifier", name: "a" })));'
+        self.assertEqual({'type': 'Identifier', 'name': 'a'}, json.loads(Bridge().solve(visor_ytdlp.for_sandbox(script))))
+
     def test_names_are_looked_up_by_visor(self):
         bridge = Bridge()
         visor_ytdlp._bridge = bridge

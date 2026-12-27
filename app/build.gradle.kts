@@ -14,6 +14,8 @@ val keyFile = providers.environmentVariable("VISOR_KEY_FILE").orNull
 
 android {
     namespace = "app.visor"
+    // The licence texts go along with the app, as they ask.
+    sourceSets.getByName("main").assets.srcDir(rootProject.file("licenses"))
     compileSdk { version = release(37) { minorApiLevel = 2 } }
 
     defaultConfig {

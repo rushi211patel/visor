@@ -4,7 +4,7 @@ const tell = message => browser.runtime.sendMessage(message).catch(() => {});
 
 function describe(item) {
   if (!(item instanceof HTMLVideoElement) || !item.currentSrc || !(item.duration > 0)) return;
-  const element = { src: item.currentSrc, duration: item.duration, height: item.videoHeight, muted: item.muted || item.volume === 0, loop: item.loop, controls: item.controls };
+  const element = { src: item.currentSrc, duration: item.duration, height: item.videoHeight, width: item.videoWidth, muted: item.muted || item.volume === 0, loop: item.loop, controls: item.controls };
   // The same element is told about again only when something about it is different.
   const text = JSON.stringify(element);
   if (told.get(item) === text) return;

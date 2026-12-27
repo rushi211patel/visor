@@ -1,5 +1,6 @@
 package app.visor
 
+import android.media.MediaCodecList
 import android.os.Handler
 import android.os.Looper
 import androidx.annotation.Keep
@@ -93,6 +94,7 @@ object Extractor {
         val picture: String = json.optString("vcodec")
         val sound: String = json.optString("acodec")
         val height = json.optInt("height")
+        val width = json.optInt("width")
         val bitrate = json.optDouble("tbr", 0.0)
         /** Where the website does not say, about the size that the bit rate, in thousands of bits a second, makes. */
         val size = json.optLong("size").takeIf { it > 0 } ?: (bitrate * seconds * 125).toLong()
@@ -108,6 +110,9 @@ object Extractor {
 
     /** Pictures that every phone shows well come before newer kinds that some cannot show. */
     private fun rank(format: Format) = if (format.picture.startsWith("av01")) 1 else 2
+
+    /** The names that yt-dlp gives the kinds of picture, and Android's for the same ones. */
+    private val CODECS = mapOf("av01" to "video/av01", "vp9" to "video/x-vnd.on2.vp9", "vp09" to "video/x-vnd.on2.vp9", "avc" to "video/avc", "hvc" to "video/hevc", "hev" to "video/hevc")
 
     private fun best(formats: List<Format>) = formats.maxWith(compareBy<Format> { it.height }.thenBy(::rank).thenBy { it.bitrate })
 
@@ -133,7 +138,8 @@ object Extractor {
         val duration = (result.optDouble("duration", 0.0) * 1000).toLong()
         val formats = result.optJSONArray("formats")?.let { list -> List(list.length()) { Format(list.getJSONObject(it), duration / 1000) } }.orEmpty()
         val video = film(formats, result.optBoolean("live")) ?: return Answer.Problem("No video was found on this page.")
-        return Answer.Film(video.copy(title = result.optString("title"), page = page, duration = duration, poster = result.optString("thumbnail"), subtitles = Video.subtitles(result), chapters = Video.chapters(result)))
+        val isTall = formats.filter { it.height > 0 }.maxByOrNull { it.height }?.let { it.width in 1..it.height } == true
+        return Answer.Film(video.copy(isTall = isTall, title = result.optString("title"), page = page, duration = duration, poster = result.optString("thumbnail"), subtitles = Video.subtitles(result), chapters = Video.chapters(result)))
     }
 
     /** The best picture with the best sound: in one file, in two files, or as a stream, whichever goes highest. */
@@ -164,7 +170,25 @@ object Extractor {
         val heights = chosen.map { it.height }.filter { it > 0 }
         return Video(first.url, "file", typeOf(first, false), first.size, referer = first.referer, agent = first.agent, heights = heights,
             versions = if (heights.size > 1) chosen.filter { it.height > 0 }.map { Version(it.url, it.height, it.size, typeOf(it, false)) } else emptyList(),
-            sound = sound?.let { Sound(it.url, it.size, typeOf(it, true)) }, sessions = sessions(chosen + listOfNotNull(sound)))
+            sound = sound?.let { Sound(it.url, it.size, typeOf(it, true)) }, sessions = sessions(chosen + listOfNotNull(sound)), most = most(chosen))
+    }
+
+    /** The best height that this phone plays, where the website also has larger pictures than it can. 0 where it has none such. */
+    private fun most(formats: List<Format>): Int {
+        val (large, fine) = formats.filter { it.height > 0 }.partition { isTooLarge(it) }
+        return if (large.isEmpty()) 0 else fine.maxOfOrNull { it.height } ?: 0
+    }
+
+    /** Larger than 4K and beyond the video chip. Up to 4K nothing is held back, whatever the chip says of itself. Both sides count, as an upright 4K video is 3840 lines high. */
+    private fun isTooLarge(format: Format): Boolean {
+        if (format.width.toLong() * format.height <= 3840L * 2176) return false
+        val kind = CODECS.entries.firstOrNull { format.picture.startsWith(it.key) }?.value
+        return MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.none { codec ->
+            !codec.isEncoder && codec.isHardwareAccelerated && codec.supportedTypes.any { type ->
+                (if (kind == null) type.startsWith("video/") else type.equals(kind, ignoreCase = true)) && codec.getCapabilitiesForType(type).videoCapabilities
+                    ?.run { isSizeSupported(format.width, format.height) || isSizeSupported(format.height, format.width) } == true
+            }
+        }
     }
 
     private fun stream(formats: List<Format>, isLive: Boolean): Video {
@@ -172,7 +196,7 @@ object Extractor {
         val heights = formats.map { it.height }.filter { it > 0 }.distinct().sortedDescending()
         return Video(top.manifest.ifEmpty { top.url }, if (top.protocol.startsWith("m3u8")) "hls" else "dash", referer = top.referer, agent = top.agent, live = isLive,
             heights = heights, rates = heights.map { height -> (formats.filter { it.height == height }.maxOf { it.bitrate } * 1000).toLong() },
-            languages = formats.map { it.language }.filter { it.isNotEmpty() }.distinct(), sessions = sessions(listOf(top)))
+            languages = formats.map { it.language }.filter { it.isNotEmpty() }.distinct(), sessions = sessions(listOf(top)), most = most(formats))
     }
 
     /** What the website gave yt-dlp while it looked goes back to the same website with the video. */

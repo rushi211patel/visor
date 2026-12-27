@@ -89,3 +89,27 @@ test('no more is read than was asked for, however much the website sends', async
   assert.deepEqual((await found(0, endless)).videos, [film]);
   assert.ok(pieces < 8, `${pieces} pieces were read`);
 });
+
+test('a film that the page plays as it is gets its quality named, also before its player says', async () => {
+  const bytes = readFileSync(new URL('media/film-360.mp4', import.meta.url));
+  const messages = [];
+  let heard, asked = 0;
+  const event = { addListener() {} };
+  vm.runInNewContext(`${rules}\n${background}`, {
+    URL, Headers, AbortController, TextDecoder, Uint8Array, DataView, clearTimeout, setTimeout: work => setImmediate(work), navigator: { userAgent: 'test' },
+    fetch: async url => { asked++; return { ok: true, status: 206, url, headers: { get: name => ({ 'content-type': 'video/mp4', 'content-range': `bytes 0-65535/900000` })[name] }, body: new Blob([bytes.subarray(0, 65536)]).stream() }; },
+    browser: {
+      webRequest: { onSendHeaders: event, onHeadersReceived: { addListener: added => { heard = added; } }, onBeforeSendHeaders: event, onCompleted: event, onErrorOccurred: event },
+      webNavigation: { onHistoryStateUpdated: event, onReferenceFragmentUpdated: event },
+      tabs: { onRemoved: event },
+      runtime: { getURL: () => 'moz-extension://x/', onMessage: event, sendNativeMessage: async (name, message) => { messages.push(message); } },
+    },
+  });
+  const played = { requestId: '1', url: film, statusCode: 206, type: 'media', tabId: 1, frameId: 0, parentFrameId: -1, incognito: false, documentUrl: 'https://a.example/page', responseHeaders: [{ name: 'content-type', value: 'video/mp4' }, { name: 'content-range', value: 'bytes 0-899999/900000' }] };
+  // A page asks for its film more than once.
+  heard(played);
+  heard({ ...played, requestId: '2' });
+  for (let turn = 0; turn < 100; turn++) await settle();
+  assert.deepEqual(messages.filter(message => message.event === 'about').map(message => [message.url, message.height]), [[film, 360]]);
+  assert.equal(asked, 1);
+});

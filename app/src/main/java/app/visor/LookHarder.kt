@@ -10,6 +10,9 @@ class LookHarder(val site: String) {
 
     val tried = mutableSetOf<Step>()
 
+    /** Whether the next try switches tracking protection off, which the user is told before. */
+    fun unprotectsNext(canUnprotect: Boolean) = canUnprotect && Step.PROTECTION !in tried
+
     /**
      * The next try. [canUnprotect] when tracking protection is on and can be switched off here,
      * [player] is the address of the player that the page shows in a frame of its own, or null, and [canAsk] whether yt-dlp may be asked.

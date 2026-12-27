@@ -53,15 +53,16 @@ object PhoneVideos {
         else -> Access.NONE
     }
 
-    fun load(done: (List<Clip>) -> Unit) = worker.also {
+    /** [done] gets null when the phone did not hand its videos over, which is not the same as having none. */
+    fun load(done: (List<Clip>?) -> Unit) = worker.also {
         // A picture that could not be made the last time, such as of a video that was still being written, is tried again.
         missing.clear()
     }.execute {
-        val list = runCatching { read() }.getOrDefault(emptyList())
+        val list = runCatching { read() }.getOrNull()
         main.post { done(list) }
     }
 
-    private fun read(): List<Clip> {
+    private fun read(): List<Clip>? {
         val place = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
         val columns = arrayOf(MediaStore.Video.Media._ID, MediaStore.Video.Media.DISPLAY_NAME, MediaStore.Video.Media.BUCKET_DISPLAY_NAME, MediaStore.Video.Media.DURATION,
             MediaStore.Video.Media.SIZE, MediaStore.Video.Media.DATE_ADDED, MediaStore.Video.Media.WIDTH, MediaStore.Video.Media.HEIGHT, MediaStore.Video.Media.MIME_TYPE, MediaStore.Video.Media.RELATIVE_PATH,
@@ -78,7 +79,7 @@ object PhoneVideos {
                     add(Clip(ContentUris.withAppendedId(place, row.getLong(0)), title, row.getString(2).orEmpty(), row.getLong(3), row.getLong(4), row.getLong(5) * 1000, lines, row.getString(8).orEmpty(), row.getString(9).orEmpty(), isTall && lines > 0))
                 }
             }
-        }.orEmpty()
+        }
     }
 
     /** The name that the file has, with its ending, or null when Android does not say. */

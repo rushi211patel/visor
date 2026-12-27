@@ -217,7 +217,8 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
 
     private fun fillSites(sites: List<Memory.Visit>) {
         val screen = minOf(view.root.resources.configuration.screenWidthDp, WIDEST)
-        val inLine = if (screen >= 576) 8 else 5
+        // With large text on a small phone, four in a line leave the names room.
+        val inLine = if (screen >= 576) 8 else if (view.root.resources.configuration.isNarrow) 4 else 5
         // A website's picture may arrive later than the screen.
         val next = Triple(sites, inLine, sites.map { SiteIcons.of(it.url) })
         if (shownSites == next) return

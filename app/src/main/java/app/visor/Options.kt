@@ -3,7 +3,6 @@ package app.visor
 import android.app.Activity
 import android.content.res.Configuration
 import android.graphics.Typeface
-import android.text.style.ImageSpan
 import android.text.style.RelativeSizeSpan
 import android.text.style.StyleSpan
 import android.view.ViewGroup
@@ -42,20 +41,29 @@ class Options(private val activity: Activity, private val videos: List<Video>, p
         val view = OptionsBinding.inflate(activity.layoutInflater)
         val names = video.languages.map(::languageName).distinct()
         var height = ORIGINAL
+        // Only a quality that was tapped is saved. Without one, saving goes by the settings.
+        var picked: Int? = null
+        fun nameSave() {
+            if (video.live) return
+            val label = view.save.getChildAt(0) as TextView
+            val to = savedHeight(video.offered, picked, video.usual(Memory.downloadHeight))
+            label.text = if (to == null) activity.getString(R.string.save) else activity.getString(R.string.save_quality, to)
+        }
         val chosen = names.toMutableSet()
 
         val heights = video.offered.distinct().sortedDescending()
         view.qualityTitle.isVisible = heights.size > 1
         if (heights.size > 1) {
             // The original is the highest one. "Auto" is for slow connections, and saves in the quality from the settings. Only a stream has it.
-            val picks = listOf(ORIGINAL) + heights.drop(1) + if (video.kind == "file") emptyList() else listOf(AUTO)
+            // Where the highest one is more than the phone plays, each goes by its height, and the best that does play is marked.
+            val picks = (if (video.most > 0) heights else listOf(ORIGINAL) + heights.drop(1)) + if (video.kind == "file") emptyList() else listOf(AUTO)
             val details = picks.associateWith { pick -> listOfNotNull(if (pick == ORIGINAL) "${heights.first()}p" else null, video.sizeIn(pick).takeIf { it > 0 && pick != AUTO }?.let { (if (video.kind == "file") "" else "≈ ") + readableSize(it) }).joinToString(" · ") }
             val buttons = mutableListOf<Pair<Int, TextView>>()
-            fun mark() = buttons.forEach { (pick, button) -> button.isActivated = pick == height; button.isSelected = pick == height }
+            fun mark() = buttons.forEach { (pick, button) -> button.isActivated = pick == video.usual(height); button.isSelected = pick == video.usual(height) }
             grid(view.quality, picks, { nameAndDetail(qualityName(it), details.getValue(it)) }) { pick, button ->
                 buttons += pick to button
                 button.contentDescription = listOf(qualityName(pick), details.getValue(pick).replace(" · ", ", ").replace("≈", "about")).filter { it.isNotEmpty() }.joinToString(", ")
-                button.setOnClickListener { height = pick; mark() }
+                button.setOnClickListener { height = pick; picked = pick; mark(); nameSave() }
             }
             mark()
             // The second line needs a little more room.
@@ -63,7 +71,7 @@ class Options(private val activity: Activity, private val videos: List<Video>, p
         }
         view.languagesTitle.isVisible = names.size > 1
         if (names.size > 1) grid(view.languages, names, { it }, mostInLine = 3) { name, button ->
-            fun mark() { val isOn = name in chosen; button.isActivated = isOn; button.text = if (isOn) checked(name) else name; button.contentDescription = name + if (isOn) ", on" else ", off" }
+            fun mark() { val isOn = name in chosen; button.isActivated = isOn; button.text = name; button.contentDescription = name + if (isOn) ", on" else ", off" }
             mark()
             button.setOnClickListener {
                 // At least one language stays on.
@@ -84,7 +92,8 @@ class Options(private val activity: Activity, private val videos: List<Video>, p
         sheet.addAbove(view.root)
         fun wish() = Wish(height, if (chosen.size == names.size) emptySet() else chosen.toSet())
         view.play.setOnClickListener { sheet.close(); play(video, wish()) }
-        view.save.setOnClickListener { sheet.close(); save(video, wish()) }
+        view.save.setOnClickListener { sheet.close(); save(video, Wish(picked, wish().languages)) }
+        nameSave()
         // A live stream is recorded in place of being saved.
         view.save.isVisible = !video.live || video.kind == "hls"
         if (video.live) (view.save.getChildAt(0) as TextView).run {
@@ -104,6 +113,13 @@ class Options(private val activity: Activity, private val videos: List<Video>, p
     }
 
     companion object {
+        /** The quality that "Save" gets, to stand on its button. Null where the video has only one. */
+        fun savedHeight(offered: List<Int>, picked: Int?, setting: Int): Int? {
+            val heights = offered.distinct().sortedDescending()
+            val wanted = picked?.takeIf { it != AUTO } ?: setting
+            return if (heights.size < 2) null else heights.firstOrNull { wanted <= 0 || it <= wanted } ?: heights.last()
+        }
+
         fun qualityName(height: Int) = when (height) { ORIGINAL -> "Original"; AUTO -> "Auto"; else -> "${height}p" }
     }
 
@@ -111,12 +127,6 @@ class Options(private val activity: Activity, private val videos: List<Video>, p
     private fun nameAndDetail(name: String, detail: String): CharSequence = if (detail.isEmpty()) name else buildSpannedString {
         append(name).append("\n")
         inSpans(RelativeSizeSpan(0.84f), StyleSpan(Typeface.NORMAL)) { append(detail) }
-    }
-
-    private fun checked(name: String) = buildSpannedString {
-        val check = activity.getDrawable(R.drawable.ic_check)!!.mutate().apply { setTint(activity.getColor(R.color.on_accent)); val size = (20 * activity.resources.displayMetrics.density).toInt(); setBounds(0, 0, size, size) }
-        inSpans(ImageSpan(check, ImageSpan.ALIGN_CENTER)) { append(" ") }
-        append(" ").append(name)
     }
 
     /** Even lines: four buttons in one or two lines, five in a line of three and one of two. With large text, no more than three in a line. */

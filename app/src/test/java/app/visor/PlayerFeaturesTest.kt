@@ -103,11 +103,11 @@ class PlayerFeaturesTest {
     @Test fun `a long name is shown in full by a tap on it`() {
         val screen = watch(items(video("One")).first())
         val title = screen.on<TextView>(R.id.title)
-        val lines = title.maxLines
         title.performClick()
-        assertEquals(4, title.maxLines)
-        title.performClick()
-        assertEquals(lines, title.maxLines)
+        shadowOf(Looper.getMainLooper()).idle()
+        // A sheet of its own, where a name of any length has room. The film's top line stays one line.
+        assertEquals("One", ShadowDialog.getLatestDialog().window!!.decorView.findViewById<TextView>(R.id.note).text.toString())
+        assertEquals(1, title.maxLines)
         screen.close()
     }
 

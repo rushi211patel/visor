@@ -32,6 +32,7 @@ class PlaybackService : MediaSessionService() {
     /** Visor was swiped away. */
     override fun onTaskRemoved(rootIntent: Intent?) {
         current?.player?.pause()
+        Listening.stop()
         stopSelf()
     }
 
@@ -69,6 +70,8 @@ class PlaybackService : MediaSessionService() {
             if (current !== session) return
             current = null
             service?.stopSelf()
+            // It is on its way out. A player that opens now starts a new one, and does not join this one.
+            service = null
         }
     }
 }

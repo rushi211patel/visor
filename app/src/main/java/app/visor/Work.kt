@@ -96,7 +96,7 @@ class WorkService : Service() {
         val builder = Notification.Builder(this, DOWNLOAD_CHANNEL).setSmallIcon(R.drawable.notification).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(Downloads.openList())
             .setContentTitle(if (task == null) getString(R.string.saving) else if (task.isCopy) "Copying to your phone" else "Downloading a file")
             // Notifications can be read by whoever holds the phone.
-            .setContentText(task?.let { listOfNotNull(if (it.isPrivate) "Private video" else it.title, "and $others more".takeIf { others > 0 }).joinToString(" ") })
+            .setContentText(task?.let { listOfNotNull(if (!it.isPrivate) it.title else if (it.isCopy) "Private video" else "Private file", "and $others more".takeIf { others > 0 }).joinToString(" ") })
         if (task != null) {
             builder.setProgress(100, maxOf(task.percent, 0), task.percent < 0)
             val cancel = PendingIntent.getService(this, 0, Intent(this, WorkService::class.java).setAction(CANCEL).putExtra(KEY, task.key), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

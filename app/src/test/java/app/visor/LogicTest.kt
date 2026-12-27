@@ -20,6 +20,27 @@ import org.robolectric.annotation.SQLiteMode
 class LogicTest {
     @org.junit.Before fun forget() { Memory.clear() }
 
+    @Test fun `licence lines run on, while headings, rules and blank lines stay`() {
+        val full = "The GNU General Public License is a free, copyleft license for"
+        val rule = "-".repeat(59)
+        assertEquals("Preamble\n\n$full software.\n\n$rule\nDEFINITIONS", reflow("  Preamble\r\n\r\n  $full\r\nsoftware.\r\n\r\n$rule\r\nDEFINITIONS"))
+    }
+
+    @Test fun `a jump by hand may land a little aside, never further than a third of the way`() {
+        assertEquals(3_000L, seekLeeway(10_000))
+        assertEquals(1_500L, seekLeeway(5_000))
+        assertEquals(3_000L, seekLeeway(90_000))
+        assertEquals(300L, seekLeeway(1_000))
+        assertEquals(0L, seekLeeway(0))
+    }
+
+    @Test fun `only pictures beyond 1440p are too large to decode without the video chip`() {
+        assertFalse(isTooLargeForSoftware(2560, 1440))
+        assertFalse(isTooLargeForSoftware(1080, 1920))
+        assertTrue(isTooLargeForSoftware(3840, 2160))
+        assertTrue(isTooLargeForSoftware(7680, 4320))
+    }
+
     @Test fun `addresses open and everything else is searched`() {
         assertEquals("https://archive.org", Address.read("archive.org").url)
         assertEquals("https://www.mxplayer.in/shows?a=1", Address.read(" www.mxplayer.in/shows?a=1 ").url)
@@ -175,7 +196,7 @@ class LogicTest {
         assertEquals("Birthday", pick(order = PhoneVideos.Order.LONGEST).first())
         assertEquals("birds", pick(order = PhoneVideos.Order.LARGEST).first())
         assertEquals(listOf("Movies", "Camera"), PhoneVideos.folders(clips))
-        assertEquals("1080p · 1 MB · Camera", clip("x").describe())
+        assertEquals("1080p · 1\u00a0MB · Camera", clip("x").describe())
         assertEquals("Holiday_2026", PhoneVideos.title("Holiday_2026.mp4"))
         assertEquals("PXL_20240714_114317262.TS", PhoneVideos.title("PXL_20240714_114317262.TS.mp4"))
         assertEquals("Mr. Bean", PhoneVideos.title("Mr. Bean"))
@@ -291,7 +312,7 @@ class LogicTest {
     @Test fun `videos are described in plain words`() {
         val stream = Video("https://a.example/x.m3u8", "hls", heights = listOf(1080, 720), languages = listOf("hi", "en"))
         assertEquals("Up to 1080p · Hindi, English", stream.describe())
-        assertEquals("MP4 · 120 MB", Video("https://a.example/x", "file", "video/mp4", 120_400_000).describe())
+        assertEquals("MP4 · 120\u00a0MB", Video("https://a.example/x", "file", "video/mp4", 120_400_000).describe())
         assertEquals("MKV", Video("https://a.example/x.mkv?t=1", "file", "application/octet-stream").describe())
         assertEquals("Live", Video("https://a.example/x.m3u8", "hls", live = true).describe())
     }
@@ -318,11 +339,11 @@ class LogicTest {
         assertEquals("https://b.example/1080.mp4" to 300_000_000L, files.inQuality(ORIGINAL).run { url to size })
         assertEquals("https://a.example/720.mp4", files.inQuality(900).url)
         assertEquals("https://a.example/360.mp4", files.inQuality(144).url)
-        assertEquals("Up to 1080p · MP4 · 300 MB", files.describe())
-        assertEquals("720p · MP4 · 120 MB", files.inQuality(720).copy(type = "video/mp4").describe())
+        assertEquals("Up to 1080p · MP4 · 300\u00a0MB", files.describe())
+        assertEquals("720p · MP4 · 120\u00a0MB", files.inQuality(720).copy(type = "video/mp4").describe())
         val stream = Video("https://a.example/x.m3u8", "hls", heights = listOf(1080, 720), rates = listOf(8_000_000, 4_000_000), duration = 600_000)
         assertEquals(600_000_000L to 300_000_000L, stream.sizeIn(ORIGINAL) to stream.sizeIn(720))
-        assertEquals("Up to 1080p · about 600 MB", stream.describe())
+        assertEquals("Up to 1080p · about 600\u00a0MB", stream.describe())
         assertEquals(0L, stream.copy(duration = 0).sizeIn(ORIGINAL))
         assertEquals(720, Downloads.lowerThan(stream.copy(height = 1080)))
         assertEquals(720, Downloads.lowerThan(stream))
@@ -345,7 +366,7 @@ class LogicTest {
         pace.add(1000, 3_000_000, 1f)
         assertNull(pace.describe())
         for (second in 2..10) pace.add(second * 1000L, second * 3_000_000L, second.toFloat())
-        assertEquals("3.0 MB/s, about 2 min left", pace.describe())
+        assertEquals("3.0\u00a0MB/\u2060s, about 2 min left", pace.describe())
         for (second in 11..20) pace.add(second * 1000L, 30_000_000, 10f)
         assertEquals("waiting for the website", pace.describe())
         // A pause begins anew.
@@ -423,9 +444,9 @@ class LogicTest {
         // All that was there before is reported at once.
         pace.add(3000, 40_000_000, 40f)
         for (second in 4..6) pace.add(second * 1000L, 40_000_000 + (second - 3) * 1_000_000L, 40f + (second - 3))
-        assertEquals("1.0 MB/s", pace.describe())
+        assertEquals("1.0\u00a0MB/\u2060s", pace.describe())
         for (second in 7..10) pace.add(second * 1000L, 40_000_000 + (second - 3) * 1_000_000L, 40f + (second - 3))
-        assertEquals("1.0 MB/s, about 1 min left", pace.describe())
+        assertEquals("1.0\u00a0MB/\u2060s, about 1 min left", pace.describe())
     }
 
     @Test fun `a name of the user's own stays with its saved video`() {
@@ -493,6 +514,7 @@ class LogicTest {
 
     @Test fun `looking harder tries one thing after another, and each only once`() {
         val search = LookHarder("a.example")
+        assertTrue("It is said before protection is switched off", search.unprotectsNext(true) && !search.unprotectsNext(false))
         assertEquals(LookHarder.Step.PROTECTION, search.next(canUnprotect = true, isDesktop = false, player = "https://p.example/e"))
         // The protection still counts as on until the page has loaded again. It is not switched twice.
         assertEquals(LookHarder.Step.DESKTOP, search.next(canUnprotect = true, isDesktop = false, player = null))
@@ -508,6 +530,28 @@ class LogicTest {
         tell("""{"event":"player","tab":66,"url":"https://p.example/e/1"}""")
         assertEquals("https://p.example/e/1", Found.player(66))
         Found.forget(66)
+    }
+
+    @Test fun `Original stops at what the phone can play, and a larger quality is had by naming it`() {
+        fun picture(height: Int, width: Int, size: Long, codec: String = "av01.0.17M") = org.json.JSONObject().put("url", "https://r1.example/v$height").put("protocol", "https").put("ext", "mp4")
+            .put("vcodec", codec).put("acodec", "none").put("width", width).put("height", height).put("size", size)
+        val sound = org.json.JSONObject().put("url", "https://r1.example/a").put("protocol", "https").put("ext", "webm").put("vcodec", "none").put("acodec", "opus").put("size", 10_000_000)
+        fun read(vararg formats: org.json.JSONObject) = (Extractor.read(org.json.JSONObject().put("title", "Song").put("duration", 200).put("formats", org.json.JSONArray(formats.toList() + sound)), "https://youtu.be/1") as Extractor.Answer.Film).video
+        // No video chip on the computer that tests, so 8K counts as too large, and 4K never does.
+        val film = read(picture(4320, 7680, 911_000_000), picture(2160, 3840, 884_000_000), picture(1080, 1920, 186_000_000))
+        assertEquals(listOf(4320, 2160, 1080), film.offered)
+        assertEquals(2160, film.most)
+        assertEquals("https://r1.example/v2160" to 2160, film.inQuality(ORIGINAL).let { it.url to it.height })
+        assertEquals("https://r1.example/v4320", film.inQuality(4320).url)
+        assertEquals(894_000_000L to 921_000_000L, film.sizeIn(ORIGINAL) to film.sizeIn(4320))
+        assertEquals("Up to 2160p · MP4 · 894\u00a0MB", film.describe())
+        assertEquals(2160, Options.savedHeight(film.offered, null, film.usual(ORIGINAL)))
+        assertEquals(4320, Options.savedHeight(film.offered, 4320, film.usual(ORIGINAL)))
+        assertEquals(2160, Video.from(film.toBytes()).most)
+        // An upright 4K video is 3840 lines high and no larger than any other 4K one.
+        assertEquals(0, read(picture(3840, 2160, 5), picture(1920, 1080, 3)).most)
+        // Where nothing smaller is to be had, the large one stays.
+        assertEquals(0, read(picture(4320, 7680, 911_000_000)).most)
     }
 
     @Test fun `what yt-dlp says becomes one video with the best picture and sound`() {
@@ -736,5 +780,64 @@ class LogicTest {
         tell("""{"event":"frame","tab":7,"frame":3}""")
         assertEquals(0, Found.of(7).size)
         Found.forget(7)
+    }
+
+    @Test fun `a video is named after its page's address where that says which it is`() {
+        val file = "https://v.example/video-files/7100983/7100983-uhd.mp4"
+        assertEquals("Close up shot of a camera", Found.nameInAddress("https://s.example/video/close-up-shot-of-a-camera-7100983/?a=1", file))
+        assertEquals(null, Found.nameInAddress("https://s.example/video/close-up-shot-of-a-camera-19023512/", file))
+        assertEquals(null, Found.nameInAddress("https://s.example/video/camera-7100983/", file))
+        assertEquals(null, Found.nameInAddress("https://s.example/video/7100983/comments", file))
+    }
+
+    @Test fun `a page that moved on gives its open video its own name and no earlier picture`() {
+        val file = "https://v.example/7100983/7100983-hd.mp4"
+        tell("""{"event":"page","tab":92,"url":"https://s.example/search/good/"}""")
+        tell("""{"event":"poster","tab":92,"frames":["0"],"url":"https://v.example/55555555/still.jpg"}""")
+        tell("""{"event":"video","tab":92,"url":"$file","kind":"file","type":"video/mp4","size":9000000}""")
+        assertEquals("https://v.example/55555555/still.jpg", Found.of(92).first().poster)
+        assertEquals(null, Found.nameOpen(92, file))
+        tell("""{"event":"page","tab":92,"url":"https://s.example/video/a-woman-who-signs-7100983/","isSame":true}""")
+        // Also while it is the only video that was found.
+        assertEquals("", Found.of(92).first().poster)
+        assertEquals("A woman who signs", Found.nameOpen(92, file))
+        Found.forget(92)
+    }
+
+    @Test fun `of the videos that a page has gathered, the one that its address names comes first`() {
+        fun video(id: Int, size: Long) = tell("""{"event":"video","tab":91,"url":"https://v.example/$id/$id-hd.mp4","kind":"file","type":"video/mp4","size":$size}""")
+        fun open(address: String) = tell("""{"event":"page","tab":91,"url":"$address","isSame":true}""")
+        fun order() = Found.of(91).map { it.url.substringAfterLast('/').substringBefore('-') }
+        tell("""{"event":"page","tab":91,"url":"https://s.example/videos/"}""")
+        video(7100983, 29_000_000); video(19023512, 236_000_000); video(38609497, 40_000_000)
+        assertEquals("No number, the largest first", listOf("19023512", "38609497", "7100983"), order())
+        open("https://s.example/video/a-camera-7100983/")
+        assertEquals(listOf("7100983", "19023512", "38609497"), order())
+        open("https://s.example/video/a-candle-38609497/?autoplay=1")
+        assertEquals(listOf("38609497", "19023512", "7100983"), order())
+        // A part of another number is not this one, and a year or a page of results is none.
+        open("https://s.example/2026/video/902351/")
+        assertEquals(listOf("19023512", "38609497", "7100983"), order())
+        Found.forget(91)
+    }
+
+    @Test fun `what a page's player says of a video's shape is kept`() {
+        tell("""{"event":"page","tab":94,"url":"https://s.example/a"}""")
+        tell("""{"event":"video","tab":94,"url":"https://v.example/a.mp4","kind":"file","type":"video/mp4","size":1000000}""")
+        assertFalse(Found.of(94).single().isTall)
+        tell("""{"event":"about","tab":94,"url":"https://v.example/a.mp4","duration":3000,"height":1920,"isTall":true}""")
+        assertTrue(Found.of(94).single().isTall)
+        Found.forget(94)
+    }
+
+    @Test fun `the one picture of a list of videos is given to none of them`() {
+        fun video(id: Int) = tell("""{"event":"video","tab":93,"url":"https://v.example/$id/$id-hd.mp4","kind":"file","type":"video/mp4","size":1000000}""")
+        tell("""{"event":"page","tab":93,"url":"https://s.example/videos/"}""")
+        tell("""{"event":"poster","tab":93,"frames":["0"],"url":"https://s.example/first.jpg"}""")
+        video(1)
+        assertEquals("One video: the picture is its own", "https://s.example/first.jpg", Found.of(93).single().poster)
+        video(2)
+        assertEquals(listOf("", ""), Found.of(93).map { it.poster })
+        Found.forget(93)
     }
 }

@@ -77,6 +77,13 @@ class PlayerTest {
         Memory.setTall(item.place, true)
         assertEquals("It stood upright last time", ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, way(item))
         Memory.setTall(item.place, false)
+        assertEquals("It was wide last time, whatever the page says", ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, way(PlayerActivity.Item(video.copy(isTall = true), null)))
+        val other = video.copy(url = "https://a.example/other.mp4", page = "https://a.example/other")
+        assertEquals("The page's player says it", ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, way(PlayerActivity.Item(other.copy(isTall = true), null)))
+        fun picture(width: Int, height: Int) = "https://a.example/$width-$height.jpg".also { Posters.put(it, android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)) }
+        assertEquals("A tall picture", ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, way(PlayerActivity.Item(other.copy(poster = picture(9, 16)), null)))
+        assertEquals("A square one says nothing", ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, way(PlayerActivity.Item(other.copy(poster = picture(10, 10)), null)))
+        assertTrue(Video.from(other.copy(isTall = true).toBytes()).isTall)
         assertEquals("Sound has no shape", ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, way(PlayerActivity.Item(video.copy(type = "audio/mpeg"), null)))
     }
 

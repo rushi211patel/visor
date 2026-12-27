@@ -201,6 +201,8 @@ class NewThingsTest {
         // As the list of downloads gives them: the newest first.
         saved.fill(listOf(ready("Part 10", 100, 30_000), ready("alpha", 300, 10_000), ready("Part 2", 200, 20_000)))
         assertTrue(view.find.isVisible && view.sort.isVisible)
+        shadowOf(activity.mainLooper).idle()
+        assertEquals("Alone in the list, no heading repeats the tab", 3, view.saved.adapter!!.itemCount)
         view.sort.performClick()
         shadowOf(activity.mainLooper).idle()
         ShadowDialog.getLatestDialog().let { sheet ->

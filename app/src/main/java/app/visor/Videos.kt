@@ -54,6 +54,7 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
     private var clips: List<Clip> = emptyList()
     private var shown: List<Clip> = emptyList()
     private var isLoaded = false
+    private var isFailed = false
     private var isStarted = false
     /** Videos of the phone that are picked. The saved list keeps its own. */
     private val clipsPicked = Picked { items.notifyItemRangeChanged(0, items.itemCount, Unit); lay() }
@@ -104,6 +105,7 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
     init {
         view.heading.text = activity.headline(activity.getString(R.string.your), activity.getString(R.string.videos_word))
         view.phone.layoutManager = grid
+        onNewWidth(view.phone) { grid.spanCount = columns(view.phone) }
         view.phone.itemAnimator = null
         view.phone.adapter = items
         saved.onEmpty = ::lay
@@ -124,7 +126,7 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
         }
         view.partSaved.setOnClickListener { switchTo(false) }
         view.partPhone.setOnClickListener { switchTo(true) }
-        view.askYes.setOnClickListener { ask() }
+        view.askYes.setOnClickListener { if (isFailed) load() else ask() }
         view.askFile.setOnClickListener { openFile() }
         view.sort.setOnClickListener { chooseOrder() }
         view.find.setOnClickListener { showSearch(!view.search.root.isVisible) }
@@ -139,6 +141,15 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
     }
 
     fun start() { isStarted = true; saved.show = show; switchTo(isPhone) }
+    /** The saved list with nothing left out, so that what was just saved is in sight. */
+    fun reveal() {
+        show = Library.Show.ALL
+        saved.show = show
+        folder = null
+        showSearch(false)
+        if (isStarted) { switchTo(false); fill(fromTop = true) } else isPhone = false
+    }
+
     fun stop() {
         isStarted = false; clipsPicked.clear(); saved.picked.clear(); saved.stop()
         // Visor was left and has locked: nothing private may still be drawn when it comes back.
@@ -177,7 +188,8 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
         view.free.isVisible = !isPhone || hasClips
         fun found(count: Int, size: Long) = "${videosWord(count)} · ${readableSize(size)}"
         view.free.text = when {
-            isPhone -> if (shown.isEmpty()) "No videos found" else found(shown.size, shown.sumOf { it.size })
+            // The whole list is counted on its tab already.
+            isPhone -> if (shown.isEmpty()) "No videos found" else if (shown.size == clips.size) readableSize(shown.sumOf { it.size }) else found(shown.size, shown.sumOf { it.size })
             saved.isNothingFound -> "No videos found"
             saved.query.isNotBlank() && saved.shown.isNotEmpty() -> found(saved.shown.size, saved.shown.sumOf { it.bytesDownloaded })
             else -> listOfNotNull(saved.bytes.takeIf { it > 0 }?.let { "${readableSize(it)} used" }, readableSize(Downloads.freeSpace).replace(Regex("""\.\d"""), "") + " free").joinToString(" · ")
@@ -196,7 +208,7 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
             // Android has a bin for videos from version 11.
             row.delete.isVisible = !isPhone || Build.VERSION.SDK_INT >= 30
             // The button says what it is about to do, before it is tapped.
-            row.deleteLabel.text = "Delete ${videosWord(picked.size)}"
+            row.deleteLabel.text = if (isPhone) "Move ${videosWord(picked.size)} to the bin" else "Delete ${videosWord(picked.size)}"
             row.delete.contentDescription = row.deleteLabel.text
         }
         if (picking != wasPicking) {
@@ -223,12 +235,16 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
         if (access == PhoneVideos.Access.NONE) {
             view.askTitle.text = "Watch your own videos here"
             view.askDetail.text = Privacy.asking()
+        } else if (isFailed) {
+            view.askTitle.text = "Could not load your videos"
+            view.askDetail.text = "Your videos are still on your phone."
         } else {
             view.askTitle.text = "No videos yet"
             view.askDetail.text = if (access == PhoneVideos.Access.SOME) "You have not picked any videos for Visor." else "Videos from your camera, chats and downloads appear here."
         }
-        view.askYes.isVisible = access != PhoneVideos.Access.ALL
-        view.askYes.setText(if (access == PhoneVideos.Access.SOME) R.string.pick_more else R.string.show_mine)
+        val isRetry = isFailed && access != PhoneVideos.Access.NONE
+        view.askYes.isVisible = isRetry || access != PhoneVideos.Access.ALL
+        view.askYes.setText(if (isRetry) R.string.retry else if (access == PhoneVideos.Access.SOME) R.string.pick_more else R.string.show_mine)
     }
 
     // What Android lets Visor see
@@ -259,7 +275,10 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
         PhoneVideos.load { list -> if (!activity.isDestroyed) show(list) }
     }
 
-    fun show(list: List<Clip>) {
+    fun show(list: List<Clip>?) {
+        isFailed = list == null
+        // What was listed before stays, when a later reading fails.
+        if (list == null) { isLoaded = true; return lay() }
         clips = list
         isLoaded = true
         // A film that was watched before is listed under Home by the same name, also after it was renamed elsewhere.
@@ -336,7 +355,7 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
 
     /** [fromTop] after a new order, folder or search: what is first now has to be seen. The list moves once it has been put in order. */
     private fun fill(fromTop: Boolean = false) {
-        grid.spanCount = columns(activity.resources.configuration.screenWidthDp)
+        grid.spanCount = columns(view.phone)
         val typed = view.search.text.text.toString()
         shown = PhoneVideos.pick(clips, folder, if (isPhone) typed else "", Memory.order).filter { Library.shows(show, it.key) }
         if (Memory.isReversed) shown = shown.asReversed()
@@ -396,7 +415,6 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
         list()
     }
 
-    private fun columns(width: Int) = if (Memory.isGrid) (width / 170).coerceAtLeast(2) else (width / 360).coerceAtLeast(1)
 
     // One video
 
@@ -412,8 +430,11 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
         PlayerActivity.open(activity, itemFor(activity, uri) ?: return tell("This list holds no web addresses that Visor can play."))
     }
 
+    /** Null where the phone does not know when a video came, in place of the first day of 1970. */
+    private fun addedOn(clip: Clip) = clip.added.takeIf { it > 0 }?.let { DateFormat.getMediumDateFormat(activity).format(Date(it)) }
+
     private fun more(clip: Clip) {
-        val sheet = Sheet(activity, clip.title, listOf(clip.describe(), DateFormat.getMediumDateFormat(activity).format(Date(clip.added))).joinToString(" · ")).setPicture(PhoneVideos.still(clip.uri))
+        val sheet = Sheet(activity, clip.title, listOfNotNull(clip.describe(), addedOn(clip)).filter { it.isNotEmpty() }.joinToString(" · ")).setPicture(PhoneVideos.still(clip.uri))
         sheet.show(listOfNotNull(
             Row("Play", icon = R.drawable.ic_play, onClick = { sheet.close(); play(clip) }),
             if (Memory.position(clip.key) > 0) Row("Start over", icon = R.drawable.ic_reload, onClick = { sheet.close(); Memory.setPosition(clip.key, 0); play(clip) }) else null,
@@ -494,7 +515,7 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
         "Size" to clip.size.takeIf { it > 0 }?.let(::readableSize),
         "Quality" to clip.height.takeIf { it > 0 }?.let { "${it}p" },
         "Format" to formatName(clip.type),
-        "Added on" to DateFormat.getMediumDateFormat(activity).format(Date(clip.added)),
+        "Added on" to addedOn(clip),
         "Folder" to clip.folder,
     )
 
@@ -531,7 +552,9 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
             PhoneVideos.paint(clip.uri, picture)
             title.text = clip.title
             // A card of the grid is narrow, and the folder is named in the line above the videos.
-            detail.text = if (Memory.isGrid) listOfNotNull(if (clip.height > 0) "${clip.height}p" else null, if (clip.size > 0) readableSize(clip.size) else null).joinToString(" · ") else clip.describe()
+            detail.text = if (Memory.isGrid) listOfNotNull(if (clip.height > 0) "${clip.height}p" else null, if (clip.size > 0) readableSize(clip.size) else null).joinToString(" · ")
+                // In one folder, every line would end with the same name.
+                else (if (folder == null) clip else clip.copy(folder = "")).describe()
             detail.signs(activity.getColor(R.color.soft), isPrivate = false, isFavourite = Memory.isFavourite(clip.key))
             length?.text = android.text.format.DateUtils.formatElapsedTime(clip.length / 1000).removePrefix("0")
             length?.isVisible = clip.length > 0
@@ -576,4 +599,19 @@ class OpenActivity : android.app.Activity() {
         }
         finish()
     }
+}
+
+/**
+ * How many videos stand side by side in [list]. It goes by the room that the list really has: the settings of the screen
+ * can still say sideways for a moment after the player has been left.
+ */
+fun columns(list: View): Int {
+    val width = list.width.takeIf { it > 0 }?.let { (it / list.resources.displayMetrics.density).toInt() } ?: list.resources.configuration.screenWidthDp
+    return if (Memory.isGrid) (width / 170).coerceAtLeast(2) else (width / 360).coerceAtLeast(1)
+}
+
+/** Does [then] once [list] has another width than before, as when the phone is turned. */
+fun onNewWidth(list: View, then: () -> Unit) = list.addOnLayoutChangeListener { _, left, _, right, _, wasLeft, _, wasRight, _ ->
+    // Not in the middle of the layout that tells of it.
+    if (right - left != wasRight - wasLeft) list.post(then)
 }

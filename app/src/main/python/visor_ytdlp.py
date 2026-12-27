@@ -54,6 +54,9 @@ def for_sandbox(script):
     """The sealed engine hands back the value of the last expression, so what would be printed is collected.
     The prepared player that comes back with the answers is large and not needed again."""
     return ('var __said = [];\n'
+            # Android's sealed engine is the bare language. The solver copies names and short texts of the script it reads with
+            # this function of browsers, and without it YouTube hands over only links of which some stop after the beginning.
+            'globalThis.structuredClone ??= value => JSON.parse(JSON.stringify(value));\n'
             'var console = { log: (...words) => { __said.push(words.join(" ")) }, error() {}, warn() {}, info() {}, debug() {} };\n'
             + script +
             '\n;(() => { const out = JSON.parse(__said.join("\\n")); delete out.preprocessed_player; return JSON.stringify(out) })()')
@@ -153,6 +156,7 @@ def _format(item, jar):
         'vcodec': item.get('vcodec') or '',
         'acodec': item.get('acodec') or '',
         'height': item.get('height') or 0,
+        'width': item.get('width') or 0,
         'tbr': item.get('tbr') or item.get('abr') or 0,
         'size': item.get('filesize') or item.get('filesize_approx') or 0,
         'language': item.get('language') or '',

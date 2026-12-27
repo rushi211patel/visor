@@ -96,7 +96,7 @@ object Downloads {
             addListener(object : DownloadManager.Listener {
                 override fun onDownloadChanged(manager: DownloadManager, download: Download, finalException: Exception?) {
                     if (download.state == Download.STATE_FAILED) Memory.setTrouble(download.request.id, troubleOf(finalException))
-                    if (download.state == Download.STATE_COMPLETED) forgetSecrets(download)
+                    if (download.state == Download.STATE_COMPLETED) { forgetSecrets(download); Pictures.noteShape(download) }
                     announce(download)
                     planResume(manager)
                 }
@@ -221,10 +221,11 @@ object Downloads {
     }
 
     /** Whether [add] would bring nothing new, so that there is no mobile data to ask about. */
-    fun isHeld(from: Video, height: Int): Boolean = from.inQuality(height).let { heldAlready(it, known(it), height) != null }
+    fun isHeld(from: Video, height: Int): Boolean = from.inQuality(height).let { heldAlready(it, known(it), from.usual(height)) != null }
 
     /** Starts a download with a picture of at most [height], where [ORIGINAL] is the best there is. No [languages] means all of them. [done] receives a sentence for the user. */
-    fun add(from: Video, height: Int = Memory.downloadHeight, languages: Set<String> = emptySet(), waitsForWifi: Boolean = false, done: (String) -> Unit) {
+    fun add(from: Video, quality: Int = Memory.downloadHeight, languages: Set<String> = emptySet(), waitsForWifi: Boolean = false, done: (String) -> Unit) {
+        val height = from.usual(quality)
         val video = from.inQuality(height)
         val saving = if (waitsForWifi) SAVING_LATER else if (video.isPrivate) SAVING_PRIVATE else SAVING
         if (video.isProtected) return done("This video is protected, so it plays only on its own page.")

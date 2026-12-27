@@ -82,7 +82,7 @@ class History(private val activity: Activity, private val actions: Actions) {
     }
 
     private fun confirmEverything() {
-        val sheet = Sheet(activity, "Clear everything?", "Your tabs close, websites forget you, and Visor forgets what you watched and your Watch later list. This cannot be undone. Saved videos and bookmarks stay.")
+        val sheet = Sheet(activity, "Clear everything?", "Your tabs close and websites forget you. Visor forgets what you watched, your Watch later list, its list of downloaded files and which sites may play protected video. Saved videos, bookmarks and the files themselves stay. This cannot be undone.")
         sheet.show(listOf(Row("Clear everything", icon = R.drawable.ic_delete, onClick = { sheet.close(); actions.clearEverything() })))
     }
 

@@ -71,7 +71,7 @@ Both lists have a search, and "Sort and view" with four ways to sort (a second t
 - Turn the phone or tap the full screen button.
 - Double-tap the left or right side to skip, and tap again to go further. Slide sideways to find a place. Hold to play at double speed.
 - In full screen, slide up or down on the left for brightness and on the right for volume. Move two fingers apart to fill the screen.
-- Swipe up on the upright film for full screen, and down for the small window. In full screen, swipe down in the middle to go back, and up for the list.
+- Swipe up on the upright film for full screen, and down for the small window. In full screen, swipe down in the middle for the small window, and up for the list.
 - Speed goes from 0.25× to 3×.
 - "Audio" also has how it sounds (clear voices, more bass, louder, night) and the sound timing. "Subtitles" has their size, look and timing.
 - In full screen, only what is used all the time is on the film. The three dots have the rest: "Up next", shuffle, repeating a part, bookmarks and chapters.
@@ -83,6 +83,7 @@ Both lists have a search, and "Sort and view" with four ways to sort (a second t
 - Settings, under "Gestures and skipping", sets the skip length and switches each gesture off.
 - Sliding along the time bar shows a small picture of that moment, for saved videos and those on the phone. Online videos show none, as it would use data.
 - With the screen off, a video goes on as sound, with controls on the lock screen and among the notifications. Headphone buttons work too. Audio also goes on in other apps. The lock screen shows the video's name and picture; a private video shows only as "Private video". A switch in Settings turns this off.
+- "Listen" in the player's menu closes the picture and keeps the sound, with a small bar above the bottom of Visor: time left, pause and close. A tap on the bar opens the player again at the same place. Music that is left while it plays goes there by itself. Private videos never do.
 - The lock keeps the screen from reacting to touches.
 - A video that was stopped partway goes on from there, and "Start over" is offered for a moment. Settings can make it start at the beginning or ask instead. "Continue watching" always goes on.
 - Brightness and volume are there again for the next video, also over a video on a website. The speaker and headphones each keep their own volume, so a loud level never reaches the ears. Settings can switch this off.

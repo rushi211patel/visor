@@ -35,7 +35,7 @@ import kotlin.concurrent.thread
 object Export {
     private const val COPY = "copy-"
     private const val MEASURE_EVERY = 8_000_000L
-    const val CANCELLED = "Canceled. Nothing was kept."
+    const val CANCELLED = "Cancelled. Nothing was kept."
     private val main = Handler(Looper.getMainLooper())
     private val folder get() = App.context.externalCacheDir ?: App.context.cacheDir
 
