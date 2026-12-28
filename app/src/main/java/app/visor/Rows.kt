@@ -4,12 +4,13 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.app.Activity
 import android.app.Dialog
-import android.content.Context
-import android.content.res.ColorStateList
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
+import android.view.PixelCopy
+import android.content.Context
+import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.text.Layout
 import android.text.TextUtils
 import android.view.ContextThemeWrapper
@@ -18,6 +19,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.view.accessibility.AccessibilityManager
 import android.widget.TextView
@@ -302,6 +304,37 @@ class Sheet(private val activity: Activity, title: String, note: String = "", /*
         view.removed.postDelayed(withdraw, time.toLong())
     }
 
+    /** A picture of the page as it is now, for [done]. Null where the phone cannot give one. */
+    fun picture(done: (Bitmap?) -> Unit) {
+        val window = dialog.window!!
+        val width = window.decorView.width
+        val height = window.decorView.height
+        if (width <= 0 || height <= 0) return done(null)
+        val shot = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        PixelCopy.request(window, shot, { done(shot.takeIf { _ -> it == PixelCopy.SUCCESS }) }, Handler(Looper.getMainLooper()))
+    }
+
+    val scrolled get() = view.list.computeVerticalScrollOffset()
+
+    /** Whether the page slides in and out, or is simply there and gone. */
+    fun setSliding(on: Boolean) = dialog.window!!.setWindowAnimations(if (!on) 0 else if (isSide) R.style.SideMotion else R.style.SheetMotion)
+
+    /**
+     * For a page that was built anew in other colours, right after [show]: it is there at once, where it was scrolled to, with the
+     * [old] picture of it on top, which then fades away. [covered] hears when that picture is on the screen.
+     */
+    fun comeFrom(old: Bitmap, scrolledTo: Int, covered: () -> Unit) {
+        val page = dialog.window!!.decorView as ViewGroup
+        val cover = page.cover(old)
+        view.list.post {
+            view.list.scrollBy(0, scrolledTo)
+            cover.post {
+                covered()
+                cover.animate().alpha(0f).setStartDelay(60).setDuration(260).withEndAction { page.removeView(cover); setSliding(true) }
+            }
+        }
+    }
+
     fun setTitle(title: String) { view.title.text = title }
 
     fun setNote(note: String) {
@@ -390,4 +423,14 @@ class Sheet(private val activity: Activity, title: String, note: String = "", /*
     fun reveal(index: Int) { if (index > 0) view.list.post { view.list.scrollToPosition(index) } }
 
     fun close() = dialog.dismiss()
+}
+
+/** Lays [picture] over all of this view, from its upper left corner, until it is taken off again. */
+fun ViewGroup.cover(picture: Bitmap): View = ImageView(context).also {
+    it.setImageBitmap(picture)
+    it.scaleType = ImageView.ScaleType.MATRIX
+    it.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    // Nothing under it is tapped by mistake while it is there.
+    it.isClickable = true
+    addView(it, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 }

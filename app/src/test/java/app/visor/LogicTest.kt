@@ -823,6 +823,22 @@ class LogicTest {
         Found.forget(91)
     }
 
+    // A website of film clips plays the open one short, silent and round, which alone would make it a preview. It then had no card after two seconds.
+    @Test fun `a clip that the page's address names is no preview, and the others still are`() {
+        val open = "https://cdn.example/video/2026/12/20/397223_large.mp4"
+        val other = "https://cdn.example/video/2026/07/12/363550_small.mp4"
+        fun video(url: String) = tell("""{"event":"video","tab":95,"url":"$url","kind":"file","type":"video/mp4","size":4000000}""")
+        fun preview(url: String) = tell("""{"event":"about","tab":95,"url":"$url","duration":20000,"height":1080,"isPreview":true}""")
+        tell("""{"event":"page","tab":95,"url":"https://s.example/videos/beach-drone-397223/"}""")
+        video(open); video(other); preview(open); preview(other)
+        assertEquals(listOf(open), Found.of(95).map { it.url })
+        // On the list of them all, no address says which one is meant.
+        tell("""{"event":"page","tab":95,"url":"https://s.example/videos/"}""")
+        video(open); preview(open)
+        assertEquals(emptyList<Video>(), Found.of(95))
+        Found.forget(95)
+    }
+
     @Test fun `what a page's player says of a video's shape is kept`() {
         tell("""{"event":"page","tab":94,"url":"https://s.example/a"}""")
         tell("""{"event":"video","tab":94,"url":"https://v.example/a.mp4","kind":"file","type":"video/mp4","size":1000000}""")

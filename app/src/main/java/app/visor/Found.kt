@@ -191,7 +191,7 @@ object Found {
      */
     fun of(tab: Int): List<Video> {
         val page = pages[tab] ?: return emptyList()
-        val videos = page.entries.filter { !it.isPreview && !it.video.isProtected }.map { entry ->
+        val videos = page.entries.filter { counts(page, it) && !it.video.isProtected }.map { entry ->
             // Words from the frame of the video, or from the page around it.
             val words = page.words.values.filter { entry.frames.isEmpty() || it.frames.isEmpty() || it.frames.first() in entry.frames }.map { it.subtitle }
             val poster = entry.frames.firstNotNullOfOrNull(page.posters::get) ?: page.posters[0].orEmpty()
@@ -206,14 +206,22 @@ object Found {
     }
 
     /**
+     * A short clip without sound that goes round is decoration or a preview. Not so the one that the page's own address names:
+     * a website of film clips shows the open one exactly like that.
+     */
+    private fun counts(page: Page, entry: Entry) = !entry.isPreview || numberOf(page)?.containsMatchIn(entry.video.url) == true
+
+    /** The number that the page's address says is open, as 7100983 in ".../video/camera-7100983/", to be looked for in a video's address. */
+    private fun numberOf(page: Page) = NUMBER.findAll(page.url.substringAfter("://").substringAfter('/', "").substringBefore('?')).lastOrNull()?.let { Regex("(?<![0-9])${it.value}(?![0-9])") }
+
+    /**
      * A page that shows one video after another keeps the earlier ones. Where its address ends in a number that a video's
      * address has too, as ".../video/camera-7100983/" and ".../7100983-uhd.mp4", that video is the one that is open. It comes
      * first, and after the page has moved on it does not wear a picture that may belong to another. Where no address says
      * which is open and there are several files, the page's one picture is given to none of them.
      */
     private fun theOpenOne(page: Page, videos: List<Video>): List<Video> {
-        val number = NUMBER.findAll(page.url.substringAfter("://").substringAfter('/', "").substringBefore('?')).lastOrNull()?.value ?: return unshared(videos)
-        val itsOwn = Regex("(?<![0-9])$number(?![0-9])")
+        val itsOwn = numberOf(page) ?: return unshared(videos)
         val (open, others) = videos.partition { itsOwn.containsMatchIn(it.url) }
         if (open.isEmpty()) return unshared(videos)
         return open.map { if (!page.isMoved || itsOwn.containsMatchIn(it.poster)) it else it.copy(poster = "") } + others
@@ -304,7 +312,7 @@ object Found {
     /** Why there is nothing to play or save here, once the page has shown that it does have a video. */
     fun note(tab: Int): Note {
         val page = pages[tab] ?: return Note.NONE
-        return if (page.offered != null || page.entries.any { !it.isPreview && !it.video.isProtected }) Note.NONE else if (hasProtected(tab)) Note.PROTECTED else if (page.isUnknown) Note.UNKNOWN else Note.NONE
+        return if (page.offered != null || page.entries.any { counts(page, it) && !it.video.isProtected }) Note.NONE else if (hasProtected(tab)) Note.PROTECTED else if (page.isUnknown) Note.UNKNOWN else Note.NONE
     }
 
     fun hasProtected(tab: Int) = pages[tab]?.run { isLocked || entries.any { it.video.isProtected } } == true

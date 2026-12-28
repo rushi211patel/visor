@@ -115,10 +115,15 @@ object Pictures {
     }
 
     /** Removes the stills that nothing shows any more. [saved] are the numbers of the downloads. */
-    fun clearUnused(saved: List<String>) = clear(saved + saved.map { SHELF + it } + Memory.films.map { it.key } + Memory.later.map { Later.pictureKey(it.url) })
+    fun clearUnused(saved: List<String>) = clear(ofSaved(saved) + Memory.films.map { it.key } + Memory.later.map { Later.pictureKey(it.url) })
 
-    /** Leaves only the stills of the films in [kept]. */
-    fun clear(kept: Collection<String>) {
+    /** After everything was cleared, only the saved films stay, each with all of its pictures. */
+    fun clearAllBut(saved: List<String>) = clear(ofSaved(saved))
+
+    /** A saved film has the last picture that was watched and the one for its card. A film never opened has only the second. */
+    private fun ofSaved(saved: List<String>) = saved + saved.map { SHELF + it }
+
+    private fun clear(kept: Collection<String>) {
         val stay = kept.map { file(it).name }.toSet()
         disk.execute { folder.listFiles().orEmpty().filter { it.name !in stay }.forEach { it.delete() } }
         loaded.evictAll()

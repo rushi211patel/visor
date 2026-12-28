@@ -148,6 +148,20 @@ class PlayerTest {
         Memory.clear()
     }
 
+    // A saved film that was never opened has only the picture for its card, which "Clear everything" used to delete.
+    @Test fun `clearing everything keeps every picture of a saved film`() {
+        val picture = android.graphics.Bitmap.createBitmap(16, 9, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.GRAY) }
+        val kept = listOf("never opened", "opened")
+        Pictures.keep("shelf never opened", picture)
+        Pictures.keep("shelf opened", picture)
+        Pictures.keep("opened", picture)
+        Pictures.keep("watched online", picture)
+        Pictures.clearAllBut(kept)
+        (Pictures::class.java.getDeclaredField("disk").apply { isAccessible = true }.get(null) as java.util.concurrent.ExecutorService).submit {}.get(10, java.util.concurrent.TimeUnit.SECONDS)
+        kept.forEach { assertNotNull(it, Pictures.shelf(it)) }
+        assertNull(Pictures.bytes("watched online"))
+    }
+
     @Test fun `the clean-up at the start keeps the pictures of what is kept for later`() {
         val picture = android.graphics.Bitmap.createBitmap(16, 9, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.GRAY) }
         Memory.clear()
