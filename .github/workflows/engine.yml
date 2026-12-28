@@ -1,0 +1,33 @@
+# Once a week, looks whether Mozilla offers a newer Firefox engine than the one in Oriel. If so, it opens an issue that says
+# so, and GitHub tells the owner. It changes nothing: a newer engine is tried as Oriel Test first, like every other change.
+name: Newer engine
+on:
+  # Every Monday, 10:00 in India, so that a security fix is not long unknown. It can also be started by hand, on the page "Actions".
+  schedule:
+    - cron: '30 4 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  engine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Look for a newer engine
+        run: |
+          used=$(grep -oP 'geckoview-\$chip:\K[0-9.]+' app/build.gradle.kts)
+          newest=$(curl -fsS --retry 3 https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview-arm64-v8a/maven-metadata.xml | grep -oP '<version>\K[0-9.]+(?=</version>)' | sort -V | tail -1)
+          # Without both there is nothing to compare: the run then fails, which GitHub also tells the owner.
+          test -n "$used" && test -n "$newest"
+          if [ "$(printf '%s\n' "$used" "$newest" | sort -V | tail -1)" = "$used" ]; then
+            echo "::notice::Oriel has the newest engine, $used."
+            exit 0
+          fi
+          title="Newer Firefox engine: $newest"
+          # Said once for each version, also after the issue was closed.
+          if [ -n "$(gh issue list --state all --limit 100 --json title --jq ".[] | select(.title == \"$title\") | .title")" ]; then exit 0; fi
+          gh issue create --title "$title" --body "Oriel has $used. To update, change the version of GeckoView in app/build.gradle.kts, try it as Oriel Test, and release it."
