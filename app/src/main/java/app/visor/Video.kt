@@ -57,6 +57,8 @@ data class Video(
     val isSilent: Boolean = false,
     /** Found in a private tab. */
     val isPrivate: Boolean = false,
+    /** A saved stream whose pieces are kept under names of their own, so that no other download shares or deletes them. */
+    val apart: Boolean = false,
     /** Subtitles that the website has in files of their own. */
     val subtitles: List<Subtitle> = emptyList(),
     /** Where the page's picture for this video is. */
@@ -125,7 +127,7 @@ data class Video(
     val mimeType get() = type.takeIf { it.startsWith("video/") || it.startsWith("audio/") } ?: TYPES[extension()] ?: "video/mp4"
 
     fun toBytes(): ByteArray = JSONObject().put("url", url).put("kind", kind).put("type", type).put("size", size).put("title", title).put("page", page)
-        .put("referer", referer).put("origin", origin).put("agent", agent).put("asked", asked).put("duration", duration).put("height", height).put("isPrivate", isPrivate).put("isSilent", isSilent).put("live", live).put("poster", poster).put("most", most).put("isTall", isTall)
+        .put("referer", referer).put("origin", origin).put("agent", agent).put("asked", asked).put("duration", duration).put("height", height).put("isPrivate", isPrivate).put("apart", apart).put("isSilent", isSilent).put("live", live).put("poster", poster).put("most", most).put("isTall", isTall)
         .put("sessions", JSONObject().also { all -> sessions.forEach { (website, session) -> all.put(website, JSONObject().put("cookie", session.cookie).put("authorization", session.authorization)) } })
         .put("versions", JSONArray(versions.map { JSONObject().put("url", it.url).put("height", it.height).put("size", it.size).put("type", it.type) }))
         .put("sound", sound?.let { JSONObject().put("url", it.url).put("size", it.size).put("type", it.type) })
@@ -144,7 +146,7 @@ data class Video(
             title = json.optString("title"), page = json.optString("page"), referer = json.optString("referer"), origin = json.optString("origin"),
             agent = json.optString("agent"), live = json.optBoolean("live"), isProtected = json.optBoolean("isProtected"),
             heights = json.list("heights").mapNotNull { it.toIntOrNull() }, languages = json.list("languages"), rates = json.list("rates").mapNotNull { it.toLongOrNull() },
-            versions = versions(json), sound = json.optJSONObject("sound")?.run { Sound(getString("url"), optLong("size"), optString("type")) }, subtitles = subtitles(json), chapters = chapters(json), poster = json.optString("poster"), duration = json.optLong("duration"), asked = json.optString("asked"), height = json.optInt("height"), isSilent = json.optBoolean("isSilent"), isPrivate = json.optBoolean("isPrivate"), most = json.optInt("most"), isTall = json.optBoolean("isTall"),
+            versions = versions(json), sound = json.optJSONObject("sound")?.run { Sound(getString("url"), optLong("size"), optString("type")) }, subtitles = subtitles(json), chapters = chapters(json), poster = json.optString("poster"), duration = json.optLong("duration"), asked = json.optString("asked"), height = json.optInt("height"), isSilent = json.optBoolean("isSilent"), isPrivate = json.optBoolean("isPrivate"), apart = json.optBoolean("apart"), most = json.optInt("most"), isTall = json.optBoolean("isTall"),
             sessions = buildMap {
                 // The finder and older versions of Oriel name a cookie without its website, which is the one of the address.
                 fun add(address: String, cookie: String, authorization: String = "") { if (cookie.isNotEmpty() || authorization.isNotEmpty()) Network.website(address)?.let { put(it, Session(cookie, authorization)) } }

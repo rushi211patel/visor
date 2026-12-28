@@ -34,7 +34,9 @@ function look(since = 0, triesLeft = 10) {
   const sets = versions.filter(Boolean);
   // What the page shows for its video: the picture of its largest player, or the one it gives for sharing.
   const player = [...document.querySelectorAll('video[poster]')].sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
-  const picture = read(player?.getAttribute('poster') || document.querySelectorAll('meta[property="og:image"], meta[name="twitter:image"]')[0]?.content || '');
+  const given = player?.getAttribute('poster') || document.querySelectorAll('meta[property="og:image"], meta[name="twitter:image"]')[0]?.content;
+  // An empty address would be read as that of the page itself.
+  const picture = given?.trim() ? read(given) : '';
   const poster = picture && !known.has('picture ' + picture) ? picture : '';
   // Asked for by "Look harder": a player that sits in a frame of its own can be opened by itself.
   const frames = typeof window === 'object' && window === window.top ? [...document.querySelectorAll('iframe[src]')].map(frame => ({

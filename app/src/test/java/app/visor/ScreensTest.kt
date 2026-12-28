@@ -321,6 +321,10 @@ abstract class ScreensTest(private val theme: String) {
         draw(view.root, "protection")
         screen.show(Engine.Shield.ON, "archive.org", "", isAllowed = true)
         draw(view.root, "protection-allowed")
+        screen.show(Engine.Shield.ON, "archive.org", "31", isUnprotected = true)
+        assertEquals("Tracking allowed", view.protection.title.text.toString())
+        assertEquals("31", view.protection.count.text.toString())
+        draw(view.root, "protection-tracking")
         screen.show(Engine.Shield.FAILED, "", "")
         draw(view.root, "protection-off")
     }

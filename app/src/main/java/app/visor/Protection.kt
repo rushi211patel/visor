@@ -32,12 +32,13 @@ class Protection(private val view: ProtectionBinding, private val reload: () -> 
     /** Runs only for a change by the user, not when the screen is filled in. */
     private fun CompoundButton.whenSwitched(action: (Boolean) -> Unit) = setOnCheckedChangeListener { _, on -> if (!isFillingIn) action(on) }
 
-    /** [site] is empty on the start screen. [blocked] is the number that uBlock Origin shows for the page, [isAllowed] that ads are let through on [site]. */
-    fun show(shield: Engine.Shield, site: String, blocked: String, isAllowed: Boolean = false) = view.run {
+    /** [site] is empty on the start screen. [blocked] is the number that uBlock Origin shows for the page, [isAllowed] that ads are let through on [site], [isUnprotected] that tracking protection is off there. */
+    fun show(shield: Engine.Shield, site: String, blocked: String, isAllowed: Boolean = false, isUnprotected: Boolean = false) = view.run {
         val isOn = shield == Engine.Shield.ON
         val isAllowedHere = isOn && isAllowed && site.isNotEmpty()
         val isGuarded = isOn && !isAllowedHere
-        title.setText(when { isAllowedHere -> R.string.ads_allowed; shield == Engine.Shield.ON -> R.string.protected_now; shield == Engine.Shield.GETTING -> R.string.setting_up; else -> R.string.not_protected })
+        val isTracked = isGuarded && isUnprotected && site.isNotEmpty()
+        title.setText(when { isAllowedHere -> R.string.ads_allowed; isTracked -> R.string.tracking_off; shield == Engine.Shield.ON -> R.string.protected_now; shield == Engine.Shield.GETTING -> R.string.setting_up; else -> R.string.not_protected })
         count.text = if (!isGuarded) "Off" else if (site.isEmpty()) "On" else blocked.ifEmpty { "0" }
         if (shield == Engine.Shield.GETTING) count.text = "…"
         detail.text = when {
@@ -46,6 +47,7 @@ class Protection(private val view: ProtectionBinding, private val reload: () -> 
             !isOn -> "Ads and trackers are not blocked."
             isAllowedHere -> "ads are allowed\non $site"
             site.isEmpty() -> "Ads and trackers are blocked on every website."
+            isTracked -> "ads blocked\non $site"
             else -> "ads and trackers blocked\non $site"
         }
         // Orange while the page is guarded, quiet when it is not.
@@ -53,7 +55,7 @@ class Protection(private val view: ProtectionBinding, private val reload: () -> 
         val ink = root.context.getColor(if (isGuarded) R.color.on_accent else R.color.text)
         count.setTextColor(ink)
         detail.setTextColor(ink)
-        shieldSign.setImageResource(if (isGuarded) R.drawable.ic_shield else R.drawable.ic_shield_off)
+        shieldSign.setImageResource(if (isGuarded && !isTracked) R.drawable.ic_shield else R.drawable.ic_shield_off)
         shieldSign.setBackgroundResource(if (isGuarded) R.drawable.round_dark else R.drawable.round_well)
         shieldSign.imageTintList = ColorStateList.valueOf(root.context.getColor(if (isGuarded) R.color.white else R.color.text))
         isFillingIn = true

@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -144,6 +145,37 @@ class ExtractTest(unittest.TestCase):
             self.assertEqual(['videos.invalid', 'elsewhere.invalid'], bridge.asked)
         finally:
             visor_ytdlp._bridge = None
+
+    def test_a_sign_in_of_an_encrypted_page_never_travels_unencrypted(self):
+        from yt_dlp.cookies import YoutubeDLCookieJar
+        jar = YoutubeDLCookieJar()
+        visor_ytdlp._add_cookies(jar, 'key=1', 'https://videos.invalid/watch')
+        self.assertEqual('key=1', jar.get_cookie_header('https://videos.invalid/film.mp4'))
+        self.assertIsNone(jar.get_cookie_header('http://videos.invalid/film.mp4'))
+        plain = YoutubeDLCookieJar()
+        visor_ytdlp._add_cookies(plain, 'key=1', 'http://videos.invalid/watch')
+        self.assertEqual('key=1', plain.get_cookie_header('http://videos.invalid/film.mp4'))
+
+    def test_one_search_runs_at_a_time(self):
+        running, most, answers = [], [], []
+
+        def slow(address, bridge, *rest):
+            running.append(address)
+            most.append(len(running))
+            time.sleep(0.2)
+            running.remove(address)
+            return '{}'
+
+        real, visor_ytdlp._extract = visor_ytdlp._extract, slow
+        try:
+            searches = [threading.Thread(target=lambda name=name: answers.append(visor_ytdlp.extract(name, Bridge()))) for name in 'ab']
+            for search in searches:
+                search.start()
+            for search in searches:
+                search.join()
+        finally:
+            visor_ytdlp._extract = real
+        self.assertEqual(([1, 1], ['{}', '{}']), (most, answers))
 
     def test_a_page_of_a_website(self):
         server = ThreadingHTTPServer(('127.0.0.1', 0), Website)

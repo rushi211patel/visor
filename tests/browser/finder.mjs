@@ -29,6 +29,8 @@ page('ordinary MP4 and WebM, with their size and length', async () => {
     const about = await firefox.waitFor('its length', from, report => report.event === 'about');
     assert.deepEqual([Math.round(about.duration / 1000), about.url, about.isPreview], [8, video.url, false]);
     assert.equal(new Set(seen(from).map(({ url }) => url)).size, 1);
+    // The page names no picture, so none is reported.
+    assert.equal(seen(from, 'poster').length, 0);
   }
 });
 

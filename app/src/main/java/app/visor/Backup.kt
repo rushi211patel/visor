@@ -15,6 +15,8 @@ object Backup {
     /** More than any backup of Oriel can be, so a wrong file is not read without end. */
     const val MOST = 20_000_000
     private const val FORMAT = 1
+    /** What belongs to this phone only, and never comes back from a file. Some of it stays behind after a private video is deleted. */
+    private val OF_PHONE = listOf("copy ", "converted ", "data ", "trouble ", "seen ", "tall ", "words ", "whole sound ")
     /** What is known about one video, by the word in front of its name in the file. The place in a video has no word. */
     private val OF_VIDEO = listOf("length ", "name ", "marks ", "choices ", "fav ", "done ")
 
@@ -61,7 +63,7 @@ object Backup {
 
     /** Which video an entry is about, or null for what belongs to this phone only, such as where a copy lies. */
     private fun aboutVideo(key: String): String? = OF_VIDEO.firstOrNull(key::startsWith)?.let { key.removePrefix(it) }
-        ?: key.takeUnless { it.startsWith("copy ") || it.startsWith("converted ") || it.startsWith("data ") || it.startsWith("trouble ") || "opened " in it }
+        ?: key.takeUnless { OF_PHONE.any(key::startsWith) || "opened " in it }
 
     private fun isWeb(url: String) = url.startsWith("https://") || url.startsWith("http://")
 

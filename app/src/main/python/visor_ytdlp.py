@@ -11,10 +11,13 @@ import os
 import shutil
 import socket
 import sys
+import threading
 from urllib.parse import urlsplit
 
 _bridge = None
 _registered = False
+# One search at a time: they share the bridge, and the newer yt-dlp is only swapped in between two searches.
+_one_at_a_time = threading.Lock()
 _real_getaddrinfo = socket.getaddrinfo
 
 # The longest list of a playlist that is shown.
@@ -105,11 +108,12 @@ def use(path):
     global _registered
     if path in sys.path:
         return
-    sys.path.insert(0, path)
-    for name in [name for name in sys.modules if name == 'yt_dlp' or name.startswith('yt_dlp.')]:
-        del sys.modules[name]
-    importlib.invalidate_caches()
-    _registered = False
+    with _one_at_a_time:
+        sys.path.insert(0, path)
+        for name in [name for name in sys.modules if name == 'yt_dlp' or name.startswith('yt_dlp.')]:
+            del sys.modules[name]
+        importlib.invalidate_caches()
+        _registered = False
 
 
 def version():
@@ -144,17 +148,18 @@ class _Quiet:
     def error(self, message): pass
 
 
-def _cookie(name, value, domain):
-    return http.cookiejar.Cookie(0, name, value, None, False, domain, True, domain.startswith('.'), '/', True, False, None, False, None, None, {})
+def _cookie(name, value, domain, secure):
+    return http.cookiejar.Cookie(0, name, value, None, False, domain, True, domain.startswith('.'), '/', True, secure, None, False, None, None, {})
 
 
 def _add_cookies(jar, header, address):
-    """Only the website that was asked gets what the page was signed in with."""
-    host = urlsplit(address).hostname
+    """Only the website that was asked gets what the page was signed in with, and from an encrypted page only encrypted."""
+    parts = urlsplit(address)
+    host = parts.hostname
     for part in (header or '').split(';'):
         name, separator, value = part.strip().partition('=')
         if separator and name and host:
-            jar.set_cookie(_cookie(name, value, host))
+            jar.set_cookie(_cookie(name, value, host, parts.scheme == 'https'))
 
 
 def _reason(problem):
@@ -241,6 +246,11 @@ def _summary(info, jar):
 
 def extract(address, bridge, cookies='', agent='', cache='', whole_list=False):
     """What [address] has, as a piece of JSON. [cookies] are those of its own website, as a page would send them."""
+    with _one_at_a_time:
+        return _extract(address, bridge, cookies, agent, cache, whole_list)
+
+
+def _extract(address, bridge, cookies, agent, cache, whole_list):
     global _bridge
     _bridge = bridge
     try:

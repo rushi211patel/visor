@@ -192,7 +192,7 @@ object Memory {
 
     /** How large the text of websites is, in percent. */
     var textSize: Int
-        get() = store.getInt("text", 100)
+        get() = store.getInt("text", 100).coerceIn(80, 150)
         set(value) = store.edit { putInt("text", value) }
 
     fun isFavourite(of: String) = positions.getBoolean("fav $of", false)
@@ -375,11 +375,11 @@ object Memory {
 
     /** How many videos are saved at the same time. */
     var parallelSaves: Int
-        get() = store.getInt("parallel", 3)
+        get() = store.getInt("parallel", 3).coerceIn(1, 5)
         set(value) = store.edit { putInt("parallel", value) }
     /** Bytes a second for all saving together, or 0 for as fast as it goes. */
     var savingSpeed: Long
-        get() = store.getInt("speed_limit", 0).toLong()
+        get() = store.getInt("speed_limit", 0).coerceAtLeast(0).toLong()
         set(value) = store.edit { putInt("speed_limit", value.toInt()) }
     var savesOnlyCharging: Boolean
         get() = store.getBoolean("charging", false)

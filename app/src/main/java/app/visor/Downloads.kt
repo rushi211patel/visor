@@ -185,7 +185,10 @@ object Downloads {
 
     /** Reads saved parts from the phone and only missing parts from the website. */
     fun source(video: Video, isSaving: Boolean = false): CacheDataSource.Factory =
-        CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(Network.source(video, isSaving))
+        CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(Network.source(video, isSaving)).apply {
+            // The pieces of a stream are kept by their address, so those of a download apart get a name of their own.
+            if (video.apart && video.kind != "file") setCacheKeyFactory { it.key ?: "apart ${it.uri}" }
+        }
 
     fun all(): List<Download> {
         val list = mutableListOf<Download>()
@@ -201,13 +204,31 @@ object Downloads {
     /**
      * A download of the same video. Its link may be another one by now, but the page, the name of the file and the size to the last byte are the same.
      * That is still a guess, so what is already saved is compared with what the website hands over before it goes on.
+     * A private tab only ever finds what was saved from a private tab, and any other tab only the rest.
      */
-    fun known(video: Video, among: List<Download> = all()): Download? = among.firstOrNull { it.request.uri == Uri.parse(video.url) } ?: among.firstOrNull {
-        it.state != Download.STATE_COMPLETED && video.kind == "file" && video.size > 0 && Video.from(it.request.data).run { kind == "file" && size == video.size && fileName == video.fileName && page.isNotEmpty() && page == video.page }
+    fun known(video: Video, among: List<Download> = all()): Download? {
+        fun isOwn(download: Download) = Video.from(download.request.data).isPrivate == video.isPrivate
+        return among.firstOrNull { it.request.uri == Uri.parse(video.url) && isOwn(it) } ?: among.firstOrNull {
+            it.state != Download.STATE_COMPLETED && video.kind == "file" && video.size > 0 && isOwn(it) &&
+                Video.from(it.request.data).run { kind == "file" && size == video.size && fileName == video.fileName && page.isNotEmpty() && page == video.page }
+        }
+    }
+
+    /** The name for a new download of [video]. A private one and an ordinary one of the same address never share it. */
+    private fun newName(video: Video): String {
+        if (video.isPrivate) return nameFor("private ${video.url}")
+        val usual = nameFor(video.url)
+        // Earlier versions saved private videos under the usual name too.
+        return if (of(usual)?.let { Video.from(it.request.data).isPrivate } == true) nameFor("ordinary ${video.url}") else usual
+    }
+
+    /** Whether the pieces of a new stream must be kept apart from those that other downloads have under their addresses. */
+    private fun isApart(video: Video) = video.isPrivate || all().any {
+        it.request.uri == Uri.parse(video.url) && Video.from(it.request.data).run { isPrivate && !apart }
     }
 
     /** The name under which [add] saves this video, so that its progress can be followed. */
-    fun idOf(from: Video, height: Int): String = from.inQuality(height).let { known(it)?.request?.id ?: nameFor(it.url) }
+    fun idOf(from: Video, height: Int): String = from.inQuality(height).let { known(it)?.request?.id ?: newName(it) }
 
     /** The download of that name as it stands: the running one where there is one, else the one on the list. */
     fun of(id: String): Download? = manager.currentDownloads.firstOrNull { it.request.id == id } ?: runCatching { manager.downloadIndex.getDownload(id) }.getOrNull()
@@ -232,11 +253,14 @@ object Downloads {
         if (video.live) return done("This is a live stream. It can be saved once it has ended.")
         val old = known(video)
         heldAlready(video, old, height)?.let { return done(it) }
+        // What has begun stays where its pieces are.
+        val apart = video.kind != "file" && (old?.let { Video.from(it.request.data).apart } ?: isApart(video))
+        val kept = video.copy(apart = apart)
         val size = video.sizeIn(height) - (old?.bytesDownloaded ?: 0)
         if (size > 0 && !fits(size)) return done("There is not enough free space for ${readableSize(size)}.")
         // Subtitles that the website has apart are fetched first, so that they are on the phone with their video.
         if (video.subtitles.any { !it.url.startsWith("file:") }) {
-            val id = old?.request?.id ?: nameFor(video.url)
+            val id = old?.request?.id ?: newName(video)
             thread {
                 val words = SubtitleFiles.keep(video, id)
                 context.mainExecutor.execute { add(video.copy(subtitles = words), height, languages, waitsForWifi, done) }
@@ -245,9 +269,9 @@ object Downloads {
         }
         if (video.kind == "file") {
             // A fresh link goes on with what the old one began.
-            val name = old?.request?.id ?: nameFor(video.url)
+            val name = old?.request?.id ?: newName(video)
             val key = if (old == null) name else old.request.customCacheKey ?: old.request.uri.toString()
-            start(DownloadRequest.Builder(name, Uri.parse(video.url)).setMimeType(video.type.takeIf(MimeTypes::isVideo)).setCustomCacheKey(key).setData(video.toBytes()).build(), waitsForWifi)
+            start(DownloadRequest.Builder(name, Uri.parse(video.url)).setMimeType(video.type.takeIf(MimeTypes::isVideo)).setCustomCacheKey(key).setData(kept.toBytes()).build(), waitsForWifi)
             return done(saving)
         }
         val choice = DownloadHelper.DEFAULT_TRACK_SELECTOR_PARAMETERS.buildUpon().setQuality(height)
@@ -256,7 +280,7 @@ object Downloads {
             .setTrackSelectionParameters(choice).create(mediaItem(video))
         helper.prepare(object : DownloadHelper.Callback {
             override fun onPrepared(helper: DownloadHelper, tracksInfoAvailable: Boolean) {
-                val message = runCatching { choose(helper, video, choice, languages, tracksInfoAvailable, old?.request?.id ?: nameFor(video.url), saving, waitsForWifi) }.getOrDefault("This video could not be saved.")
+                val message = runCatching { choose(helper, kept, choice, languages, tracksInfoAvailable, old?.request?.id ?: newName(kept), saving, waitsForWifi) }.getOrDefault("This video could not be saved.")
                 helper.release()
                 done(message)
             }
@@ -281,8 +305,8 @@ object Downloads {
             languages(C.TRACK_TYPE_AUDIO).let { all -> all.filter { languageName(it) in wanted }.ifEmpty { all } }.let { if (it.size > 1) helper.addAudioLanguagesToSelection(*it.toTypedArray()) }
             languages(C.TRACK_TYPE_TEXT).let { if (it.isNotEmpty()) helper.addTextLanguagesToSelection(false, *it.toTypedArray()) }
         }
-        val kept = video.languages.filter { languageName(it) in wanted }.ifEmpty { video.languages }
-        start(helper.getDownloadRequest(name, video.copy(languages = kept, height = maxOf(height, 0)).toBytes()), waitsForWifi)
+        val spoken = video.languages.filter { languageName(it) in wanted }.ifEmpty { video.languages }
+        start(helper.getDownloadRequest(name, video.copy(languages = spoken, height = maxOf(height, 0)).toBytes()), waitsForWifi)
         return saving
     }
 

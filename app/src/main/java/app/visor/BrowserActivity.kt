@@ -867,13 +867,15 @@ class BrowserActivity : ComponentActivity() {
         view.suggestions.isVisible = isTyping
         val blocked = tab.blocker?.badgeText.orEmpty()
         val isAllowed = !tab.isHome && tab.isAdsAllowed
+        // Tracking protection switched off for this website, by hand or by "Look harder".
+        val isUnprotected = !tab.isHome && tab.isUnprotected && Memory.has(Memory.Rule.FOLLOWING)
         if (view.home.root.isVisible) fillHome()
         if (screen == Screen.TABS) fillTabs() else view.tabsEmpty.root.isVisible = false
         if (!isTyping) view.typingEmpty.root.isVisible = false
         // The list of open apps shows a picture of each. Private pages and their names stay out of it.
         val canBeSeen = !tab.isPrivate && (screen != Screen.TABS || Tabs.all.none { it.isPrivate }) && !(screen == Screen.VIDEOS && PrivateLock.isOn)
         if (canBeSeen != isInRecents) { isInRecents = canBeSeen; keepOutOfRecents(!canBeSeen) }
-        if (screen == Screen.PROTECTION) protection.show(Engine.shield, tab.host, blocked, isAllowed)
+        if (screen == Screen.PROTECTION) protection.show(Engine.shield, tab.host, blocked, isAllowed, isUnprotected)
 
         val isLoading = tab.progress < 100 && !tab.isHome
         pageLoading.show(tab, tab.progress, isLoading && isWeb && !isFullScreen)
@@ -885,8 +887,9 @@ class BrowserActivity : ComponentActivity() {
         val isOn = Engine.shield == Engine.Shield.ON
         val isGuarded = isOn && !isAllowed
         view.shield.text = if (isGuarded) blocked else ""
-        view.shield.setCompoundDrawablesRelativeWithIntrinsicBounds(if (isGuarded) R.drawable.ic_shield else R.drawable.ic_shield_off, 0, 0, 0)
-        view.shield.contentDescription = if (!isOn) "Protection is off" else if (isAllowed) "Ads are allowed on this site" else if (blocked.isEmpty()) "Protection" else "Protection, $blocked blocked"
+        view.shield.setCompoundDrawablesRelativeWithIntrinsicBounds(if (isGuarded && !isUnprotected) R.drawable.ic_shield else R.drawable.ic_shield_off, 0, 0, 0)
+        view.shield.contentDescription = if (!isOn) "Protection is off" else if (isAllowed) "Ads are allowed on this site" else
+            (if (isUnprotected) "Tracking protection is off for this site" else "Protection") + if (blocked.isEmpty()) "" else ", $blocked blocked"
         val open = Tabs.pages.size
         counts.forEach { it.count = open }
         view.tabs.contentDescription = "Tabs, $open open"
@@ -1509,7 +1512,8 @@ class BrowserActivity : ComponentActivity() {
         fun fill() { sheet.show(if (isPage) tiles + listOfNotNull(
             if (Engine.shield != Engine.Shield.ON) null
             else if (tab.isAdsAllowed) Row("Off", "ads are allowed on this site", kind = Row.Kind.BANNER, onClick = choose { go(Screen.PROTECTION) })
-            else Row(tab.blocker?.badgeText.orEmpty().ifEmpty { "0" }, "ads and trackers blocked here", kind = Row.Kind.BANNER, onClick = choose { go(Screen.PROTECTION) }),
+            else (tab.isUnprotected && Memory.has(Memory.Rule.FOLLOWING)).let { isTracked -> Row(tab.blocker?.badgeText.orEmpty().ifEmpty { "0" }, if (isTracked) "ads blocked here" else "ads and trackers blocked here",
+                icon = if (isTracked) R.drawable.ic_shield_off else R.drawable.ic_shield, kind = Row.Kind.BANNER, onClick = choose { go(Screen.PROTECTION) }) },
             if (!tab.url.startsWith("http")) null
             else Bookmarks.find(tab.url).let { kept ->
                 Row("Bookmark", when { kept == null -> "Keep this page"; kept.folder.isEmpty() -> "Kept in Bookmarks"; else -> "Kept in ${kept.folder}" }, R.drawable.ic_star, isOn = kept != null, onClick = {
@@ -1641,6 +1645,9 @@ class BrowserActivity : ComponentActivity() {
         Tabs.remember()
         SiteIcons.gather()
         Downloads.followNetwork()
+        Downloads.parallelChanged()
+        Downloads.chargingChanged()
+        Engine.applyRules()
         Engine.applyTextSize()
         tell("Restored")
         if (Memory.theme != theme) chooseTheme(Memory.theme) else refresh()

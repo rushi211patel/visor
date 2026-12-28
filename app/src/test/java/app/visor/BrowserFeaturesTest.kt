@@ -227,7 +227,10 @@ class BrowserFeaturesTest {
         Library.toggle("Trip", "secret-download")
         Memory.locksPrivate = true
 
+        // What stays behind of a private video that was deleted.
+        Memory.markSeen("gone-download"); Memory.setTall("gone-download", true); Memory.setWords("gone-download", true); Memory.setAllSound("gone-download", true)
         val file = Backup.write(setOf("secret-download"))
+        assertFalse(file, "gone-download" in file)
         assertFalse(file, "secret-download" in file)
         assertFalse(file, "Secret name" in file)
         assertFalse(file, "content://media/external/video/1" in file)
@@ -256,6 +259,14 @@ class BrowserFeaturesTest {
         assertEquals(50_000, Memory.position("https://a.example/film"))
         assertEquals(1, Memory.bookmarks.size)
         assertEquals(1, Memory.playlists.single().keys.size)
+    }
+
+    @Test
+    fun `numbers that no screen offers are brought into range`() {
+        Backup.restore(Backup.read("""{"app":"Oriel","format":1,"settings":{"parallel":0,"text":5000,"speed_limit":-7}}""")!!)
+        assertEquals(1, Memory.parallelSaves)
+        assertEquals(150, Memory.textSize)
+        assertEquals(0L, Memory.savingSpeed)
     }
 
     @Test

@@ -653,6 +653,59 @@ class SavingTest {
         saved.stop()
     }
 
+    @Test fun `a private tab and any other never take over each other's download`() {
+        site.answer = { if (it.path == "/film.mp4") Answer(body = noise(1)) else null }
+        val secret = Video("${site.one}/film.mp4", "file", "video/mp4", 600_000, "Film", "${site.one}/film", isPrivate = true)
+        val open = secret.copy(isPrivate = false)
+        site.gate = CountDownLatch(1)
+        assertEquals(SAVING_PRIVATE, save(secret))
+        waitFor("a part of it") { Downloads.all().any { it.bytesDownloaded > 0 } }
+        val id = Downloads.all().single().request.id
+        Downloads.pause(id)
+        waitFor("the pause") { Downloads.manager.currentDownloads.any { it.stopReason == PAUSED_BY_USER } }
+        site.gate.countDown()
+        site.gate = CountDownLatch(0)
+        waitFor("it to stop") { Downloads.manager.isIdle }
+        // An ordinary tab sees nothing of it, and saving there leaves it as it is.
+        assertNull(Downloads.known(open))
+        assertFalse(Downloads.idOf(open, ORIGINAL) == id)
+        val other = saved(open)
+        assertFalse(other.request.id == id)
+        val kept = Downloads.all().first { it.request.id == id }
+        assertTrue(Video.from(kept.request.data).isPrivate)
+        assertEquals(PAUSED_BY_USER, kept.stopReason)
+        assertEquals(id, Downloads.known(secret)!!.request.id)
+    }
+
+    @Test fun `a private save of an earlier version keeps its name, and an ordinary one takes another`() {
+        site.answer = { if (it.path == "/film.mp4") Answer(body = noise(1)) else null }
+        val secret = Video("${site.one}/film.mp4", "file", "video/mp4", 600_000, "Film", "${site.one}/film", isPrivate = true)
+        // Under the name that the address alone makes, as it was done before.
+        val usual = Downloads.idOf(secret.copy(isPrivate = false), ORIGINAL)
+        Downloads.start(DownloadRequest.Builder(usual, Uri.parse(secret.url)).setCustomCacheKey(usual).setData(secret.toBytes()).build())
+        waitFor("it to be saved") { Downloads.all().singleOrNull()?.state == Download.STATE_COMPLETED }
+        assertEquals(usual, Downloads.idOf(secret, ORIGINAL))
+        val other = saved(secret.copy(isPrivate = false))
+        assertFalse(other.request.id == usual)
+        assertEquals(2, Downloads.all().size)
+    }
+
+    @Test fun `deleting a stream leaves the same stream of the other kind of tab whole`() {
+        val open = stream("hls.m3u8", "hls")
+        for (first in listOf(true, false)) {
+            val ordinary = saved(open)
+            val secret = saved(open.copy(isPrivate = true))
+            val (gone, left) = if (first) ordinary to secret else secret to ordinary
+            Downloads.remove(gone.request.id)
+            waitFor("it to be gone") { Downloads.all().size == 1 && Downloads.manager.isIdle }
+            val count = site.asked.size
+            check(Downloads.all().single(), 1080, setOf("en", "hi"))
+            assertEquals("It plays without the website", count, site.asked.size)
+            Downloads.remove(left.request.id)
+            waitFor("an empty list") { Downloads.all().isEmpty() && Downloads.manager.isIdle }
+        }
+    }
+
     @Test fun `a video saved from a private tab is named so and stays off the start screen`() {
         val ordinary = onPhone("ordinary")
         onPhone("secret", isPrivate = true)

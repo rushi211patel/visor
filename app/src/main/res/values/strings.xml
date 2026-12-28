@@ -76,6 +76,7 @@
     <string name="allow_ads">Allow ads here</string>
     <string name="block_ads_again">Block ads again</string>
     <string name="ads_allowed">Ads allowed</string>
+    <string name="tracking_off">Tracking allowed</string>
     <string name="clear_history">Clear history</string>
     <string name="quality">Quality</string>
     <string name="languages">Languages</string>

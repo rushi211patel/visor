@@ -108,6 +108,7 @@ class Rows(private val asCards: Boolean = false) : ListAdapter<Row, RecyclerView
             Row.Kind.BANNER -> BannerBinding.bind(holder.itemView).run {
                 count.text = row.title
                 detail.text = row.detail
+                sign.setImageResource(if (row.icon != 0) row.icon else R.drawable.ic_shield)
                 root.contentDescription = "${row.title} ${row.detail}"
                 root.setOnClickListener { row.onClick?.invoke() }
             }
