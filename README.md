@@ -189,6 +189,8 @@ The build needs two secrets in the settings of the repository, under Secrets and
 
 Oriel checks each update against the published SHA-256, takes it only over an encrypted connection, and Android checks the signature again.
 
+Once a week, `.github/workflows/engine.yml` looks whether there is a newer Firefox engine and, if there is, opens an issue that says so.
+
 ## Building on the laptop
 
 The tools are on drive E in `E:\Android`, and building needs Python 3.14 on the laptop. From Git Bash:
