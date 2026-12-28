@@ -123,6 +123,10 @@
             android:supportsPictureInPicture="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density" />
 
+        <!-- Holds a picture of Oriel in front while it changes theme, so it stays as it is when the theme does. -->
+        <activity android:name=".CoverActivity" android:exported="false" android:theme="@style/Theme.Visor.Cover" android:screenOrientation="behind"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|locale|layoutDirection" />
+
         <service android:name=".DownloadsService" android:exported="false" android:foregroundServiceType="dataSync" />
         <service android:name=".WorkService" android:exported="false" android:foregroundServiceType="dataSync" />
         <service android:name=".ResumeService" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />

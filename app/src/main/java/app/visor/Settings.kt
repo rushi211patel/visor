@@ -5,7 +5,6 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
-import android.view.ViewGroup
 import android.os.Build
 import android.view.ContextThemeWrapper
 import android.widget.ScrollView
@@ -40,15 +39,6 @@ fun ComponentActivity.chooseTheme(theme: Memory.Theme) {
     })
 }
 
-/**
- * Another theme builds the screen anew, which would show the start screen for a moment and slide the settings in again. Instead,
- * a picture of the settings as they were stays in view until the new ones are there under it, and then fades away.
- */
-object Repaint {
-    var picture: Bitmap? = null
-    var scrolled = 0
-}
-
 /** What can be chosen about Oriel, on a page of its own, in groups. */
 class Settings(
     private val activity: ComponentActivity,
@@ -63,8 +53,10 @@ class Settings(
     private var sheet: Sheet? = null
     val isOpen get() = sheet?.isOpen == true
 
-    /** [old] is what the page looked like before the screen was built anew. */
-    fun show(old: Bitmap? = null, covered: () -> Unit = {}) {
+    private var isChanging = false
+
+    /** [backTo] is how far the page was scrolled before it was built anew, in other colours and under its old picture. */
+    fun show(backTo: Int? = null) {
         val view = SettingsBinding.inflate(activity.layoutInflater)
         val sheet = Sheet(activity, "Settings", isWhole = true).addAbove(view.root)
         this.sheet = sheet
@@ -125,27 +117,25 @@ class Settings(
             }))
         }
         fill()
-        if (old != null) sheet.setSliding(false)
+        if (backTo != null) sheet.setSliding(false)
         sheet.show(emptyList())
-        if (old != null) sheet.comeFrom(old, Repaint.scrolled, covered)
+        if (backTo != null) sheet.comeBack(backTo) { Cover.lift(activity.resources.getBoolean(R.bool.is_light)) }
     }
 
     private fun changeTheme(sheet: Sheet, theme: Memory.Theme) {
-        if (theme == Memory.theme) return
-        sheet.picture { old ->
-            Repaint.picture = old
-            Repaint.scrolled = sheet.scrolled
-            // It leaves without sliding out. The picture takes its place, also on the screen behind it, which goes a moment later.
-            sheet.setSliding(false)
-            val behind = activity.window.decorView as ViewGroup
-            val cover = old?.let(behind::cover)
-            activity.chooseTheme(theme)
-            // Not every choice builds the screen anew, as when the phone already looks that way. The picture is then of no use.
-            Handler(Looper.getMainLooper()).postDelayed({
-                if (Repaint.picture === old) Repaint.picture = null
-                cover?.let(behind::removeView)
-                if (sheet.isOpen) sheet.setSliding(true)
-            }, 1500)
+        if (theme == Memory.theme || isChanging || Cover.isOn) return
+        isChanging = true
+        // The new choice is drawn first, so that the picture has it.
+        sheet.whenDrawn {
+            sheet.picture { old ->
+                isChanging = false
+                if (old == null) return@picture activity.chooseTheme(theme)
+                Cover.show(activity, old, sheet.scrolled) {
+                    activity.chooseTheme(theme)
+                    // A phone that already looks that way builds nothing anew.
+                    Handler(Looper.getMainLooper()).postDelayed({ if (!activity.isDestroyed) Cover.lift(activity.resources.getBoolean(R.bool.is_light)) }, 500)
+                }
+            }
         }
     }
 

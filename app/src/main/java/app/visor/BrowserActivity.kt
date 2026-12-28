@@ -21,7 +21,6 @@ import android.util.Base64
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
 import android.view.accessibility.AccessibilityManager
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
@@ -185,13 +184,8 @@ class BrowserActivity : ComponentActivity() {
         Updates.onChange = { updateSheet?.refresh(); offerUpdate() }
         backHandler = onBackPressedDispatcher.addCallback(this) { goBack() }
         updateBack()
-        // Another theme builds the screen anew. The settings, where it was chosen, stay open, and their old picture stands in front
-        // until they are back, so that the start screen does not flash by.
-        val old = Repaint.picture.also { Repaint.picture = null }
-        if (state?.getBoolean(IN_SETTINGS) == true) {
-            val cover = old?.let { (window.decorView as ViewGroup).cover(it) }
-            view.root.post { settings.show(old) { cover?.let { (window.decorView as ViewGroup).removeView(it) } } }
-        }
+        // Another theme builds the screen anew. The settings, where it was chosen, stay open, under their old picture.
+        if (state?.getBoolean(IN_SETTINGS) == true) view.root.post { settings.show(Cover.scrolled.takeIf { Cover.isOn }) }
     }
 
     override fun onSaveInstanceState(state: Bundle) {

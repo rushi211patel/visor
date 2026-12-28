@@ -149,6 +149,16 @@ class PlayerTest {
     }
 
     // A saved film that was never opened has only the picture for its card, which "Clear everything" used to delete.
+    @Test fun `the picture over a change of theme never stays, and the change is made once`() {
+        val screen = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        var changes = 0
+        Cover.show(screen, android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888), 0) { changes++ }
+        // Nothing draws it and nothing lifts it, as when a phone stops short.
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3))
+        assertEquals(1, changes)
+        assertEquals(false, Cover.isOn)
+    }
+
     @Test fun `clearing everything keeps every picture of a saved film`() {
         val picture = android.graphics.Bitmap.createBitmap(16, 9, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.GRAY) }
         val kept = listOf("never opened", "opened")

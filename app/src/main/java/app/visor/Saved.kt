@@ -245,12 +245,13 @@ class Saved(private val list: RecyclerView, private val activity: ComponentActiv
         val video = Downloads.video(download.request)
         val length = Memory.length(id)
         val position = Memory.position(id)
-        val detail = when {
-            id in copies -> "Copying to your phone, ${copies[id]}%"
+        val time = when {
             length > 0 && position > 0 -> readableLength(length - position) + " left"
             length > 0 -> readableLength(length)
-            else -> readableSize(download.bytesDownloaded)
+            else -> null
         }
+        // With the size, as for the videos on the phone.
+        val detail = if (id in copies) "Copying to your phone, ${copies[id]}%" else listOfNotNull(time, readableSize(download.bytesDownloaded)).joinToString("\u00a0· ")
         return Item(Kind.FILM, video.title, detail, download, if (length > 0) (position * 100 / length).toInt() else 0, if (video.isAudio) R.drawable.ic_audio else R.drawable.ic_film, isPrivate = video.isPrivate, isNew = Memory.isNew(id, download.startTimeMs))
     }
 

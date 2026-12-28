@@ -41,6 +41,13 @@
         <item name="android:textColorPrimary">@color/text</item>
         <item name="android:textColorHighlight">@color/glow</item>
     </style>
+    <!-- See-through, and there at once: what holds the picture while the theme changes. -->
+    <style name="Theme.Visor.Cover">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowDisablePreview">true</item>
+    </style>
     <!-- The panel of full screen comes in from the side, where it stands. -->
     <style name="SideMotion">
         <item name="android:windowEnterAnimation">@anim/side_in</item>
