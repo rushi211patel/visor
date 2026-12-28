@@ -171,7 +171,7 @@ class BrowserActivity : ComponentActivity() {
         if (isNew) {
             Export.clearLeftovers()
             // Stills of films that were cleared, if Oriel was closed before Undo had gone.
-            Pictures.clearUnused(Downloads.all().map { it.request.id })
+            Downloads.whole()?.let { list -> Pictures.clearUnused(list.map { it.request.id }) }
             val pasts = Memory.tabStates
             Memory.openTabs.forEachIndexed { index, visit -> Tabs.all += Tab(visit.url, visit.title, false).apply { waiting = visit.url; this.state = Tabs.past(pasts.getOrNull(index), visit.url); isReturning = this.state != null } }
             Tabs.all += Tab()
@@ -1603,7 +1603,8 @@ class BrowserActivity : ComponentActivity() {
 
     private fun writeBackup(place: Uri) {
         Tabs.remember()
-        val hidden = Downloads.all().filter { Downloads.video(it.request).isPrivate }.map { it.request.id }.toSet()
+        val saved = Downloads.whole() ?: return tell("Your saved videos could not be read, so no backup was made. Try again.")
+        val hidden = saved.filter { Downloads.video(it.request).isPrivate }.map { it.request.id }.toSet()
         val text = Backup.write(hidden)
         kotlin.concurrent.thread {
             val isDone = runCatching { contentResolver.openOutputStream(place, "wt")!!.use { it.write(text.toByteArray()) } }.isSuccess
@@ -1851,7 +1852,7 @@ class BrowserActivity : ComponentActivity() {
         Memory.clear()
         PlayerActivity.last = null
         Listening.stop(keepsPlace = false)
-        Pictures.clearAllBut(Downloads.all().map { it.request.id })
+        Downloads.whole()?.let { list -> Pictures.clearAllBut(list.map { it.request.id }) }
         Tabs.all.toList().forEach(::close)
         Tabs.closed.clear()
         Engine.runtime.storageController.clearData(StorageController.ClearFlags.ALL).accept({ tell("Everything is cleared") }, { tell("Some of it could not be cleared") })

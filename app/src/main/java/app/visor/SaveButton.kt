@@ -25,17 +25,24 @@ class SaveButton(
     /** The video that the button is about, and the download that it speaks of. */
     private var shown = ""
     private var id = ""
+    /** What [id] was looked up for. Looking reads the whole list of downloads, and the screen asks often while a page loads. */
+    private var looked: Pair<Video, Int>? = null
     private val tick = Runnable { draw() }
     private val changes = object : DownloadManager.Listener {
         override fun onDownloadChanged(manager: DownloadManager, download: Download, finalException: Exception?) = changed(download.request.id)
         override fun onDownloadRemoved(manager: DownloadManager, download: Download) = changed(download.request.id)
         private fun changed(of: String) {
             starting -= of
+            looked = null
             if (of == id) draw()
         }
     }
 
-    fun start() = Downloads.manager.addListener(changes)
+    fun start() {
+        // What changed while nobody listened is looked up anew.
+        looked = null
+        Downloads.manager.addListener(changes)
+    }
 
     fun stop() {
         Downloads.manager.removeListener(changes)
@@ -54,7 +61,8 @@ class SaveButton(
     fun show(video: Video) {
         isAway = false
         shown = video.url
-        id = Downloads.idOf(video, wishes[video.url]?.heightForSaving ?: Memory.downloadHeight)
+        val asked = video to (wishes[video.url]?.heightForSaving ?: Memory.downloadHeight)
+        if (asked != looked) { id = Downloads.idOf(video, asked.second); looked = asked }
         draw()
     }
 
@@ -62,6 +70,7 @@ class SaveButton(
     fun saving(video: Video, wish: Wish): (String) -> Unit {
         val of = Downloads.idOf(video, wish.heightForSaving)
         wishes[video.url] = wish
+        looked = null
         starting += of
         // Another quality is another download.
         if (video.url == shown) id = of

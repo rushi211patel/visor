@@ -583,6 +583,18 @@ class LogicTest {
         val stream = (read(format("small", "https", "mp4", "avc1", "mp4a", 360), format("s", "m3u8_native", "mp4", "avc1", "mp4a", 1080, 5000, manifest = "https://r1.example/master.m3u8")) as Extractor.Answer.Film).video
         assertEquals("https://r1.example/master.m3u8" to listOf(1080), stream.url to stream.heights)
         assertTrue((read(format("s", "m3u8_native", "mp4", "avc1", "mp4a", 720, manifest = "https://r1.example/live.m3u8"), live = true) as Extractor.Answer.Film).video.live)
+        // DASH where it goes higher than HLS, but not for a live stream, and not where a language would be lost.
+        fun hls(height: Int, language: String = "") = format("h$height", "m3u8_native", "mp4", "avc1", "mp4a", height, manifest = "https://r1.example/master.m3u8").put("language", language)
+        fun dash(height: Int, language: String = "") = format("d$height", "http_dash_segments", "mp4", "avc1", "mp4a", height, manifest = "https://r1.example/film.mpd").put("language", language)
+        fun kind(vararg formats: org.json.JSONObject, live: Boolean = false) = (read(*formats, live = live) as Extractor.Answer.Film).video.kind
+        assertEquals("dash", kind(hls(720), dash(1080)))
+        assertEquals("hls", kind(hls(1080), dash(1080)))
+        assertEquals("hls", kind(hls(720), dash(1080), live = true))
+        assertEquals("hls", kind(hls(720, "en"), hls(720, "hi"), dash(1080, "en")))
+        // A website's subtitles are on the internet, never on the phone.
+        val words = org.json.JSONArray().put(org.json.JSONObject().put("url", "file:///data/words.vtt")).put(org.json.JSONObject().put("url", "content://x/words.vtt")).put(org.json.JSONObject().put("url", "https://r1.example/words.vtt"))
+        val worded = (Extractor.read(org.json.JSONObject().put("title", "Film").put("duration", 600).put("subtitles", words).put("formats", org.json.JSONArray().put(hls(720))), "https://a.example/") as Extractor.Answer.Film).video
+        assertEquals(listOf("https://r1.example/words.vtt"), worded.subtitles.map { it.url })
         assertEquals(Extractor.Answer.Problem("Private video."), Extractor.read(org.json.JSONObject().put("error", "Private video"), "https://youtu.be/1"))
         // The named parts come along, and stay with a saved video.
         val parts = org.json.JSONArray().put(org.json.JSONObject().put("at", 0).put("title", "Intro")).put(org.json.JSONObject().put("at", 90_000).put("title", "The middle"))

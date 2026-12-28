@@ -287,9 +287,11 @@ class SavingTest {
         val files = shadowOf(RuntimeEnvironment.getApplication().contentResolver)
         val outputs = listOf("hls", "dash").map { File(folder, "$it.mp4") }
         outputs.forEachIndexed { index, file -> files.registerOutputStream(Uri.parse("content://media/external/video/media/${index + 1}"), file.outputStream()) }
+        val asked = site.asked.size
         Export.toPhone(hls.request, "hin", hls.bytesDownloaded) { answers += it }
         Export.toPhone(dash.request, "eng", dash.bytesDownloaded) { answers += it }
         waitFor("both copies: $answers") { answers.size == 2 }
+        assertEquals("A saved video is copied from the phone alone", asked, site.asked.size)
         println("Copies: $answers, ${outputs.map { it.length() }}")
         assertEquals(listOf("Saved in the Movies folder", "Saved in the Movies folder"), answers)
         // Either one can be ready first, and gets the first place in the gallery.
@@ -823,6 +825,25 @@ class SavingTest {
         onData(false)
         Downloads.followNetwork()
         waitFor("it to be saved") { Downloads.all().single().state == Download.STATE_COMPLETED }
+    }
+
+    @Test fun `while a save waits for Wi-Fi, its subtitles are not fetched`() {
+        onData(true)
+        site.answer = { if (it.path == "/words.srt") Answer(type = "text/plain", body = "1\n00:00:00,500 --> 00:00:02,000\nHello\n".toByteArray()) else Answer(body = noise(1)) }
+        var said = ""
+        Downloads.add(Video("${site.one}/film.mp4", "file", title = "Film", subtitles = listOf(Subtitle("${site.one}/words.srt", "en"))), waitsForWifi = true) { said = it }
+        waitFor("it to be listed") { Downloads.all().singleOrNull()?.stopReason == NO_WIFI }
+        main.idle()
+        assertEquals(SAVING_LATER, said)
+        assertEquals(emptyList<String>(), site.asked.map { it.path })
+        onData(false)
+        Downloads.followNetwork()
+        // Said a second time while they are on their way, as a network does.
+        Downloads.followNetwork()
+        waitFor("it to be saved") { Downloads.all().single().state == Download.STATE_COMPLETED }
+        val words = Video.from(Downloads.all().single().request.data).subtitles.single()
+        assertTrue(words.url, words.url.startsWith("file:"))
+        assertEquals(1, site.asked.count { it.path == "/words.srt" })
     }
 
     @Test fun `what began on Wi-Fi does not go on over mobile data without a yes`() {

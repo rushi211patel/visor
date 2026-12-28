@@ -139,7 +139,7 @@ object Extractor {
         val formats = result.optJSONArray("formats")?.let { list -> List(list.length()) { Format(list.getJSONObject(it), duration / 1000) } }.orEmpty()
         val video = film(formats, result.optBoolean("live")) ?: return Answer.Problem("No video was found on this page.")
         val isTall = formats.filter { it.height > 0 }.maxByOrNull { it.height }?.let { it.width in 1..it.height } == true
-        return Answer.Film(video.copy(isTall = isTall, title = result.optString("title"), page = page, duration = duration, poster = result.optString("thumbnail"), subtitles = Video.subtitles(result), chapters = Video.chapters(result)))
+        return Answer.Film(video.copy(isTall = isTall, title = result.optString("title"), page = page, duration = duration, poster = result.optString("thumbnail"), subtitles = Video.subtitles(result).filter { it.url.startsWith("http", ignoreCase = true) }, chapters = Video.chapters(result)))
     }
 
     /** The best picture with the best sound: in one file, in two files, or as a stream, whichever goes highest. */
@@ -148,7 +148,10 @@ object Extractor {
         val pictures = direct.filter { it.hasPicture && !it.hasSound }
         val wholes = direct.filter { it.hasPicture && it.hasSound }
         val sounds = direct.filter { !it.hasPicture && it.hasSound }
-        val streams = formats.filter { it.protocol.startsWith("m3u8") }.ifEmpty { formats.filter { "dash" in it.protocol && it.manifest.isNotEmpty() } }
+        val hls = formats.filter { it.protocol.startsWith("m3u8") }
+        val dash = formats.filter { "dash" in it.protocol && it.manifest.isNotEmpty() }
+        // HLS unless DASH goes higher. A live stream stays HLS, which is what Oriel can record.
+        val streams = if (!isLive && isHigher(dash, hls)) dash else hls.ifEmpty { dash }
         val apart = if (sounds.isEmpty()) -1 else pictures.maxOfOrNull { it.height } ?: -1
         val whole = wholes.maxOfOrNull { it.height } ?: -1
         val stream = streams.maxOfOrNull { it.height } ?: -1
@@ -161,6 +164,12 @@ object Extractor {
             sounds.isNotEmpty() -> bestSound(sounds).let { Video(it.url, "file", typeOf(it, true), it.size, referer = it.referer, agent = it.agent, sessions = sessions(listOf(it))) }
             else -> null
         }
+    }
+
+    /** Whether [dash] has a picture above all of [hls] that this phone plays, and none of its languages is missing. */
+    private fun isHigher(dash: List<Format>, hls: List<Format>): Boolean {
+        val top = hls.maxOfOrNull { it.height } ?: return false
+        return top > 0 && dash.any { it.height > top && !isTooLarge(it) } && dash.map { it.language }.containsAll(hls.map { it.language }.filter { it.isNotEmpty() })
     }
 
     /** One file for each height, the best one first, and the sound that goes with all of them. */

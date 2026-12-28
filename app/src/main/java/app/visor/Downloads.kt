@@ -176,12 +176,14 @@ object Downloads {
 
     /** Writes what is remembered about a download that is not running, and leaves the rest as it is. */
     private fun rewrite(download: Download, video: Video) = runCatching {
-        val request = download.request
-        val clean = DownloadRequest.Builder(request.id, request.uri).setMimeType(request.mimeType).setStreamKeys(request.streamKeys).setKeySetId(request.keySetId).setCustomCacheKey(request.customCacheKey)
-            .setData(video.toBytes()).build()
+        val clean = with(download.request, video)
         val progress = DownloadProgress().apply { bytesDownloaded = download.bytesDownloaded; percentDownloaded = download.percentDownloaded }
         (manager.downloadIndex as WritableDownloadIndex).putDownload(Download(clean, download.state, download.startTimeMs, download.updateTimeMs, download.contentLength, download.stopReason, download.failureReason, progress))
     }
+
+    /** [request] with [video] as what is remembered of it. */
+    private fun with(request: DownloadRequest, video: Video) = DownloadRequest.Builder(request.id, request.uri).setMimeType(request.mimeType)
+        .setStreamKeys(request.streamKeys).setKeySetId(request.keySetId).setCustomCacheKey(request.customCacheKey).setData(video.toBytes()).build()
 
     /** Reads saved parts from the phone and only missing parts from the website. */
     fun source(video: Video, isSaving: Boolean = false): CacheDataSource.Factory =
@@ -190,9 +192,14 @@ object Downloads {
             if (video.apart && video.kind != "file") setCacheKeyFactory { it.key ?: "apart ${it.uri}" }
         }
 
-    fun all(): List<Download> {
-        val list = mutableListOf<Download>()
-        runCatching { manager.downloadIndex.getDownloads().use { while (it.moveToNext()) list += it.download } }
+    fun all(): List<Download> = mutableListOf<Download>().let { read(it); asNow(it) }
+
+    /** Like [all], but null where not all of it could be read. For what deletes or leaves out by this list. */
+    fun whole(): List<Download>? = mutableListOf<Download>().let { if (read(it)) asNow(it) else null }
+
+    private fun read(list: MutableList<Download>) = runCatching { manager.downloadIndex.getDownloads().use { while (it.moveToNext()) list += it.download } }.isSuccess
+
+    private fun asNow(list: List<Download>): List<Download> {
         // The list on disk lags behind, so progress comes from the running downloads.
         val running = manager.currentDownloads.associateBy { it.request.id }
         return list.map { running[it.request.id] ?: it }.filter { it.state != Download.STATE_REMOVING }.sortedByDescending { it.startTimeMs }
@@ -259,7 +266,8 @@ object Downloads {
         val size = video.sizeIn(height) - (old?.bytesDownloaded ?: 0)
         if (size > 0 && !fits(size)) return done("There is not enough free space for ${readableSize(size)}.")
         // Subtitles that the website has apart are fetched first, so that they are on the phone with their video.
-        if (video.subtitles.any { !it.url.startsWith("file:") }) {
+        // Not while it waits for Wi-Fi: they are fetched when it goes on.
+        if (!waitsForWifi && video.subtitles.any { !it.url.startsWith("file:") }) {
             val id = old?.request?.id ?: newName(video)
             thread {
                 val words = SubtitleFiles.keep(video, id)
@@ -321,7 +329,8 @@ object Downloads {
         // Saving on mobile data, or choosing "now", is a yes to it for this video.
         Memory.setMayUseData(request.id, !waitsForWifi && isOnData)
         // Asked for now: once the video is saved, the address of its picture is forgotten.
-        Pictures.keepPoster(request.id, Video.from(request.data))
+        // One that waits for Wi-Fi takes only a picture that is here already.
+        Video.from(request.data).let { if (!waitsForWifi || Posters.isHere(it)) Pictures.keepPoster(request.id, it) }
         DownloadService.sendAddDownload(context, DownloadsService::class.java, request, if (waitsForWifi) NO_WIFI else Download.STOP_REASON_NONE, false)
     }
 
@@ -333,7 +342,29 @@ object Downloads {
         goOn(id)
     }
 
-    private fun goOn(id: String) = stop(id, Download.STOP_REASON_NONE)
+    /** Those whose subtitles are on the way. */
+    private val fetching = HashSet<String>()
+
+    /** Lets a download go on. What was left out while it waited, so as not to use mobile data, is fetched first. */
+    private fun goOn(id: String) {
+        val waiting = of(id)?.takeIf { it.state == Download.STATE_STOPPED } ?: return stop(id, Download.STOP_REASON_NONE)
+        val video = Video.from(waiting.request.data)
+        Pictures.keepPoster(id, video)
+        if (video.subtitles.all { it.url.startsWith("file:") }) return stop(id, Download.STOP_REASON_NONE)
+        if (!fetching.add(id)) return
+        thread {
+            val words = SubtitleFiles.keep(video, id)
+            context.mainExecutor.execute {
+                fetching -= id
+                // Paused or deleted meanwhile, or back on mobile data: it stays as it is.
+                val now = of(id)?.takeIf { it.state == Download.STATE_STOPPED && it.stopReason == waiting.stopReason } ?: return@execute
+                if (waiting.stopReason == NO_WIFI && Memory.asksOnData && isOnData && !Memory.mayUseData(id)) return@execute
+                val request = with(now.request, Video.from(now.request.data).copy(subtitles = words))
+                runCatching { DownloadService.sendAddDownload(context, DownloadsService::class.java, request, Download.STOP_REASON_NONE, false) }
+            }
+        }
+    }
+
     private fun stop(id: String, reason: Int) = DownloadService.sendSetStopReason(context, DownloadsService::class.java, id, reason, false)
 
     /** Mobile data, or a Wi-Fi that counts what is used, such as another phone's hotspot. */
@@ -422,7 +453,7 @@ object Downloads {
         DownloadService.start(context, DownloadsService::class.java)
         watchConnection()
         val saved = all().filter { it.state == Download.STATE_COMPLETED }
-        SubtitleFiles.clearUnused(all().map { it.request.id })
+        whole()?.let { list -> SubtitleFiles.clearUnused(list.map { it.request.id }) }
         Recording.recover()
         // Android may have closed Oriel between finishing a download and forgetting its sign-in.
         val leftOver = saved.filter { Video.from(it.request.data).run { this != withoutSecrets() } }

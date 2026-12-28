@@ -154,7 +154,7 @@ class LiveRecorder(
         var bytes = fetch(address, segment.byteRangeOffset, segment.byteRangeLength)
         val keyAddress = segment.fullSegmentEncryptionKeyUri ?: return bytes
         // Ordinary encryption, with a key that the website gives openly to whoever may watch.
-        val key = keys.getOrPut(UriUtil.resolve(playlist.baseUri, keyAddress)) { fetch(UriUtil.resolveToUri(playlist.baseUri, keyAddress)) }
+        val key = keys.getOrPut(UriUtil.resolve(playlist.baseUri, keyAddress)) { fetch(UriUtil.resolveToUri(playlist.baseUri, keyAddress), most = LARGEST_KEY) }
         val mark = ByteArray(16)
         val given = segment.encryptionIV?.removePrefix("0x")?.removePrefix("0X")?.padStart(32, '0')
         if (given != null) for (i in 0 until 16) mark[i] = given.substring(i * 2, i * 2 + 2).toInt(16).toByte()
@@ -167,13 +167,13 @@ class LiveRecorder(
 
     private fun parse(address: Uri, master: HlsMultivariantPlaylist?): HlsPlaylist {
         val parser = if (master == null) HlsPlaylistParser() else HlsPlaylistParser(master, null)
-        val text = fetch(address, tries = 1)
+        val text = fetch(address, tries = 1, most = LARGEST_LIST)
         // Only the ordinary kind of encryption, whose key the website gives openly. Anything else is a licence, which stays with its page.
         if (String(text).lineSequence().any { line -> line.startsWith("#EXT-X-") && "KEY:" in line && ("METHOD=SAMPLE-AES" in line || LICENSED.containsMatchIn(line)) }) throw Protected()
         return parser.parse(address, ByteArrayInputStream(text))
     }
 
-    private fun fetch(address: Uri, offset: Long = 0, length: Long = C.LENGTH_UNSET.toLong(), tries: Int = 3): ByteArray {
+    private fun fetch(address: Uri, offset: Long = 0, length: Long = C.LENGTH_UNSET.toLong(), tries: Int = 3, most: Int = LARGEST_PIECE): ByteArray {
         var problem: IOException? = null
         repeat(tries) { attempt ->
             if (attempt > 0) pause(1000)
@@ -186,7 +186,7 @@ class LiveRecorder(
                     val count = source.read(buffer, 0, buffer.size)
                     if (count == C.RESULT_END_OF_INPUT) break
                     out.write(buffer, 0, count)
-                    if (out.size() > LARGEST_PIECE) throw IOException("A piece that does not end")
+                    if (out.size() > most) throw IOException("A piece that does not end")
                 }
                 return out.toByteArray()
             } catch (failed: IOException) { problem = failed } finally { runCatching { source.close() } }
@@ -195,7 +195,10 @@ class LiveRecorder(
     }
 
     companion object {
-        private const val LARGEST_PIECE = 300_000_000
+        // A piece is held in memory: ten seconds of 4K are about 30 MB.
+        private const val LARGEST_PIECE = 100_000_000
+        private const val LARGEST_LIST = 10_000_000
+        private const val LARGEST_KEY = 4_096
         private val LICENSED = Regex("""KEYFORMAT="(?!identity")""")
 
         /** The stretches that lie in [folder], in their order. */

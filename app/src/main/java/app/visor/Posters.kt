@@ -50,6 +50,9 @@ object Posters {
         return null
     }
 
+    /** Whether the picture of [video] is here without using the internet. */
+    fun isHere(video: Video) = video.poster.isNotEmpty() && kept.get(video.poster) != null
+
     /** A picture that is here without being fetched. For tests. */
     internal fun put(address: String, picture: Bitmap) { kept.put(address, picture) }
 

@@ -103,7 +103,7 @@ object Export {
     /** One MP4 of a saved stream, or with [isSoundOnly] one M4A, in one language. [then] hears whether the phone had to convert anything. */
     private fun transform(request: DownloadRequest, video: Video, language: String?, isSoundOnly: Boolean, into: File, task: Work.Task?, pass: Int, passes: Int, failed: () -> Unit, then: (Boolean) -> Unit) {
         if (task?.isCancelled == true) return failed()
-        val sources = DefaultMediaSourceFactory(App.context).setDataSourceFactory(Downloads.source(video))
+        val sources = DefaultMediaSourceFactory(App.context).setDataSourceFactory(Downloads.source(video).setUpstreamDataSourceFactory(null))
         val loader = ExoPlayerAssetLoader.Factory(App.context, DefaultDecoderFactory.Builder(App.context).build(), Clock.DEFAULT, sources, { context ->
             DefaultTrackSelector(context).apply { parameters = buildUponParameters().setForceHighestSupportedBitrate(true).setConstrainAudioChannelCountToDeviceCapabilities(false).setPreferredAudioLanguage(language).build() }
         }, null, null)
