@@ -1,5 +1,5 @@
 # Once a week, looks whether Mozilla offers a newer Firefox engine than the one in Oriel. If so, it opens an issue that says
-# so, and GitHub tells the owner. It changes nothing: a newer engine is tried as Oriel Test first, like every other change.
+# so, and GitHub tells the owner. It changes nothing: a newer engine is tested first, like every other change.
 name: Newer engine
 on:
   # Every Monday, 10:00 in India, so that a security fix is not long unknown. It can also be started by hand, on the page "Actions".
@@ -30,4 +30,4 @@ jobs:
           title="Newer Firefox engine: $newest"
           # Said once for each version, also after the issue was closed.
           if [ -n "$(gh issue list --state all --limit 100 --json title --jq ".[] | select(.title == \"$title\") | .title")" ]; then exit 0; fi
-          gh issue create --title "$title" --body "Oriel has $used. To update, change the version of GeckoView in app/build.gradle.kts, try it as Oriel Test, and release it."
+          gh issue create --title "$title" --body "Oriel has $used. To update, change the version of GeckoView in app/build.gradle.kts, try it on the phone as Oriel Check, and release it."

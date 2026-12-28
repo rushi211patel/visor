@@ -23,7 +23,8 @@ The app was called Visor until December 2026. Everything a person sees says **Or
 - Run `node --test tests/*.mjs` first, then `sh /e/Android/build.sh testDebugUnitTest lintDebug` (Git Bash, on the owner's laptop).
 - The tests draw the screens to `app/build/screens`. Look at them after a change to the interface.
 - A change to the finder (`app/src/main/assets/finder`) needs a new version number. `tests/version.test.mjs` checks it.
-- Ask the owner before every commit and push. A push to `try` publishes Oriel Test, and a push to `main` releases Oriel.
+- Ask the owner before every commit and push. There is one branch, `main`, and a push to it releases Oriel once the tests and the virtual phone have passed.
+- When the owner wants to try a change, build Oriel Check (`sh /e/Android/build.sh assembleCheck`) and install it on their phone next to Oriel. Remove it when they say so.
 - Never commit the signing key or its password.
 - Do not add ways around the protection of protected videos.
 - Do not remove the encrypted address lookup: some providers answer the usual one falsely, and videos then stop working.

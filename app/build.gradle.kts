@@ -6,7 +6,7 @@ plugins {
 // Every published build gets the next number. A build on the laptop is number 1 and does not look for updates.
 val number = providers.gradleProperty("visor.build").getOrElse("1").toInt()
 val updates = providers.gradleProperty("visor.updates").getOrElse("")
-// Oriel is called 1.12, Oriel Test is called Test 12.
+// Oriel is called 1.12.
 val called = providers.gradleProperty("visor.name").getOrElse("1.$number")
 // Phones have the first kind of chip. The virtual phone that runs the tests has "x86_64".
 val chip = providers.gradleProperty("visor.chip").getOrElse("arm64-v8a")
@@ -44,10 +44,11 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             signingConfig = signingConfigs.getByName(if (keyFile != null) "visor" else "debug")
         }
-        // "Oriel Test": the same as a release, but a phone takes it for another app. So it can be tried next to Oriel and removed again.
-        create("trial") {
+        // "Oriel Check": a release from the laptop that a phone takes for another app, to try a change next to Oriel before it is
+        // released. It looks for no updates and can be removed again.
+        create("check") {
             initWith(getByName("release"))
-            applicationIdSuffix = ".trial"
+            applicationIdSuffix = ".check"
             matchingFallbacks += "release"
         }
     }

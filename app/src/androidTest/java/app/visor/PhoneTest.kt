@@ -27,7 +27,7 @@ import org.junit.Test
 import org.junit.runners.MethodSorters
 import java.io.File
 
-/** Runs the real app on a phone, or on a virtual one: see .github/workflows/phone.yml. It writes what it saw to a report. */
+/** Runs the real app on a phone, or on a virtual one: see .github/workflows/release.yml. It writes what it saw to a report. */
 abstract class PhoneTest {
     protected companion object {
         val tools = InstrumentationRegistry.getInstrumentation()!!

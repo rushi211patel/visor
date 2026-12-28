@@ -75,8 +75,8 @@ object Updates {
     /** Empty for an app built on the laptop, which has no place to look. */
     val isPossible get() = BuildConfig.UPDATES.isNotEmpty()
 
-    /** Where the list of the newest version is, or the files of version [code]. Oriel Test has a place of its own, so neither app ever takes a version of the other. */
-    fun placeOf(code: Int? = null, isTest: Boolean = BuildConfig.BUILD_TYPE == "trial") = if (isTest) "download/test" else if (code == null) "latest/download" else "download/v$code"
+    /** Where the list of the newest version is, or the files of version [code]. */
+    fun placeOf(code: Int? = null) = if (code == null) "latest/download" else "download/v$code"
 
     // Looking
 

@@ -151,32 +151,23 @@ It needs Android 10 or newer and a 64-bit ARM phone, which is almost every phone
 
 During 2027 Google will ask for one more step on phones with Google services, for every app whose maker is not registered with Google. Either the phone's owner allows such apps once in Android's developer settings, which includes a wait of one day, or the maker registers the app with a free account for up to 50 devices. Without one of them, updates would stop too. See https://developer.android.com/developer-verification.
 
-## Trying a version first
+## Trying a change first
 
-A push to the branch `try` runs Oriel on a virtual phone, see `.github/workflows/phone.yml`. It gets the ad blocker, finds, plays and saves a test film, opens a link in the background, brings back closed tabs, plays videos from the phone, changes the theme, checks what a page can learn and opens a few known websites. The report and its pictures are put in the branch `report`.
+A change can be tried on a phone before it is released, as **Oriel Check**: a separate app next to Oriel with its own tabs and videos. It is built on the laptop, installed over a cable, and removed again after the test.
 
-When all of that went well, the same code becomes a new version of **Oriel Test**, a separate app next to Oriel with its own tabs and videos. So a new version takes this way:
-
-1. A push to `try`. GitHub tries it on the virtual phone and publishes it as Oriel Test.
-2. Oriel Test on the phone offers the update. Use it for a while, also to see whether saved videos and tabs survive the update.
-3. When it is good, the same code goes to `main`, and Oriel offers it.
-
-While the virtual phone is busy, another computer runs the tests, checks the code with Android's lint and builds the app, so nothing waits without need. `release/app-files` names what is in the app. A push that changes nothing of it, such as one to the tests, is tried but makes no new version, neither of Oriel Test nor of Oriel.
-
-To get Oriel Test the first time, open the release called "Oriel Test" on GitHub with the phone and tap the newest `Oriel-Test-….apk`. After that it finds its updates by itself. It can be removed without losing anything in Oriel.
-
-All test versions share that one release, which `release/test.sh` fills and which keeps the last three. It is marked as a pre-release, and Oriel asks only for the newest finished release, so the two never mix.
+    sh /e/Android/build.sh assembleCheck
+    adb install -r app/build/outputs/apk/check/app-check.apk
 
 ## Updates
 
 Every push to `main` becomes a new version, see `.github/workflows/release.yml`:
 
-1. GitHub runs the tests and checks the code, unless the very same files have passed both as Oriel Test. An error in either one stops the new version. Then it builds the app with the next number and signs it.
+1. GitHub runs the tests, checks the code with Android's lint and builds and signs the app with the next number. At the same time it runs Oriel on a virtual phone, see `.github/workflows/release.yml`. It gets the ad blocker, finds, plays and saves a test film, opens a link in the background, brings back closed tabs, plays videos from the phone, changes the theme, checks what a page can learn and opens a few known websites. The report and its pictures are put in the branch `report`. A failure in any of these stops the new version.
 2. `release/pack.mjs` compares it with the last three versions and writes a small file for each, with only what changed.
 3. Everything is put in a new release. The subjects of the commits become the notes that Oriel shows.
 4. Oriel looks for a new version when it opens and asks on the start screen. "Later" means tomorrow. The update is also under More.
 
-The first time, Android asks whether Oriel may install its own updates. A push that changes nothing in the app makes no new version.
+The first time, Android asks whether Oriel may install its own updates. A push that changes only texts, tests or GitHub's steps makes no new version.
 
 The build needs two secrets in the settings of the repository, under Secrets and variables, Actions:
 
@@ -201,7 +192,7 @@ The tools are on drive E in `E:\Android`, and building needs Python 3.14 on the 
 
 The app is written to `app/build/outputs/apk/release/app-release.apk`. The tests also draw the screens, dark, light and on a small phone with large text, to `app/build/screens`.
 
-`sh /e/Android/build.sh assembleTrial` makes "Oriel Test" in `app/build/outputs/apk/trial/`.
+`sh /e/Android/build.sh assembleCheck` makes "Oriel Check" in `app/build/outputs/apk/check/`.
 
 An app from the laptop does not look for updates. Run the tests in `tests/` before the others, because they make files that `TransferTest` reads.
 

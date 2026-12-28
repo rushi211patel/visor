@@ -3,9 +3,6 @@
 Written 2026-12-27. Parked while other things are settled. Nothing here is started.
 This is the only list of open work. The audit files it came from were removed on 2026-12-27.
 
-## Release
-- [ ] Push and release what is committed on `try` (2026-12-27). Only on the user's word. The installed Oriel still has the YouTube error until then.
-
 ## In progress
 - [ ] Mini player, design "A, full bar": built on 2026-12-27, tests pass, and checked on the phone with a video of the phone (bar, pause, back to the player, close). Left: by hand, screen off, notification, headphones; a web video and a song. Design: https://claude.ai/artifact/U6spWwLrPkNRV92w8mAGbi
 
