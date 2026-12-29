@@ -3,6 +3,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical" android:paddingStart="20dp" android:paddingEnd="10dp" android:background="@drawable/row_back">
     <FrameLayout android:id="@+id/tile" android:layout_width="42dp" android:layout_height="42dp" android:layout_marginEnd="14dp">
+        <ImageView android:id="@+id/still" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:importantForAccessibility="no" android:visibility="gone" />
         <ImageView android:id="@+id/icon" android:layout_width="21dp" android:layout_height="21dp" android:layout_gravity="center" android:tint="@color/choice_text" android:importantForAccessibility="no" />
         <TextView android:id="@+id/letter" tools:ignore="SpUsage" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:fontFamily="@font/urbanist" android:textFontWeight="800" android:textSize="14dp" android:textColor="@color/choice_text" android:includeFontPadding="false" android:importantForAccessibility="no" />
     </FrameLayout>

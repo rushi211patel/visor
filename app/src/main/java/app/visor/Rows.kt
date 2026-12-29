@@ -71,7 +71,12 @@ class Row(
     /** A button before [action], for a row that can be paused as well as given up. */
     val second: Int = 0,
     val secondLabel: String = "",
+    /** The saved file whose small picture stands in the sign's place, once Android has made one. */
+    val thumbnail: String? = null,
     val onSecond: () -> Unit = {},
+    /** Room for a picture in place of the small tile, so that the words of such rows stand in one line with or without one. */
+    val hasPicture: Boolean = false,
+    val picture: Bitmap? = null,
 ) {
     enum class Kind { ITEM, HEADING, WELCOME, PAIR, BANNER }
 }
@@ -149,12 +154,24 @@ fun RowBinding.fill(row: Row) {
     detail.maxLines = if (row.letter.isEmpty()) 6 else 1
     along.isVisible = row.percent != null
     row.percent?.let { along.background.level = it * 100 }
-    tile.isVisible = row.icon != 0 || row.letter.isNotEmpty()
-    icon.isVisible = row.icon != 0
+    tile.isVisible = row.icon != 0 || row.letter.isNotEmpty() || row.hasPicture
+    icon.isVisible = row.icon != 0 && row.picture == null
     if (row.icon != 0) icon.setImageResource(row.icon)
     letter.isVisible = row.letter.isNotEmpty()
     letter.text = row.letter
-    tile.setBackgroundResource(R.drawable.tile)
+    val density = root.resources.displayMetrics.density
+    tile.updateLayoutParams {
+        width = ((if (row.hasPicture) 72 else 42) * density).toInt()
+        height = ((if (row.hasPicture) 48 else 42) * density).toInt()
+    }
+    // A row is filled in again for another file, and a picture that arrives late belongs to the one before.
+    still.tag = row.thumbnail
+    val picture = row.picture ?: row.thumbnail?.let { place -> FileStills.of(place) { if (still.tag == place) { still.setImageBitmap(it); still.isVisible = true; icon.isVisible = false } } }
+    still.isVisible = picture != null
+    still.setImageBitmap(picture)
+    if (picture != null) icon.isVisible = false
+    tile.clipToOutline = row.hasPicture
+    tile.setBackgroundResource(if (row.hasPicture) R.drawable.picture_small else R.drawable.tile)
     tile.isActivated = row.isChosen
     icon.isActivated = row.isChosen
     letter.isActivated = row.isChosen
@@ -187,7 +204,7 @@ fun RowBinding.fill(row: Row) {
 fun View.fullWidth(grid: View) = updateLayoutParams<ViewGroup.MarginLayoutParams> { marginStart = -grid.paddingLeft; marginEnd = -grid.paddingRight }
 
 /** Makes the letters a little narrower where a word would not fit, on a small phone or with large text. */
-fun TextView.squeezeToFit() {
+fun TextView.squeezeToFit(/** How narrow the letters may get, where 1 is as they are drawn. */ least: Float = 0.9f) {
     val fit = Runnable {
         val now = textScaleX
         paint.textScaleX = 1f
@@ -197,7 +214,7 @@ fun TextView.squeezeToFit() {
         // A text that is only as wide as its words takes its room from what is around it, or it would shrink after itself.
         val around = (parent as? View)?.takeIf { layoutParams.width == ViewGroup.LayoutParams.WRAP_CONTENT }
         val room = (around?.run { width - paddingLeft - paddingRight } ?: width) - compoundPaddingLeft - compoundPaddingRight
-        val scale = if (longest <= room) 1f else (room / longest * 0.96f).coerceAtLeast(0.9f)
+        val scale = if (longest <= room) 1f else (room / longest * 0.96f).coerceAtLeast(least)
         if (width > 0 && kotlin.math.abs(scale - now) > 0.01f) textScaleX = scale
     }
     // Not in the middle of a layout, and only once for several changes.
@@ -317,9 +334,20 @@ class Sheet(private val activity: Activity, title: String, note: String = "", /*
     fun offerUndo(text: String, undo: () -> Unit) {
         view.removed.removeCallbacks(withdraw)
         view.removedText.text = text
+        view.removedUndo.isVisible = true
         view.removedUndo.setOnClickListener { view.removed.removeCallbacks(withdraw); withdraw.run(); undo() }
         view.removed.isVisible = true
         val time = activity.getSystemService(AccessibilityManager::class.java).getRecommendedTimeoutMillis(7000, AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS)
+        view.removed.postDelayed(withdraw, time.toLong())
+    }
+
+    /** Says that something was done, in the same place, where there is nothing to take back. */
+    fun say(text: String) {
+        view.removed.removeCallbacks(withdraw)
+        view.removedText.text = text
+        view.removedUndo.isVisible = false
+        view.removed.isVisible = true
+        val time = activity.getSystemService(AccessibilityManager::class.java).getRecommendedTimeoutMillis(3000, AccessibilityManager.FLAG_CONTENT_TEXT)
         view.removed.postDelayed(withdraw, time.toLong())
     }
 
@@ -405,8 +433,9 @@ class Sheet(private val activity: Activity, title: String, note: String = "", /*
 
     class Tool(val name: CharSequence, val icon: Int, val isOn: Boolean = true, val onClick: () -> Unit)
 
-    fun setPicture(picture: Bitmap?): Sheet {
-        view.frame.isVisible = picture != null
+    /** With [isComing], its room is there already, so that nothing moves when it arrives. */
+    fun setPicture(picture: Bitmap?, isComing: Boolean = false): Sheet {
+        view.frame.isVisible = picture != null || isComing
         view.picture.setImageBitmap(picture)
         view.frame.clipToOutline = true
         return this

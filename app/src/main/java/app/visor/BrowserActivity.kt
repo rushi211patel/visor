@@ -212,7 +212,7 @@ class BrowserActivity : ComponentActivity() {
         load(homeTab(Memory.has(Memory.Rule.PRIVATE)), link)
     }
 
-    override fun onStart() { super.onStart(); if (!tab.isHome) tab.session.setActive(true); saveButton.start(); Listening.watcher = ::showListening; Pictures.onNew = ::showNewPicture; go(screen); drawnAt = Memory.placesKept }
+    override fun onStart() { super.onStart(); if (!tab.isHome) tab.session.setActive(true); saveButton.start(); Moving.tidy(Downloads.all()); ListSaving.backInFront(); Listening.watcher = ::showListening; Pictures.onNew = ::showNewPicture; go(screen); drawnAt = Memory.placesKept }
     override fun onResume() {
         super.onResume()
         // Swiped back from the player, Android shows this screen while the finger still moves, before the player has kept the place. It is drawn once more then.
@@ -228,7 +228,10 @@ class BrowserActivity : ComponentActivity() {
         super.onDestroy()
         if (!::view.isInitialized) return
         asking?.job?.stop()
-        listJob?.stop()
+        ListSaving.listeners -= listChanged
+        ListSaving.ended = null
+        // Built anew, for example for another text size, it goes on. Closed, it ends.
+        if (isFinishing) ListSaving.forget()
         view.page.releaseSession()
         // These outlive the screen, and would otherwise keep all of it in memory. A newer screen may be here already, and then they are its own.
         if (generation != screens) return
@@ -253,7 +256,9 @@ class BrowserActivity : ComponentActivity() {
     // Buttons
 
     private fun connectButtons() = view.run {
-        host.squeezeToFit()
+        ListSaving.listeners += listChanged
+        ListSaving.ended = ::listEnded
+        host.squeezeToFit(least = 0.85f)
         address.setOnEditorActionListener { _, action, event ->
             if (action == EditorInfo.IME_ACTION_GO || event?.keyCode == android.view.KeyEvent.KEYCODE_ENTER) { go(address.text.toString()); true } else false
         }
@@ -882,7 +887,8 @@ class BrowserActivity : ComponentActivity() {
 
         val isLoading = tab.progress < 100 && !tab.isHome
         pageLoading.show(tab, tab.progress, isLoading && isWeb && !isFullScreen)
-        view.host.text = tab.host
+        // The bar has little room, so what only says "for phones" is left out. The full address is one hold away.
+        view.host.text = Address.withoutPhoneName(tab.host)
         // A private tab always shows its mask: in place of the lock, or behind the address where there is no lock to show.
         view.host.setCompoundDrawablesRelativeWithIntrinsicBounds(if (!tab.isSecure) R.drawable.ic_globe_small else if (tab.isPrivate) R.drawable.ic_private_small else R.drawable.ic_secure_small, 0,
             if (tab.isPrivate && !tab.isSecure) R.drawable.ic_private_small else 0, 0)
@@ -1734,49 +1740,34 @@ class BrowserActivity : ComponentActivity() {
         showFound(isMoving = true)
     }
 
-    // Saving a whole list: yt-dlp is asked about one video after the other, and each is handed to the downloads.
+    // Saving a whole list. [ListSaving] does it, and the card of the page and the list of downloads say how far it is.
 
     /** "Video 3 of 12" while a list is being saved, or null. */
-    private var listProgress: String? = null
-    private var listJob: Extractor.Job? = null
+    private val listProgress get() = ListSaving.run?.takeIf { it.isRunning }?.let { it.place.replaceFirstChar(Char::uppercase) }
+    private val listChanged: () -> Unit = { if (!isDestroyed) showFound() }
 
     private fun saveList(entries: List<Extractor.Entry>) {
-        listJob?.stop()
         val isPrivate = tab.isPrivate
         askForNotifications()
-        askAboutData(this, 0, isMany = true) { waitsForWifi ->
-            var saving = 0
-            fun end(words: String) {
-                listProgress = null
-                listJob = null
-                showFound(isMoving = true)
-                tell(words, if (saving > 0) "Show" else "", onAction = ::showSavedList)
-            }
-            fun next(index: Int) {
-                if (isDestroyed) return
-                val entry = entries.getOrNull(index) ?: return end("$saving of ${entries.size} videos are in Downloads.")
-                listProgress = "Video ${index + 1} of ${entries.size}"
-                showFound()
-                listJob = Extractor.ask(entry.page, null, GeckoSession.getDefaultUserAgent()) { answer ->
-                    val video = (answer as? Extractor.Answer.Film)?.video ?: return@ask next(index + 1)
-                    Downloads.add(video.copy(title = video.title.ifBlank { entry.title }, isPrivate = isPrivate), Memory.downloadHeight, emptySet(), waitsForWifi) { message ->
-                        // A full phone stays full for the rest of the list too.
-                        if (message.startsWith("There is not enough free space")) return@add end(message)
-                        if (message in IN_LIST) saving++
-                        next(index + 1)
-                    }
-                }
-            }
-            next(0)
-        }
+        askAboutData(this, 0, isMany = true) { waitsForWifi -> ListSaving.start(entries, isPrivate, waitsForWifi) }
+    }
+
+    private fun listEnded(list: ListSaving.Run) {
+        showFound(isMoving = true)
+        if (list.isRunning) return tell(if (list.saving < list.entries.size && list.why.isNotEmpty()) "${list.result} ${list.why}" else list.result,
+            if (list.saving > 0) "Show" else "", onAction = ::showSavedList)
+        // It stopped by itself. Why is said on a sheet, which stays until it has been read.
+        val sheet = Sheet(this, "Stopped saving the list", "${list.why} ${list.result}")
+        sheet.show(listOf(
+            Row("Continue", "From ${list.place}", R.drawable.ic_play, onClick = { sheet.close(); ListSaving.resume() }),
+        ) + if (list.saving == 0) emptyList() else listOf(Row("Open Downloads", icon = R.drawable.ic_download, onClick = { sheet.close(); showSavedList() })))
     }
 
     private fun stopList() {
-        listJob?.stop()
-        listJob = null
-        listProgress = null
+        ListSaving.stop()
+        val list = ListSaving.run ?: return
         showFound(isMoving = true)
-        tell("Stopped. What was saved so far stays.", "Show", onAction = ::showSavedList)
+        tell("Stopped at ${list.place}.", "Continue") { ListSaving.resume() }
     }
 
     /** The videos of a playlist: each opens its page, where it can be got. */

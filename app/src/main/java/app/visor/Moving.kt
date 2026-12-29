@@ -1,5 +1,6 @@
 package app.visor
 
+import android.app.ActivityManager
 import android.app.NotificationManager
 import android.content.ContentUris
 import android.net.Uri
@@ -43,14 +44,12 @@ object Moving {
         val video = Downloads.video(download.request)
         val task = Work.begin(id, video.title, isCopy = true) ?: return
         Memory.setUnmoved(id, null)
-        val all = maxOf(download.bytesDownloaded, download.contentLength)
         worker.execute {
             var said: String? = null
             val made = try {
                 // One that was copied to the phone before, with nothing left out, is not written once more.
-                copied(download, video) ?: Finish.write(download, { if (task.isCancelled) throw IOException() }) { bytes ->
-                    main.post { Work.moved(task, if (all > 0) minOf(99, (bytes * 100 / all).toInt()) else -1, bytes) }
-                }
+                // No number for this last step: the download has just reached 100%, and a second count would start again at 0.
+                copied(download, video) ?: Finish.write(download, { if (task.isCancelled) throw IOException() }) {}
             } catch (problem: Exception) {
                 said = (problem as? Finish.Failed)?.message
                 if (said == null && !task.isCancelled) android.util.Log.w("Oriel", "Not saved to the phone", problem)
@@ -102,10 +101,19 @@ object Moving {
         App.context.getSystemService(NotificationManager::class.java).notify(id.hashCode(), note)
     }
 
+    /** A service that works in the background ranks above what is merely visible, so the two are named and not compared. */
+    internal fun isOnScreen(importance: Int) = importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND || importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
+
+    /** Removes the working copies that could not be removed while Oriel was not on the screen. */
+    fun tidy(downloads: List<Download>) = downloads.filter { it.state == Download.STATE_COMPLETED }.forEach { letGo(it.request.id) }
+
     /** Takes what belongs to the video over to the file, and removes the working copy. A player that has it open keeps it until it is closed. */
     fun letGo(id: String) {
         val there = savedAs(id) ?: return
         if (PlayerActivity.holds(id) || Listening.item?.key == id) return
+        // Removing the copy starts the downloads service, which Android refuses to an app that is not on the screen: Oriel would
+        // crash. The copy then stays until Oriel is in front again.
+        if (!isOnScreen(ActivityManager.RunningAppProcessInfo().also(ActivityManager::getMyMemoryState).importance)) return
         carry(id, there.place.toString())
         Downloads.remove(id)
     }

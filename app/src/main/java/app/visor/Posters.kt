@@ -30,7 +30,7 @@ object Posters {
     private val worker = Executors.newSingleThreadExecutor()
     private val main by lazy { Handler(Looper.getMainLooper()) }
 
-    /** The picture of [video] if it is here already. Otherwise it is fetched, and [arrived] is called once it is. */
+    /** The picture of [video] if it is here already. Otherwise it is fetched, and [arrived] is called once that has ended. */
     fun of(video: Video, arrived: () -> Unit = {}): Bitmap? {
         val address = video.poster.ifEmpty { return null }
         kept.get(address)?.let { return it }
@@ -44,11 +44,15 @@ object Posters {
             val picture = runCatching { fetch(video, address) }.getOrNull()
             main.post {
                 val those = waiting.remove(address).orEmpty()
-                if (picture != null) { kept.put(address, picture); those.forEach { it() } }
+                if (picture != null) kept.put(address, picture)
+                // Also without a picture: who waits may then make one of their own.
+                those.forEach { it() }
             }
         }
         return null
     }
+
+    fun isComing(video: Video) = video.poster in waiting
 
     /** Whether the picture of [video] is here without using the internet. */
     fun isHere(video: Video) = video.poster.isNotEmpty() && kept.get(video.poster) != null

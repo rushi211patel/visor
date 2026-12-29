@@ -85,7 +85,6 @@ class Options(private val activity: Activity, private val videos: List<Video>, p
         fun words(of: Video) = listOfNotNull(of.duration.takeIf { it > 0 && !of.live }?.let(::readableLength), of.describe()).joinToString(" · ")
         val sheet = Sheet(activity, video.title, words(video))
         // Held sideways, a phone is short. There Play and Save stand first and stay, and no number of choices pushes them away.
-        if (!isShort) sheet.setPicture(Posters.of(video))
         if (isShort) {
             view.root.removeView(view.buttons)
             sheet.add(view.buttons)
@@ -107,11 +106,22 @@ class Options(private val activity: Activity, private val videos: List<Video>, p
         val others = videos.drop(1)
         // For listening only, where the website has the sound apart: nothing of the picture is loaded.
         val soundRow = video.soundAlone()?.let { alone -> Row("Save only the sound", "For listening, " + readableSize(alone.size).takeIf { alone.size > 0 }.orEmpty().ifEmpty { "a small file" }, R.drawable.ic_audio, onClick = { sheet.close(); save(alone, Wish()) }) }
-        return sheet.show(listOfNotNull(soundRow) + others.mapIndexed { index, other ->
-            Row(if (index == 0) "Also on this page" else "Video ${index + 2}", words(other), if (other.isAudio) R.drawable.ic_audio else R.drawable.ic_play,
-                action = if (!other.live) R.drawable.ic_download else if (other.kind == "hls") R.drawable.ic_record else 0, actionLabel = (if (other.live) "Record " else "Save ") + words(other),
-                onAction = { sheet.close(); save(other, Wish()) }, onClick = { sheet.close(); play(other, Wish()) })
-        })
+        var fill = {}
+        // A picture that arrives after the list was closed must not open it again.
+        val stills = Stills(activity, videos) { if (sheet.isOpen) fill() }
+        fill = {
+            if (!isShort) stills.of(video).let { sheet.setPicture(it, isComing = it == null && stills.isComing(video)) }
+            sheet.show(listOfNotNull(soundRow) + others.mapIndexed { index, other ->
+                // Its own name where the link has one in words, or else its place in the list.
+                val name = Stills.nameFromLink(other.url).ifEmpty { if (index == 0) "Also on this page" else "Video ${index + 2}" }
+                Row(name, words(other), if (other.isAudio) R.drawable.ic_audio else R.drawable.ic_play, hasPicture = true, picture = stills.of(other),
+                    action = if (!other.live) R.drawable.ic_download else if (other.kind == "hls") R.drawable.ic_record else 0, actionLabel = (if (other.live) "Record " else "Save ") + "$name, ${words(other)}",
+                    onAction = { sheet.close(); save(other, Wish()) }, onClick = { sheet.close(); play(other, Wish()) })
+            })
+        }
+        sheet.onClose { stills.close() }
+        fill()
+        return sheet
     }
 
     companion object {

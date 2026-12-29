@@ -46,3 +46,13 @@ At most 30. One proven bug or correction each.
 - **Cause:** `waitFor` already runs on the screen thread, and the test called `onScreen` inside it. It had never been run.
 - **Rule:** run a changed phone test before calling it done; no `onScreen` inside `waitFor`.
 - **Test:** `VisorTest#c_playsAndSaves`.
+
+## Oriel crashed when left while a save finished
+- **Cause:** removing the working copy starts the downloads service, which Android refuses to an app not on the screen.
+- **Rule:** nothing that starts a service runs by itself after background work; do it when Oriel is in front.
+- **Test:** `LogicTest` "a working copy is removed only while Oriel is on the screen"; on the phone, leave Oriel during a save.
+
+## Videos in a chosen folder could not be deleted or renamed
+- **Cause:** they are kept by their media-list address, through which Android refuses changes; only the folder's address may.
+- **Rule:** what is written through a chosen folder must also be changed through it; test with a chosen folder, not only Download/Oriel.
+- **Test:** none on the laptop; on the phone, choose a folder, save a video, rename and delete it.

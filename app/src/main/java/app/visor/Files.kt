@@ -8,7 +8,7 @@ import android.app.PendingIntent
 import android.content.Intent
 
 /** Whether there is anything to list, and so whether the menu offers it. */
-fun hasFiles() = Memory.files.isNotEmpty() || coming().isNotEmpty() || Unfinished.waiting().isNotEmpty()
+fun hasFiles() = Memory.files.isNotEmpty() || ListSaving.run != null || coming().isNotEmpty() || Unfinished.waiting().isNotEmpty()
 
 /** The files on their way. One from a private tab is listed only in a private tab. */
 internal fun coming() = Work.running.filter { !it.isCopy }

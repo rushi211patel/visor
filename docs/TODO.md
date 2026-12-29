@@ -15,12 +15,12 @@ This is the only list of open work. The audit files it came from were removed on
 ## 2. Medium, worth doing
 - [ ] Brightness and volume buttons in the player, not only swipes
 - [ ] Finish and test TalkBack support for Oriel's own buttons
-- [ ] Tell two similar videos on one page apart
-- [ ] More room for long website names in the address bar
+- [x] Tell two similar videos on one page apart
+- [x] More room for long website names in the address bar
 
 ## 3. Minor polish
-- [ ] Steadier saving numbers and progress bar
-- [ ] Video grids rearrange when the screen width changes
+- [x] Steadier saving numbers and progress bar
+- [x] Video grids rearrange when the screen width changes
 - [ ] Tidy text sizes and a few spacings
 
 ## Older ideas, not decided

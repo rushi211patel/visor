@@ -47,10 +47,16 @@ class Address private constructor(val url: String, /** True when "https://" was 
          */
         fun forComputer(url: String): String {
             val host = Uri.parse(url).host ?: return url
+            val plain = withoutPhoneName(host)
+            return if (plain == host) url else url.replaceFirst(host, plain)
+        }
+
+        /** "en.wikipedia.org" for "en.m.wikipedia.org". The website itself is never cut into, so mobile.de stays. */
+        fun withoutPhoneName(host: String): String {
             val site = Network.site(host)
             val names = host.removeSuffix(site).split('.').filter { it.isNotEmpty() }
             val stay = names.filter { it != "m" && it != "mobile" }
-            return if (stay.size == names.size || !host.endsWith(site)) url else url.replaceFirst(host, (stay + site).joinToString("."))
+            return if (stay.size == names.size || !host.endsWith(site)) host else (stay + site).joinToString(".")
         }
 
         private val full = Regex("""https?://\S+""", RegexOption.IGNORE_CASE)

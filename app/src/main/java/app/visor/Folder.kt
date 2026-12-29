@@ -42,15 +42,21 @@ object Folder {
 
     fun publish(place: Uri): Boolean = isDocument(place) || resolver.update(place, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null) == 1
 
+    /**
+     * A video is known by its address in the phone's list of videos, and through that Android lets no app change a file that
+     * went into a chosen folder. Through the folder it does, so the file's address there is used where the other is refused.
+     */
+    private fun inFolder(place: Uri): Uri? = if (isDocument(place) || chosen == null) null else runCatching { MediaStore.getDocumentUri(App.context, place) }.getOrNull()
+
     fun delete(place: Uri): Boolean = runCatching {
         if (isDocument(place)) DocumentsContract.deleteDocument(resolver, place) else resolver.delete(place, null, null) > 0
-    }.getOrDefault(false)
+    }.getOrDefault(false) || inFolder(place)?.let { runCatching { DocumentsContract.deleteDocument(resolver, it) }.getOrDefault(false) } == true
 
     /** Returns the address that the file has from now on, or null where Android refused. */
     fun rename(place: Uri, name: String): Uri? = runCatching {
         if (isDocument(place)) DocumentsContract.renameDocument(resolver, place, name)
         else place.takeIf { resolver.update(it, ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, name) }, null, null) == 1 }
-    }.getOrNull()
+    }.getOrNull() ?: inFolder(place)?.let { document -> runCatching { DocumentsContract.renameDocument(resolver, document, name) }.getOrNull()?.let(::media) }
 
     /** The address under which the phone's own list of videos knows a video, or else [place] as it is. */
     fun media(place: Uri): Uri {

@@ -34,6 +34,7 @@ class FilesSheet(private val activity: Activity, private val openPage: (String) 
     }
     val sheet: Sheet = Sheet(activity, "Downloads", isWhole = true).setSign(R.drawable.ic_settings, "Download settings") { settings() }.onClose {
         Work.listeners -= watch
+        ListSaving.listeners -= watch
         Downloads.manager.removeListener(changes)
         main.removeCallbacks(redraw)
     }
@@ -53,6 +54,7 @@ class FilesSheet(private val activity: Activity, private val openPage: (String) 
         search.empty.setOnClickListener { search.text.text.clear() }
         sheet.add(search.root)
         Work.listeners += watch
+        ListSaving.listeners += watch
         Downloads.continueUnfinished()
         Downloads.manager.addListener(changes)
         fill()
@@ -87,9 +89,11 @@ class FilesSheet(private val activity: Activity, private val openPage: (String) 
 
         val done = shown.map { file ->
             val about = listOf(readableSize(file.size), DateFormat.getMediumDateFormat(activity).format(Date(file.time))).joinToString(" · ")
-            if (chosen == null) Row(file.name, about, signOf(file.name), action = R.drawable.ic_more, actionLabel = "Options for ${file.name}", onAction = { options(file) },
+            // Android makes a small picture of what can be seen or heard. The rest keeps its sign, in a frame of the same size.
+            val seen = file.uri.takeIf { signOf(file.name) != R.drawable.ic_folder }
+            if (chosen == null) Row(file.name, about, signOf(file.name), hasPicture = true, thumbnail = seen, action = R.drawable.ic_more, actionLabel = "Options for ${file.name}", onAction = { options(file) },
                 onHold = { picked = mutableSetOf(file.uri); fill() }, onClick = { open(file) })
-            else Row(file.name, about, signOf(file.name), isChosen = file.uri in chosen, onClick = { if (!chosen.remove(file.uri)) chosen += file.uri; fill() })
+            else Row(file.name, about, signOf(file.name), hasPicture = true, thumbnail = seen, isChosen = file.uri in chosen, onClick = { if (!chosen.remove(file.uri)) chosen += file.uri; fill() })
         }
 
         sheet.setTitle(if (chosen == null) "Downloads" else "${chosen.size} selected")
@@ -123,7 +127,7 @@ class FilesSheet(private val activity: Activity, private val openPage: (String) 
         val used = files.sumOf { it.size } + downloads.sumOf { it.bytesDownloaded }
         val total = runCatching { StatFs(activity.filesDir.path).totalBytes }.getOrDefault(0)
         sheet.setNote(if (total > 0 && used > 0) "Using ${readableSize(used)} of ${readableSize(total)}" else "")
-        val all = videos + tasks + done
+        val all = listOfNotNull(listRow().takeIf { typed.isEmpty() }) + videos + tasks + done
         show(all.ifEmpty {
             listOf(if (typed.isNotEmpty()) Row("Nothing with \"$typed\"", kind = Row.Kind.WELCOME) else Row(activity.getString(R.string.downloads_empty), "Videos and files are saved to ${Folder.name}.", kind = Row.Kind.WELCOME))
         })
@@ -134,6 +138,16 @@ class FilesSheet(private val activity: Activity, private val openPage: (String) 
 
     private fun show(rows: List<Row>) { sheet.show(rows) }
 
+    /** A whole list that is being saved, or was stopped. Its videos join the rows below, one after the other. */
+    private fun listRow(): Row? {
+        val list = ListSaving.run ?: return null
+        val detail = if (list.isRunning) "Looking up ${list.place}" else listOf("Stopped at ${list.place}.", list.why).joinToString(" ").trim()
+        return Row("Saving a list of videos", detail, R.drawable.ic_list, hasPicture = true, percent = list.at * 100 / list.entries.size,
+            action = if (list.isRunning) R.drawable.ic_stop else R.drawable.ic_close, actionLabel = if (list.isRunning) "Stop saving the list" else "Forget the rest of the list",
+            onAction = { if (list.isRunning) ListSaving.stop() else ListSaving.forget() },
+            second = if (list.isRunning) 0 else R.drawable.ic_play, secondLabel = "Continue saving the list", onSecond = { ListSaving.resume() })
+    }
+
     // A video that is being downloaded
 
     private fun videoRow(download: Download): Row {
@@ -142,7 +156,8 @@ class FilesSheet(private val activity: Activity, private val openPage: (String) 
         val percent = download.percentDownloaded.coerceAtLeast(0f)
         // A size that is not known gives no percentage, so none is written.
         val at = if (download.percentDownloaded < 0) "" else " at ${percent.toInt()}%"
-        fun row(detail: String, sign: Int, label: String, action: (() -> Unit)?) = Row(video.title, detail, if (video.isAudio) R.drawable.ic_audio else R.drawable.ic_film, percent = percent.toInt(),
+        val still = Pictures.shelf(id)
+        fun row(detail: String, sign: Int, label: String, action: (() -> Unit)?) = Row(video.title, detail, if (video.isAudio) R.drawable.ic_audio else R.drawable.ic_film, hasPicture = true, picture = still, percent = percent.toInt(),
             action = R.drawable.ic_more, actionLabel = "More for ${video.title}", onAction = { more(download, video) },
             second = if (action == null) 0 else sign, secondLabel = "$label ${video.title}", onSecond = { action?.invoke(); later() },
             onClick = { if (download.state == Download.STATE_FAILED) more(download, video) else play(download) })
@@ -150,7 +165,7 @@ class FilesSheet(private val activity: Activity, private val openPage: (String) 
             // Downloaded, and on its way to the folder.
             Download.STATE_COMPLETED -> {
                 val task = Work.of(id)
-                if (task != null) row("Saving to your phone" + if (task.percent >= 0) ", ${task.percent}%" else "", 0, "", null)
+                if (task != null) row("Saving to your phone", 0, "", null)
                 else row(Memory.unmoved(id) ?: "Waiting to be saved to your phone", R.drawable.ic_reload, "Try again to save") { Moving.start(download) }
             }
             Download.STATE_FAILED -> {
@@ -256,6 +271,7 @@ class FilesSheet(private val activity: Activity, private val openPage: (String) 
             picked = null
             fill()
             if (gone.size < files.size) tell("Delete the rest in your phone's Files app.")
+            else sheet.say((if (gone.size == 1) "Deleted" else "${gone.size} files deleted") + " · ${readableSize(gone.sumOf { it.size })} freed")
         }
     }
 

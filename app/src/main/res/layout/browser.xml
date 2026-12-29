@@ -75,7 +75,7 @@
                 <FrameLayout android:id="@+id/place" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:paddingVertical="3dp" android:background="@drawable/press">
                     <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/field" android:duplicateParentState="true">
                         <View android:id="@+id/loading" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/page_line" android:alpha="0" android:importantForAccessibility="no" />
-                        <TextView android:id="@+id/host" style="@style/Label" android:paddingHorizontal="8dp" android:drawablePadding="6dp" android:textSize="16sp" android:gravity="start|center_vertical" android:singleLine="true" android:ellipsize="start" android:importantForAccessibility="no" />
+                        <TextView android:id="@+id/host" style="@style/Label" android:paddingHorizontal="4dp" android:drawablePadding="4dp" android:textSize="16sp" android:gravity="start|center_vertical" android:singleLine="true" android:ellipsize="start" android:importantForAccessibility="no" />
                     </FrameLayout>
                 </FrameLayout>
                 <TextView android:id="@+id/shield" style="@style/Label" android:layout_height="48dp" android:minWidth="48dp" android:paddingHorizontal="4dp" android:drawablePadding="3dp" android:textSize="14sp"

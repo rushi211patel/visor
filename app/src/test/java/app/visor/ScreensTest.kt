@@ -150,6 +150,19 @@ abstract class ScreensTest(private val theme: String) {
         draw(used.root, "home-used")
     }
 
+    @Test fun `a video of a page is called after its link, only where that is in words`() {
+        mapOf(
+            "https://a.example/v/woman-holding-a-sign_large.mp4?token=1" to "Woman holding a sign",
+            "https://a.example/Night_Of_The_Living_Dead.mp4" to "Night Of The Living Dead",
+            "https://a.example/uploads/183042_medium.mp4" to "",
+            "https://a.example/hls/index.m3u8" to "",
+            "https://a.example/xKqzPw-aBcDeF.mp4" to "",
+            "https://a.example/trailer.mp4" to "",
+            "https://a.example/a%E2%80%AEsea-waves.mp4" to "",
+            "https://a.example/sea%20waves.mp4" to "Sea waves",
+        ).forEach { (address, name) -> assertEquals(address, name, Stills.nameFromLink(address)) }
+    }
+
     @Test fun `each film on the start screen has a cross, and one word clears them all`() {
         val done = mutableListOf<String>()
         val view = browser().home
@@ -434,6 +447,36 @@ abstract class ScreensTest(private val theme: String) {
         }
     }
 
+    @Test fun `downloads show a picture of each file, and how far a list is`() {
+        Memory.clear()
+        Moving.isOn = false
+        val index = Downloads.manager.downloadIndex as androidx.media3.exoplayer.offline.WritableDownloadIndex
+        Downloads.all().forEach { index.removeDownload(it.request.id) }
+        Robolectric.setupContentProvider(Stored::class.java, "downloads")
+        val asked = mutableListOf<String>()
+        val before = FileStills.load
+        FileStills.load = { asked += it.toString(); if (it.toString().endsWith("/13")) null else picture("metropolis") }
+        Memory.keepFiles(listOf("Beach in Goa.mp4", "Holiday.jpg", "A song without a cover.mp3", "Annual report.pdf").mapIndexed { at, name ->
+            Memory.Kept(name, "content://downloads/${11 + at}", 4_200_000, 1_766_000_000_000 - at) })
+        ListSaving.forget()
+        ListSaving.ask = { _, _ -> ({}) }
+        ListSaving.start(List(17) { Extractor.Entry("https://a.example/$it", "Video $it", 0) }, isPrivate = false, waitsForWifi = false)
+        showFiles(activity) {}
+        repeat(100) { Thread.sleep(5); shadowOf(activity.mainLooper).idle() }
+        drawSheet("downloads-pictures")
+        assertTrue("A file that can't be seen or heard is not asked about: $asked", asked.none { it.endsWith("/14") })
+        fun rows() = (ShadowDialog.getLatestDialog().findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.list).adapter as Rows).currentList
+        assertEquals("Looking up video 1 of 17", rows().first().detail)
+        rows().first().onAction()
+        shadowOf(activity.mainLooper).idle()
+        assertEquals("Stopped at video 1 of 17.", rows().first().detail)
+        drawSheet("downloads-list-stopped")
+        rows().first().onAction()
+        shadowOf(activity.mainLooper).idle()
+        assertTrue(rows().none { it.title == "Saving a list of videos" })
+        FileStills.load = before
+    }
+
     @Test fun `downloads on their way, stopped, and none at all`() {
         Memory.clear()
         val index = Downloads.manager.downloadIndex as androidx.media3.exoplayer.offline.WritableDownloadIndex
@@ -504,6 +547,8 @@ abstract class ScreensTest(private val theme: String) {
             android.net.NetworkInfo.DetailedState.CONNECTED, android.net.ConnectivityManager.TYPE_MOBILE, 0, true, true))
         askAboutData(activity, 2_300_000_000) {}
         drawSheet("data-ask")
+        askAboutData(activity, 0, isMany = true) {}
+        drawSheet("data-ask-list")
         val field = app.visor.databinding.EditSiteBinding.inflate(activity.layoutInflater)
         field.name.setText("Archive"); field.address.setText("https://archive.org/details/feature_films")
         Sheet(activity, "Edit website", "Place 2 of 3").add(field.root).show(listOf(Row("Move earlier", icon = R.drawable.ic_up), Row("Move later", icon = R.drawable.ic_down), Row("Remove from the start screen", icon = R.drawable.ic_close)))
@@ -575,6 +620,18 @@ abstract class ScreensTest(private val theme: String) {
 
     @Test fun `the licences come with the app`() {
         for (file in listOf("GPL-3.0.txt", "urbanist-license.txt")) assertTrue(file, activity.assets.open(file).use { it.readBytes() }.size > 1000)
+    }
+
+    @Test fun `videos of one page that look alike are told apart by picture and name`() {
+        fun clip(file: String, poster: String = "") = Video("https://media.example/$file", "file", "video/mp4", 3_000_000, duration = 3_000, height = 960, poster = poster)
+        Posters.put("https://media.example/1.jpg", picture("sintel"))
+        val played = mutableListOf<String>()
+        Options(activity, listOf(clip("main.mp4"), clip("woman-holding-a-sign_small.mp4", "https://media.example/1.jpg"), clip("183042_small.mp4")), { video, _ -> played += video.url }, { _, _ -> }).show()
+        shadowOf(activity.mainLooper).idle()
+        drawSheet("options-alike")
+        val sheet = ShadowDialog.getLatestDialog().window!!.decorView
+        assertTrue("Named after its link", holds(sheet, "Woman holding a sign"))
+        assertTrue("A code is no name", holds(sheet, "Video 3"))
     }
 
     @Test fun sheets() {
@@ -733,6 +790,56 @@ abstract class ScreensTest(private val theme: String) {
             TabsScreen(view.openTabs, view.tabsEmpty, object : TabsScreen.Actions {}).show(when (name) { "tabs" -> open; "tabs-one" -> listOf(open[0]); else -> emptyList() }, closed, if (name == "tabs-one") open[0] else open[2], 411, Memory.sites)
             assertEquals(name == "tabs-bare", view.tabsEmpty.root.isVisible)
             if (name == "tabs-bare") drawAbove(view, view.tabsEmpty.root, name) else draw(view.root, name)
+        }
+    }
+
+    /** The screen turns, or the window is made wider or narrower, while the lists stay as they are. */
+    @Test fun `the grids take as many in a line as the new width holds`() {
+        Memory.clear()
+        Memory.isGrid = true
+        shadowOf(activity.application).grantPermissions(PhoneVideos.permissions[0])
+        val view = browser()
+        view.videos.root.isVisible = true
+        // In a window, as on the phone: only there is word of a new width passed on.
+        val window = android.widget.FrameLayout(activity).apply { addView(view.root) }
+        activity.setContentView(window)
+        val screen = Videos(view.videos, view.pickedRow, notStarted()) {}
+        screen.start()
+        var isRead = false
+        PhoneVideos.load { isRead = true }
+        while (!isRead) { Thread.sleep(5); shadowOf(activity.mainLooper).idle() }
+        screen.show(List(12) { Clip(android.net.Uri.parse("content://media/external/video/media/$it"), "Video $it", "Movies", 61_000, 41_000_000, 0, 1080, "video/mp4", "Movies/") })
+        val density = activity.resources.displayMetrics.density
+        fun at(width: Int, height: Int): Pair<Int, Int> {
+            // The window stays as it is, and what is in it gets the other size, as the phone does when it turns.
+            view.root.layoutParams = android.widget.FrameLayout.LayoutParams((width * density).toInt(), (height * density).toInt())
+            repeat(3) { shadowOf(activity.mainLooper).idle() }
+            val list = view.videos.phone
+            val top = list.getChildAt(0).top
+            return (list.layoutManager as androidx.recyclerview.widget.GridLayoutManager).spanCount to (0 until list.childCount).count { list.getChildAt(it).top == top }
+        }
+        for ((width, height) in listOf(411 to 860, 860 to 411, 411 to 860)) {
+            val (spans, inLine) = at(width, height)
+            assertEquals("at $width", width / 170, spans)
+            assertEquals("drawn at $width", spans, inLine)
+        }
+        screen.stop()
+        Memory.isGrid = false
+    }
+
+    @Test fun `a long website name gets the room of the address bar`() {
+        for ((at, name) in listOf("en.wikipedia.org", "news.ycombinator.com", "timesofindia.indiatimes.com", "a-very-long-name-of-a-website.example.co.uk").withIndex()) {
+            val view = browser()
+            view.stack.background = null
+            view.pageRow.isVisible = true
+            view.host.squeezeToFit(least = 0.85f)
+            view.host.text = name
+            view.host.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_secure_small, 0, 0, 0)
+            view.shield.text = "31"
+            view.tabs.setImageDrawable(TabCount(activity).apply { count = 4 })
+            activity.setContentView(view.root)
+            draw(view.root, "address-$at")
+            if (theme == "light" && at < 2) assertEquals("$name is cut", 0, view.host.layout.getEllipsisCount(0))
         }
     }
 

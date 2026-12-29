@@ -18,7 +18,71 @@ import org.robolectric.annotation.SQLiteMode
 @ConscryptMode(ConscryptMode.Mode.OFF)
 @Config(sdk = [36])
 class LogicTest {
+    @Test fun `a working copy is removed only while Oriel is on the screen`() {
+        // In front, or visible; not with only a service left, in the background or with the screen off.
+        assertEquals(listOf(true, true, false, false, false), listOf(100, 200, 125, 400, 325).map(Moving::isOnScreen))
+    }
+
     @org.junit.Before fun forget() { Memory.clear() }
+
+    /** [refused] are the pages that the website does not hand over. */
+    private fun runList(count: Int, refused: MutableSet<Int>): MutableList<String> {
+        val added = mutableListOf<String>()
+        ListSaving.forget()
+        ListSaving.isInFront = { true }
+        ListSaving.ask = { page, done ->
+            done(if (page.substringAfterLast('/').toInt() in refused) Extractor.Answer.Problem("Sign in first.") else Extractor.Answer.Film(Video(page, "file")))
+            ({})
+        }
+        ListSaving.add = { video, _, done -> added += video.title; done(SAVING) }
+        ListSaving.start(List(count) { Extractor.Entry("https://a.example/$it", "Video $it", 0) }, isPrivate = false, waitsForWifi = false)
+        return added
+    }
+
+    @Test fun `a list stops after three refusals and goes on from the first of them`() {
+        val refused = mutableSetOf(1, 3, 4, 5)
+        val added = runList(8, refused)
+        val list = ListSaving.run!!
+        assertEquals(false, list.isRunning)
+        assertEquals("video 4 of 8", list.place)
+        assertEquals("Sign in first.", list.why)
+        assertEquals(listOf("Video 0", "Video 2"), added)
+        refused.clear()
+        ListSaving.resume()
+        assertEquals(null, ListSaving.run)
+        assertEquals(listOf(0, 2, 3, 4, 5, 6, 7).map { "Video $it" }, added)
+    }
+
+    @Test fun `a list adds nothing while Oriel is left, and goes on when it is back`() {
+        val added = runList(0, mutableSetOf())
+        ListSaving.isInFront = { false }
+        ListSaving.start(List(2) { Extractor.Entry("https://a.example/$it", "Video $it", 0) }, isPrivate = false, waitsForWifi = false)
+        assertTrue(added.isEmpty())
+        assertEquals(false, ListSaving.run!!.isRunning)
+        ListSaving.isInFront = { true }
+        ListSaving.backInFront()
+        assertEquals(listOf("Video 0", "Video 1"), added)
+        assertEquals(null, ListSaving.run)
+    }
+
+    @Test fun `a stopped list goes on where it was, and a late answer is let go`() {
+        ListSaving.isInFront = { true }
+        ListSaving.forget()
+        val answers = mutableListOf<(Extractor.Answer) -> Unit>()
+        val added = mutableListOf<String>()
+        ListSaving.ask = { _, done -> answers += done; ({}) }
+        ListSaving.add = { video, _, done -> added += video.title; done(SAVING) }
+        ListSaving.start(List(3) { Extractor.Entry("https://a.example/$it", "Video $it", 0) }, isPrivate = false, waitsForWifi = false)
+        ListSaving.stop()
+        answers[0](Extractor.Answer.Film(Video("https://a.example/0", "file")))
+        assertTrue(added.isEmpty())
+        ListSaving.resume()
+        assertEquals("video 1 of 3", ListSaving.run!!.place)
+        answers[1](Extractor.Answer.Film(Video("https://a.example/0", "file")))
+        assertEquals(listOf("Video 0"), added)
+        assertEquals("video 2 of 3", ListSaving.run!!.place)
+        ListSaving.forget()
+    }
 
     @Test fun `licence lines run on, while headings, rules and blank lines stay`() {
         val full = "The GNU General Public License is a free, copyleft license for"
