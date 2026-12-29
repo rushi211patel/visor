@@ -41,7 +41,7 @@ object Export {
     private val folder get() = App.context.externalCacheDir ?: App.context.cacheDir
 
     /** Copies that were cut off when Android closed the app. Nothing is being copied yet when this is called. */
-    fun clearLeftovers() { folder.listFiles().orEmpty().filter { it.name.startsWith(COPY) || it.name == "export.mp4" }.forEach { it.delete() } }
+    fun clearLeftovers() { folder.listFiles().orEmpty().filter { it.name.startsWith(COPY) || it.name == "export.mp4" }.forEach { it.deleteRecursively() } }
 
     /** An ordinary file is copied as it is. A stream becomes one MP4 with the chosen language and no loss of quality. */
     fun toPhone(request: DownloadRequest, language: String?, bytes: Long, /** Where the copy's progress is told, and whether it was cancelled. */ task: Work.Task? = null, /** Learns where the copy is, before [done] hears that it is there. */ placed: (Uri) -> Unit = {}, /** For listening only: the sound goes into the Music folder. */ isSoundOnly: Boolean = false, /** Of a stream: the other sound languages, which go into the same file. */ others: List<String> = emptyList(), done: (String) -> Unit) {

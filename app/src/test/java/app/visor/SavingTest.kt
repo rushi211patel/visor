@@ -271,6 +271,159 @@ class SavingTest {
         assertThrows(Exception::class.java) { DataSourceInputStream(source, DataSpec.Builder().setUri(kept.sound!!.url).setKey(soundKey(download.request.uri.toString())).build()).use { check(it.read() >= 0) } }
     }
 
+    private fun gathered(download: Download): Pieces.Gathered {
+        val folder = File("build/pieces/${download.request.id}").apply { deleteRecursively() }
+        return Pieces.gather(download.request, Downloads.video(download.request), folder)
+    }
+
+    private fun media(vararg names: String) = names.map { File("../tests/media/$it").readBytes() }.reduce(ByteArray::plus)
+
+    @Test fun `the pieces of a stream become the same whole files again, without the website`() {
+        val hls = saved(stream("hls.m3u8", "hls"))
+        val dash = saved(stream("dash.mpd", "dash").copy(heights = listOf(1080, 360), title = "Second film"))
+        val count = site.asked.size
+        gathered(hls).sections.single().let { files ->
+            assertEquals(listOf("v" to "", "a" to "en", "a" to "hi"), files.map { it.takes to it.language })
+            assertArrayEquals(media("hls-1080-0.ts", "hls-1080-1.ts"), files[0].file.readBytes())
+            assertArrayEquals(media("hls-eng-0.ts", "hls-eng-1.ts", "hls-eng-2.ts"), files[1].file.readBytes())
+            assertArrayEquals(media("hls-hin-0.ts", "hls-hin-1.ts", "hls-hin-2.ts"), files[2].file.readBytes())
+        }
+        gathered(dash).sections.single().let { files ->
+            assertEquals(listOf("v", "a", "a"), files.map { it.takes })
+            assertArrayEquals(media("dash-0-init.mp4", "dash-0-1.m4s", "dash-0-2.m4s"), files[0].file.readBytes())
+            assertArrayEquals(media("dash-2-init.mp4", "dash-2-1.m4s", "dash-2-2.m4s", "dash-2-3.m4s"), files[1].file.readBytes())
+            assertArrayEquals(media("dash-3-init.mp4", "dash-3-1.m4s", "dash-3-2.m4s", "dash-3-3.m4s"), files[2].file.readBytes())
+        }
+        assertEquals(count, site.asked.size)
+    }
+
+    @Test fun `an encrypted stream is opened with the key that was saved with it`() {
+        val whole = gathered(saved(stream("aes.m3u8", "hls").copy(heights = emptyList(), languages = emptyList()))).sections.single().single()
+        val bytes = whole.file.readBytes()
+        // Every packet of an unlocked transport stream starts with the same byte.
+        assertEquals(0, bytes.size % 188)
+        assertTrue((0 until bytes.size step 188).all { bytes[it] == 0x47.toByte() })
+        assertEquals("va", whole.takes)
+    }
+
+    @Test fun `a film in two files and one with a break, parts of files and subtitles are put together`() {
+        fun list(text: String) = Answer(type = "application/vnd.apple.mpegurl", body = "#EXTM3U\n$text".toByteArray())
+        val long = media("hls-360-0.ts", "hls-360-1.ts")
+        val half = File("../tests/media/hls-360-0.ts").length()
+        fun words(text: String) = Answer(type = "text/vtt", body = "WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:900000,LOCAL:00:00:00.000\n\n00:00:01.000 --> 00:00:02.000\n$text\n".toByteArray())
+        site.answer = { question ->
+            when (question.path.substringAfterLast('/')) {
+                "break.m3u8" -> list("#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"s\",NAME=\"one\",LANGUAGE=\"eng\",URI=\"words.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=90000,RESOLUTION=640x360,SUBTITLES=\"s\"\nvideo.m3u8\n")
+                // Two sections, the first as two parts of one long file.
+                "video.m3u8" -> list("#EXT-X-VERSION:4\n#EXT-X-TARGETDURATION:4\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:4,\n#EXT-X-BYTERANGE:$half@0\nlong.ts\n#EXTINF:4,\n#EXT-X-BYTERANGE:${long.size - half}\nlong.ts\n" +
+                    "#EXT-X-DISCONTINUITY\n#EXTINF:4,\n/media/hls-720-0.ts\n#EXT-X-ENDLIST\n")
+                "words.m3u8" -> list("#EXT-X-TARGETDURATION:4\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:4,\none.vtt\n#EXT-X-DISCONTINUITY\n#EXTINF:4,\ntwo.vtt\n#EXT-X-ENDLIST\n")
+                "long.ts" -> Answer(type = "video/mp2t", body = long)
+                "one.vtt" -> words("One")
+                "two.vtt" -> words("Two")
+                else -> null
+            }
+        }
+        val film = gathered(saved(Video("${site.one}/media/break.m3u8", "hls", title = "Broken", page = "${site.one}/film", heights = listOf(360))))
+        assertEquals(2, film.sections.size)
+        assertArrayEquals(long, film.sections[0].single().file.readBytes())
+        assertArrayEquals(media("hls-720-0.ts"), film.sections[1].single().file.readBytes())
+        assertEquals(listOf(listOf("en" to true), listOf("en" to true)), film.words.mapIndexed { at, section -> section.map { it.language to ("\n${if (at == 0) "One" else "Two"}\n" in it.pieces.single()) } })
+        assertFalse(film.areWordsLeftOut)
+    }
+
+    @Test fun `a picture and a sound in files of their own stay two files`() {
+        val picture = media("dash-0-init.mp4", "dash-0-1.m4s", "dash-0-2.m4s")
+        val sound = media("dash-2-init.mp4", "dash-2-1.m4s")
+        site.answer = { question -> when (question.path) { "/picture.mp4" -> Answer(body = picture); "/sound.m4a" -> Answer(type = "audio/mp4", body = sound); else -> null } }
+        val files = gathered(saved(Video("${site.one}/picture.mp4", "file", "video/mp4", picture.size.toLong(), "Two files", sound = Sound("${site.one}/sound.m4a", sound.size.toLong())))).sections.single()
+        assertEquals(listOf("v", "a"), files.map { it.takes })
+        assertArrayEquals(picture, files[0].file.readBytes())
+        assertArrayEquals(sound, files[1].file.readBytes())
+    }
+
+    /** The downloads folder of the phone, with a file for everything that is made there. */
+    class Phone : android.content.ContentProvider() {
+        val folder = File("build/phone").apply { deleteRecursively(); mkdirs() }
+        val names = mutableMapOf<Long, String>()
+        fun file(uri: Uri) = File(folder, "${android.content.ContentUris.parseId(uri)}")
+        fun written() = names.mapValues { File(folder, "${it.key}") }.entries.associate { names[it.key]!! to it.value }
+        override fun onCreate() = true
+        override fun getType(uri: Uri): String? = null
+        override fun insert(uri: Uri, values: android.content.ContentValues?): Uri {
+            val id = (folder.list()!!.size + 1L).also { File(folder, "$it").createNewFile() }
+            names[id] = values!!.getAsString("_display_name")
+            return android.content.ContentUris.withAppendedId(uri, id)
+        }
+        override fun update(uri: Uri, values: android.content.ContentValues?, selection: String?, args: Array<out String>?) = 1
+        override fun delete(uri: Uri, selection: String?, args: Array<out String>?) = 1.also { names.remove(android.content.ContentUris.parseId(uri)); file(uri).writeBytes(ByteArray(0)) }
+        override fun query(uri: Uri, columns: Array<out String>?, selection: String?, args: Array<out String>?, order: String?) = null
+        override fun openFile(uri: Uri, mode: String): android.os.ParcelFileDescriptor = android.os.ParcelFileDescriptor.open(file(uri), android.os.ParcelFileDescriptor.MODE_READ_WRITE)
+    }
+
+    /** Stands in for the native side, which a computer cannot run: it notes what it was asked and writes [answers] in turn, null as a refusal. */
+    private fun <T> repacking(phone: Phone, vararg answers: Boolean, then: (asked: MutableList<String>) -> T): T {
+        val usualRun = Remux.run
+        val usualOpen = Finish.open
+        val asked = mutableListOf<String>()
+        Finish.open = { place -> phone.file(place).path to java.io.Closeable {} }
+        Remux.run = { files, takes, languages, count, into, format, _, times ->
+            asked += "$format ${files.size}/$count ${takes.joinToString("")} ${languages.joinToString(",")}"
+            val isFine = answers.getOrElse(asked.size - 1) { true }
+            if (isFine) { File(into).writeText(format); for (at in times.indices step 2) { times[at] = 10_000; times[at + 1] = at * 2_000L } }
+            if (isFine) 0 else -1
+        }
+        return try { then(asked) } finally { Remux.run = usualRun; Finish.open = usualOpen }
+    }
+
+    private fun phone() = org.robolectric.Robolectric.setupContentProvider(Phone::class.java, "media")
+
+    @Test fun `a finished stream becomes one file on the phone, in MKV only where MP4 will not hold it`() {
+        val download = saved(stream("hls.m3u8", "hls"))
+        val phone = phone()
+        repacking(phone) { asked ->
+            val made = Finish.write(download)
+            assertEquals(listOf("mp4 3/3 vaa ,eng,hin"), asked)
+            assertEquals("Test film.mp4", made.name)
+            assertEquals("mp4", phone.written().getValue("Test film.mp4").readText())
+            assertEquals(1, phone.names.size)
+        }
+        phone.folder.listFiles()!!.forEach { it.delete() }
+        phone.names.clear()
+        repacking(phone, false) { asked ->
+            assertEquals("Test film.mkv", Finish.write(download).name)
+            assertEquals(listOf("mp4", "matroska"), asked.map { it.substringBefore(' ') })
+            // What was begun as MP4 is gone.
+            assertEquals(setOf("Test film.mkv"), phone.names.values.toSet())
+        }
+        // The working copy stays until whoever asked lets it go.
+        assertEquals(Download.STATE_COMPLETED, Downloads.all().single().state)
+        assertTrue(File(RuntimeEnvironment.getApplication().externalCacheDir, "").listFiles().orEmpty().none { it.name.startsWith("copy-finish") })
+    }
+
+    @Test fun `what fits neither file is put end to end, or nothing is left behind`() {
+        val muxed = saved(stream("aes.m3u8", "hls").copy(heights = emptyList(), languages = emptyList()))
+        val apart = saved(stream("hls.m3u8", "hls").copy(title = "Apart"))
+        val phone = phone()
+        repacking(phone, false, false, false, false) {
+            val made = Finish.write(muxed)
+            assertEquals("Test film.ts", made.name)
+            assertEquals(0x47, phone.written().getValue("Test film.ts").inputStream().use { it.read() })
+            assertThrows(Finish.Failed::class.java) { Finish.write(apart) }
+            assertEquals(setOf("Test film.ts"), phone.names.values.toSet())
+        }
+    }
+
+    @Test fun `an ordinary file is written as it is, without repacking`() {
+        val download = saved(Video("${site.one}/media/film-1080.mp4", "file", "video/mp4", 141_729, "Film", "${site.one}/film"))
+        val phone = phone()
+        repacking(phone) { asked ->
+            assertEquals("Film.mp4", Finish.write(download).name)
+            assertTrue(asked.isEmpty())
+            assertArrayEquals(media("film-1080.mp4"), phone.written().getValue("Film.mp4").readBytes())
+        }
+    }
+
     @Test fun `a lower quality and one language when that was picked`() = check(saved(stream("hls.m3u8", "hls"), 720, setOf("Hindi")), 720, setOf("hi"))
 
     @Test fun `an ordinary encrypted stream is saved with its key`() {

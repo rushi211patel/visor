@@ -247,4 +247,4 @@ The app was renamed from Visor to Oriel in December 2026. The app ID (`app.visor
 
 Oriel, its source code and its app, is free software under the GNU General Public License, version 3: see [licenses/GPL-3.0.txt](licenses/GPL-3.0.txt). It comes without any warranty. The parts it is built from keep their own licences:
 
-NextLib with FFmpeg, the extra sound decoder: GPL 3.0. yt-dlp: Unlicense, with yt-dlp-ejs (Unlicense, MIT, ISC). Chaquopy: MIT. Python: PSF. certifi: MPL 2.0. GeckoView: MPL 2.0. Media3, AndroidX (with javascriptengine) and OkHttp: Apache 2.0. uBlock Origin: GPL 3.0, installed from Mozilla's store and not included here. Urbanist: SIL Open Font Licence, see `licenses/`.
+NextLib with FFmpeg, the extra sound decoder: GPL 3.0. FFmpeg again, in `native/remux`, for moving picture and sound into one file as they are: LGPL 2.1 or later. yt-dlp: Unlicense, with yt-dlp-ejs (Unlicense, MIT, ISC). Chaquopy: MIT. Python: PSF. certifi: MPL 2.0. GeckoView: MPL 2.0. Media3, AndroidX (with javascriptengine) and OkHttp: Apache 2.0. uBlock Origin: GPL 3.0, installed from Mozilla's store and not included here. Urbanist: SIL Open Font Licence, see `licenses/`.

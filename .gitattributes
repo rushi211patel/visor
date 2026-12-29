@@ -8,3 +8,4 @@
 *.ts binary
 *.m4s binary
 *.key binary
+*.so binary
