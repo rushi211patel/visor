@@ -212,7 +212,7 @@ class BrowserActivity : ComponentActivity() {
         load(homeTab(Memory.has(Memory.Rule.PRIVATE)), link)
     }
 
-    override fun onStart() { super.onStart(); if (!tab.isHome) tab.session.setActive(true); saveButton.start(); Moving.tidy(Downloads.all()); ListSaving.backInFront(); Listening.watcher = ::showListening; Pictures.onNew = ::showNewPicture; go(screen); drawnAt = Memory.placesKept }
+    override fun onStart() { super.onStart(); if (!tab.isHome) tab.session.setActive(true); saveButton.start(); Moving.tidy(Downloads.all()); Listening.watcher = ::showListening; Pictures.onNew = ::showNewPicture; go(screen); drawnAt = Memory.placesKept }
     override fun onResume() {
         super.onResume()
         // Swiped back from the player, Android shows this screen while the finger still moves, before the player has kept the place. It is drawn once more then.
@@ -228,10 +228,6 @@ class BrowserActivity : ComponentActivity() {
         super.onDestroy()
         if (!::view.isInitialized) return
         asking?.job?.stop()
-        ListSaving.listeners -= listChanged
-        ListSaving.ended = null
-        // Built anew, for example for another text size, it goes on. Closed, it ends.
-        if (isFinishing) ListSaving.forget()
         view.page.releaseSession()
         // These outlive the screen, and would otherwise keep all of it in memory. A newer screen may be here already, and then they are its own.
         if (generation != screens) return
@@ -256,8 +252,6 @@ class BrowserActivity : ComponentActivity() {
     // Buttons
 
     private fun connectButtons() = view.run {
-        ListSaving.listeners += listChanged
-        ListSaving.ended = ::listEnded
         host.squeezeToFit(least = 0.85f)
         address.setOnEditorActionListener { _, action, event ->
             if (action == EditorInfo.IME_ACTION_GO || event?.keyCode == android.view.KeyEvent.KEYCODE_ENTER) { go(address.text.toString()); true } else false
@@ -278,7 +272,7 @@ class BrowserActivity : ComponentActivity() {
         foundSave.setOnClickListener { videosHere().firstOrNull()?.let { if (it.live) switchRecording(it) else saveButton.tap(it) } }
         foundOptions.setOnClickListener { showOptions() }
         foundLater.setOnClickListener { videosHere().firstOrNull()?.let(::switchLater) }
-        foundSmall.setOnClickListener { if (listProgress != null) stopList() else if (videosHere().isEmpty()) { if (isAsking) stopAsking() else if (isOffered) askExtractor() else if (isSearchingHarder) lookHarder() else explainNote() } else if (isLow) showOptions() else { tab.isFoundSmall = false; tab.scrolled = -1; showFound(isMoving = true) } }
+        foundSmall.setOnClickListener { if (videosHere().isEmpty()) { if (isAsking) stopAsking() else if (isOffered) askExtractor() else if (isSearchingHarder) lookHarder() else explainNote() } else if (isLow) showOptions() else { tab.isFoundSmall = false; tab.scrolled = -1; showFound(isMoving = true) } }
         navHome.setOnClickListener { goHome() }
         listOf(tabs, navTabs).forEach { button -> button.setOnClickListener { showTabs() }; button.setOnLongClickListener { showTabMenu(); true } }
         tabs.setImageDrawable(counts[0])
@@ -970,7 +964,7 @@ class BrowserActivity : ComponentActivity() {
         val note = if (isPage && videos.isEmpty()) noteHere() else Found.Note.NONE
         if (videos.isNotEmpty()) tab.harder = null
         // While yt-dlp is asked, it can be stopped. On YouTube, only asking it finds the video. While it is looked for harder, the next try stays one tap away.
-        val isWaiting = isPage && (isAsking || listProgress != null)
+        val isWaiting = isPage && isAsking
         val isToGet = isPage && videos.isEmpty() && !isWaiting && isOffered
         val isSearching = isPage && videos.isEmpty() && !isWaiting && !isToGet && isSearchingHarder
         val isQuiet = !isToGet && (note != Found.Note.NONE || isSearching || isWaiting && videos.isEmpty())
@@ -997,7 +991,7 @@ class BrowserActivity : ComponentActivity() {
             foundSmallText.setText(if (Services.isYouTubeList(tab.url)) R.string.get_videos else R.string.get_video)
             foundSmall.contentDescription = "${foundSmallText.text}. Asks yt-dlp for this page"
         } else if (isQuiet && videos.isEmpty()) {
-            foundSmallText.text = if (isWaiting) listProgress?.let { "$it · Stop" } ?: "Looking · Stop" else if (isSearching) getString(R.string.look_harder) else if (note == Found.Note.PROTECTED) "Protected video" else "Plays here only"
+            foundSmallText.text = if (isWaiting) "Looking · Stop" else if (isSearching) getString(R.string.look_harder) else if (note == Found.Note.PROTECTED) "Protected video" else "Plays here only"
             foundSmall.contentDescription = if (isWaiting) "Looking for the video. Tap to stop" else if (isSearching) "${foundSmallText.text}. Tries once more to find the video" else "${foundSmallText.text}. Why it cannot be saved"
         }
         // Orange is for what can be done. A note stays as quiet as the bar below it.
@@ -1731,7 +1725,7 @@ class BrowserActivity : ComponentActivity() {
                 is Extractor.Answer.Film -> { asked.isFoundSmall = false; asked.harder = null; Found.offer(asked.number, page, answer.video) }
                 is Extractor.Answer.Several -> if (asked === tab) showList(answer)
                 // A newer yt-dlp often helps, except where the video is protected.
-                is Extractor.Answer.Problem -> if (asked === tab) tell(answer.text, if ("protected" in answer.text) "" else "Update video finder") { tell("Looking for a newer video finder…"); Extractor.update { if (!isDestroyed) tell(it) } }
+                is Extractor.Answer.Problem -> if (asked === tab) tell(answer.text, if ("protected" in answer.text || answer.text == BLOCKED) "" else "Update video finder") { tell("Looking for a newer video finder…"); Extractor.update { if (!isDestroyed) tell(it) } }
             }
             showFound(isMoving = true)
         }
@@ -1740,41 +1734,10 @@ class BrowserActivity : ComponentActivity() {
         showFound(isMoving = true)
     }
 
-    // Saving a whole list. [ListSaving] does it, and the card of the page and the list of downloads say how far it is.
-
-    /** "Video 3 of 12" while a list is being saved, or null. */
-    private val listProgress get() = ListSaving.run?.takeIf { it.isRunning }?.let { it.place.replaceFirstChar(Char::uppercase) }
-    private val listChanged: () -> Unit = { if (!isDestroyed) showFound() }
-
-    private fun saveList(entries: List<Extractor.Entry>) {
-        val isPrivate = tab.isPrivate
-        askForNotifications()
-        askAboutData(this, 0, isMany = true) { waitsForWifi -> ListSaving.start(entries, isPrivate, waitsForWifi) }
-    }
-
-    private fun listEnded(list: ListSaving.Run) {
-        showFound(isMoving = true)
-        if (list.isRunning) return tell(if (list.saving < list.entries.size && list.why.isNotEmpty()) "${list.result} ${list.why}" else list.result,
-            if (list.saving > 0) "Show" else "", onAction = ::showSavedList)
-        // It stopped by itself. Why is said on a sheet, which stays until it has been read.
-        val sheet = Sheet(this, "Stopped saving the list", "${list.why} ${list.result}")
-        sheet.show(listOf(
-            Row("Continue", "From ${list.place}", R.drawable.ic_play, onClick = { sheet.close(); ListSaving.resume() }),
-        ) + if (list.saving == 0) emptyList() else listOf(Row("Open Downloads", icon = R.drawable.ic_download, onClick = { sheet.close(); showSavedList() })))
-    }
-
-    private fun stopList() {
-        ListSaving.stop()
-        val list = ListSaving.run ?: return
-        showFound(isMoving = true)
-        tell("Stopped at ${list.place}.", "Continue") { ListSaving.resume() }
-    }
-
     /** The videos of a playlist: each opens its page, where it can be got. */
     private fun showList(list: Extractor.Answer.Several) {
         val sheet = Sheet(this, list.title.ifBlank { "Playlist" }, "${list.entries.size} videos. Tap one to open it.")
-        val all = Row("Save all ${list.entries.size}", "One after the other, in original quality", R.drawable.ic_download, onClick = { sheet.close(); saveList(list.entries) })
-        sheet.show(listOf(all) + list.entries.map { entry ->
+        sheet.show(list.entries.map { entry ->
             Row(entry.title.ifBlank { entry.page }, if (entry.duration > 0) readableLength(entry.duration) else "", R.drawable.ic_film, onClick = { sheet.close(); load(tab, entry.page) })
         })
     }

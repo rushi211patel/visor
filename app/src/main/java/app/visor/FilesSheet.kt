@@ -34,7 +34,6 @@ class FilesSheet(private val activity: Activity, private val openPage: (String) 
     }
     val sheet: Sheet = Sheet(activity, "Downloads", isWhole = true).setSign(R.drawable.ic_settings, "Download settings") { settings() }.onClose {
         Work.listeners -= watch
-        ListSaving.listeners -= watch
         Downloads.manager.removeListener(changes)
         main.removeCallbacks(redraw)
     }
@@ -54,7 +53,6 @@ class FilesSheet(private val activity: Activity, private val openPage: (String) 
         search.empty.setOnClickListener { search.text.text.clear() }
         sheet.add(search.root)
         Work.listeners += watch
-        ListSaving.listeners += watch
         Downloads.continueUnfinished()
         Downloads.manager.addListener(changes)
         fill()
@@ -127,7 +125,7 @@ class FilesSheet(private val activity: Activity, private val openPage: (String) 
         val used = files.sumOf { it.size } + downloads.sumOf { it.bytesDownloaded }
         val total = runCatching { StatFs(activity.filesDir.path).totalBytes }.getOrDefault(0)
         sheet.setNote(if (total > 0 && used > 0) "Using ${readableSize(used)} of ${readableSize(total)}" else "")
-        val all = listOfNotNull(listRow().takeIf { typed.isEmpty() }) + videos + tasks + done
+        val all = videos + tasks + done
         show(all.ifEmpty {
             listOf(if (typed.isNotEmpty()) Row("Nothing with \"$typed\"", kind = Row.Kind.WELCOME) else Row(activity.getString(R.string.downloads_empty), "Videos and files are saved to ${Folder.name}.", kind = Row.Kind.WELCOME))
         })
@@ -137,16 +135,6 @@ class FilesSheet(private val activity: Activity, private val openPage: (String) 
     }
 
     private fun show(rows: List<Row>) { sheet.show(rows) }
-
-    /** A whole list that is being saved, or was stopped. Its videos join the rows below, one after the other. */
-    private fun listRow(): Row? {
-        val list = ListSaving.run ?: return null
-        val detail = if (list.isRunning) "Looking up ${list.place}" else listOf("Stopped at ${list.place}.", list.why).joinToString(" ").trim()
-        return Row("Saving a list of videos", detail, R.drawable.ic_list, hasPicture = true, percent = list.at * 100 / list.entries.size,
-            action = if (list.isRunning) R.drawable.ic_stop else R.drawable.ic_close, actionLabel = if (list.isRunning) "Stop saving the list" else "Forget the rest of the list",
-            onAction = { if (list.isRunning) ListSaving.stop() else ListSaving.forget() },
-            second = if (list.isRunning) 0 else R.drawable.ic_play, secondLabel = "Continue saving the list", onSecond = { ListSaving.resume() })
-    }
 
     // A video that is being downloaded
 

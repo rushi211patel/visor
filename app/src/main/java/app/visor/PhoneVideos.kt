@@ -34,14 +34,22 @@ object PhoneVideos {
     /** With [SOME], the user picked single videos in Android's own question. */
     enum class Access { NONE, SOME, ALL }
     /** Where a video lies, as far as the list is told apart by it. */
-    enum class Place(val title: String) { CAMERA("Camera"), ORIEL("Oriel"), DOWNLOAD("Download"), OTHER("Other") }
+    enum class Place(val title: String) { CAMERA("Camera"), /** Has the folder's own name, see [titleOf]. */ CHOSEN("Your folder"), ORIEL("Oriel"), DOWNLOAD("Download"), OTHER("Other") }
 
-    /** [path] is such as "Movies/Trips/". Oriel's own are those of its folder, also of earlier names, and of the folder that was chosen. */
+    /** What the button over the list says for [place]. */
+    fun titleOf(place: Place, chosen: String = Folder.name) = if (place == Place.CHOSEN) chosen.substringAfterLast('/') else place.title
+
+    /**
+     * [path] is such as "Movies/Trips/". The folder that was chosen goes by its own name, so that nobody has to guess where
+     * a video went. Oriel's are those of its usual folder, also of earlier names.
+     */
     fun placeOf(path: String, chosen: String? = Memory.saveFolder?.let { Folder.name }): Place {
         val folders = path.lowercase(Locale.ROOT).trim('/')
         fun isIn(of: String) = folders == of || folders.startsWith("$of/")
+        val own = chosen?.lowercase(Locale.ROOT)?.takeIf { it != Folder.USUAL.lowercase(Locale.ROOT) }
         return when {
-            folders.split('/').any { it == "oriel" || it == "visor" } || chosen != null && isIn(chosen.lowercase(Locale.ROOT)) -> Place.ORIEL
+            own != null && isIn(own) -> Place.CHOSEN
+            folders.split('/').any { it == "oriel" || it == "visor" } -> Place.ORIEL
             // Screen recordings lie beside the camera's on some phones.
             isIn("dcim") && "screen" !in folders -> Place.CAMERA
             isIn("download") -> Place.DOWNLOAD

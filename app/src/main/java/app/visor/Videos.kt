@@ -252,7 +252,7 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
         }
         val next = buildList<Triple<String, Boolean, () -> Unit>> {
             add(Triple("All", show == Library.Show.ALL && folder == null) { choose(Library.Show.ALL) })
-            if (folders.size > 1 || folder != null) folders.forEach { of -> add(Triple(of.title, of == folder) { choose(show, if (of == folder) null else of) }) }
+            if (folders.size > 1 || folder != null) folders.forEach { of -> add(Triple(PhoneVideos.titleOf(of), of == folder) { choose(show, if (of == folder) null else of) }) }
             if (show == Library.Show.UNFINISHED || show == Library.Show.WATCHED) add(Triple(show.title, true) { choose(Library.Show.ALL, folder) })
             if (show == Library.Show.FAVOURITES || clips.any { Memory.isFavourite(it.key) }) add(Triple(Library.Show.FAVOURITES.title, show == Library.Show.FAVOURITES) {
                 choose(if (show == Library.Show.FAVOURITES) Library.Show.ALL else Library.Show.FAVOURITES, folder)

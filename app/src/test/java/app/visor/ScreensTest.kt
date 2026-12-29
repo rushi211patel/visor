@@ -447,7 +447,7 @@ abstract class ScreensTest(private val theme: String) {
         }
     }
 
-    @Test fun `downloads show a picture of each file, and how far a list is`() {
+    @Test fun `downloads show a picture of each file`() {
         Memory.clear()
         Moving.isOn = false
         val index = Downloads.manager.downloadIndex as androidx.media3.exoplayer.offline.WritableDownloadIndex
@@ -458,22 +458,10 @@ abstract class ScreensTest(private val theme: String) {
         FileStills.load = { asked += it.toString(); if (it.toString().endsWith("/13")) null else picture("metropolis") }
         Memory.keepFiles(listOf("Beach in Goa.mp4", "Holiday.jpg", "A song without a cover.mp3", "Annual report.pdf").mapIndexed { at, name ->
             Memory.Kept(name, "content://downloads/${11 + at}", 4_200_000, 1_766_000_000_000 - at) })
-        ListSaving.forget()
-        ListSaving.ask = { _, _ -> ({}) }
-        ListSaving.start(List(17) { Extractor.Entry("https://a.example/$it", "Video $it", 0) }, isPrivate = false, waitsForWifi = false)
         showFiles(activity) {}
         repeat(100) { Thread.sleep(5); shadowOf(activity.mainLooper).idle() }
         drawSheet("downloads-pictures")
         assertTrue("A file that can't be seen or heard is not asked about: $asked", asked.none { it.endsWith("/14") })
-        fun rows() = (ShadowDialog.getLatestDialog().findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.list).adapter as Rows).currentList
-        assertEquals("Looking up video 1 of 17", rows().first().detail)
-        rows().first().onAction()
-        shadowOf(activity.mainLooper).idle()
-        assertEquals("Stopped at video 1 of 17.", rows().first().detail)
-        drawSheet("downloads-list-stopped")
-        rows().first().onAction()
-        shadowOf(activity.mainLooper).idle()
-        assertTrue(rows().none { it.title == "Saving a list of videos" })
         FileStills.load = before
     }
 
@@ -547,8 +535,6 @@ abstract class ScreensTest(private val theme: String) {
             android.net.NetworkInfo.DetailedState.CONNECTED, android.net.ConnectivityManager.TYPE_MOBILE, 0, true, true))
         askAboutData(activity, 2_300_000_000) {}
         drawSheet("data-ask")
-        askAboutData(activity, 0, isMany = true) {}
-        drawSheet("data-ask-list")
         val field = app.visor.databinding.EditSiteBinding.inflate(activity.layoutInflater)
         field.name.setText("Archive"); field.address.setText("https://archive.org/details/feature_films")
         Sheet(activity, "Edit website", "Place 2 of 3").add(field.root).show(listOf(Row("Move earlier", icon = R.drawable.ic_up), Row("Move later", icon = R.drawable.ic_down), Row("Remove from the start screen", icon = R.drawable.ic_close)))

@@ -23,6 +23,9 @@ import kotlin.concurrent.thread
  * Oriel's own player and downloader, so nothing is converted and the quality stays the original one.
  * It runs only when asked, and never with a Google account.
  */
+/** What is said when a website turns away the phone's connection itself. */
+const val BLOCKED = "YouTube is blocking this connection for now. Try another network, or try again later."
+
 object Extractor {
     /** The yt-dlp that came with the app, the same as in app/requirements.txt. */
     const val INCLUDED = "2026.12.12"
@@ -130,7 +133,8 @@ object Extractor {
 
     /** [result] is what visor_ytdlp.py says about [page]. */
     fun read(result: JSONObject, page: String): Answer {
-        result.optString("error").ifEmpty { null }?.let { return Answer.Problem("$it.") }
+        // YouTube's own words ask for a sign-in, which Oriel never does, and a newer finder would not help either.
+        result.optString("error").ifEmpty { null }?.let { return Answer.Problem(if (isGoogle(page) && "not a bot" in it) BLOCKED else "$it.") }
         result.optJSONArray("entries")?.let { list ->
             val entries = List(list.length()) { list.getJSONObject(it).run { Entry(getString("url"), optString("title"), (optDouble("duration", 0.0) * 1000).toLong()) } }
             return if (entries.isEmpty()) Answer.Problem("This list has no videos.") else Answer.Several(result.optString("title"), entries)
