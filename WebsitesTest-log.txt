@@ -1,0 +1,590 @@
+12-29 20:59:55.256  7164  7164 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 20:59:55.266  7164  7164 I AndroidRuntime: Using default boot image
+12-29 20:59:55.266  7164  7164 I AndroidRuntime: Leaving lock profiling enabled
+12-29 20:59:55.402  7164  7164 D AndroidRuntime: Calling main entry com.android.commands.am.Am
+12-29 20:59:55.412   687  2032 I ActivityManager: Force stopping app.visor.browser appid=10216 user=0: start instr
+12-29 20:59:55.420   687   720 I ActivityManager: Start proc 7176:app.visor.browser/u0a216 for added application app.visor.browser
+12-29 20:59:55.475  7176  7176 W ActivityThread: Package uses different ABI(s) than its instrumentation: package[app.visor.browser]: x86_64, null instrumentation[app.visor.browser.test]: null, null
+12-29 20:59:55.543  7176  7176 D nativeloader: Configuring clns-9 for other apk /data/app/~~BEtx3c9YQaSvI-Ur39l_Eg==/app.visor.browser.test-JQRBvkE991lQ_zFdJpHA9Q==/base.apk:/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk. target_sdk_version=37, uses_libraries=, library_path=/data/app/~~BEtx3c9YQaSvI-Ur39l_Eg==/app.visor.browser.test-JQRBvkE991lQ_zFdJpHA9Q==/lib/x86_64:/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/lib/x86_64:/data/app/~~BEtx3c9YQaSvI-Ur39l_Eg==/app.visor.browser.test-JQRBvkE991lQ_zFdJpHA9Q==/base.apk!/lib/x86_64:/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/app.visor.browser
+12-29 20:59:55.549  7176  7176 V GraphicsEnvironment: app.visor.browser is not listed in per-application setting
+12-29 20:59:55.549  7176  7176 V GraphicsEnvironment: app.visor.browser is not listed in ANGLE allowlist or settings, returning default
+12-29 20:59:55.619  7176  7176 I AndroidJUnitRunner: newApplication app.visor.App
+12-29 20:59:55.657  7176  7189 I TestRunner: run started: 1 tests
+12-29 20:59:55.657  7176  7189 I TestRunner: started: opensWebsites(app.visor.WebsitesTest)
+12-29 20:59:55.670  1109  1203 V WindowManagerShell: Transition requested (#65): android.os.BinderProxy@e1fe098 TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=20 effectiveUid=10216 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=app.visor.browser/app.visor.BrowserActivity } baseActivity=ComponentInfo{app.visor.browser/app.visor.BrowserActivity} topActivity=ComponentInfo{app.visor.browser/app.visor.BrowserActivity} origActivity=null realActivity=ComponentInfo{app.visor.browser/app.visor.BrowserActivity} numActivities=1 lastActiveTime=336442 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.window.IWindowContainerToken$Stub$Proxy@79120f1} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 128 - 0, 0) topActivityInfo=ActivityInfo{c3aa4d6 app.visor.BrowserActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isTopActivityNoDisplay=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false isActivityStackTransparent=false lastNonFullscreenBounds=Rect(276, 692 - 804, 1772) capturedLink=null capturedLinkTimestamp=0 requestedVisibleTypes=-9 topActivityRequestOpenInBrowserEducationTimestamp=0 appCompatTaskInfo=AppCompatTaskInfo { topActivityInSizeCompat=false eligibleForLetterboxEducation= false isLetterboxEducationEnabled= true isLetterboxDoubleTapEnabled= false eligibleForUserAspectRatioButton= false topActivityBoundsLetterboxed= false isFromLetterboxDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 topActivityAppBounds=Rect(0, 0 - 1080, 2400) isUserFullscreenOverrideEnabled=false isSystemFullscreenOverrideEnabled=false hasMinAspectRatioOverride=false topActivityLetterboxBounds=null cameraCompatTaskInfo=CameraCompatTaskInfo { freeformCameraCompatMode=inactive}} topActivityMainWindowFrame=null}, pipChange = null, remoteTransition = null, displayChange = null, flags = 0, debugId = 65 }
+12-29 20:59:55.670   687  2032 I ActivityTaskManager: START u0 {flg=0x10000000 xflg=0x4 cmp=app.visor.browser/app.visor.BrowserActivity} with LAUNCH_SINGLE_TOP from uid 10216 (BAL_ALLOW_PERMISSION) result code=0
+12-29 20:59:55.766   687   709 V WindowManager: Sent Transition (#65) createdAt=12-29 20:59:55.665 via request=TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=20 effectiveUid=10216 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=app.visor.browser/app.visor.BrowserActivity } baseActivity=ComponentInfo{app.visor.browser/app.visor.BrowserActivity} topActivity=ComponentInfo{app.visor.browser/app.visor.BrowserActivity} origActivity=null realActivity=ComponentInfo{app.visor.browser/app.visor.BrowserActivity} numActivities=1 lastActiveTime=336442 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{8492420 Task{5dd26ee #20 type=standard A=10216:app.visor.browser}}} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 128 - 0, 0) topActivityInfo=ActivityInfo{e651d9 app.visor.BrowserActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isTopActivityNoDisplay=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false isActivityStackTransparent=false lastNonFullscreenBounds=Rect(276, 692 - 804, 1772) capturedLink=null capturedLinkTimestamp=0 requestedVisibleTypes=-9 topActivityRequestOpenInBrowserEducationTimestamp=0 appCompatTaskInfo=AppCompatTaskInfo { topActivityInSizeCompat=false eligibleForLetterboxEducation= false isLetterboxEducationEnabled= true isLetterboxDoubleTapEnabled= false eligibleForUserAspectRatioButton= false topActivityBoundsLetterboxed= false isFromLetterboxDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 topActivityAppBounds=Rect(0, 0 - 1080, 2400) isUserFullscreenOverrideEnabled=false isSystemFullscreenOverrideEnabled=false hasMinAspectRatioOverride=false topActivityLetterboxBounds=null cameraCompatTaskInfo=CameraCompatTaskInfo { freeformCameraCompatMode=inactive}} topActivityMainWindowFrame=null}, pipChange = null, remoteTransition = null, displayChange = null, flags = 0, debugId = 65 }
+12-29 20:59:55.766  7176  7176 D LifecycleMonitor: Lifecycle status change: app.visor.BrowserActivity@4203afe in: PRE_ON_CREATE
+12-29 20:59:55.766   687   709 V WindowManager:         {WCT{RemoteToken{8492420 Task{5dd26ee #20 type=standard A=10216:app.visor.browser}}} m=OPEN f=NONE leash=Surface(name=Task=20)/@0x1b7d852 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1},
+12-29 20:59:56.359  7176  7176 I GeckoRuntime: Adding debug configuration from: /data/local/tmp/app.visor.browser-geckoview-config.yaml
+12-29 20:59:56.383   687   720 I ActivityManager: Start proc 7199:app.visor.browser:crashhelper_disable_art_image_/u0a216 for service {app.visor.browser/org.mozilla.gecko.crashhelper.CrashHelper}
+12-29 20:59:56.422  7176  7197 D nativeloader: Load /data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64/libmozglue.so using class loader ns clns-9 (caller=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!classes6.dex): ok
+12-29 20:59:56.446   687  2191 D ConnectivityService: requestNetwork for uid/pid:10216/7176 activeRequest: null callbackRequest: 241 [NetworkRequest [ REQUEST id=242, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10216 RequestorUid: 10216 RequestorPkg: app.visor.browser UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647 isUidTracked: false declaredMethods: AVAIL|LOST|NC|BLK
+12-29 20:59:56.450   687  1014 D WifiNetworkFactory: got request NetworkRequest [ REQUEST id=242, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10216 RequestorUid: 10216 RequestorPkg: app.visor.browser UnderlyingNetworks: Null] ]
+12-29 20:59:56.450   687  1014 V WifiNetworkFactory: Accepted network request NetworkRequest [ REQUEST id=242, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10216 RequestorUid: 10216 RequestorPkg: app.visor.browser UnderlyingNetworks: Null] ]
+12-29 20:59:56.450   687  1014 D UntrustedWifiNetworkFactory: got request NetworkRequest [ REQUEST id=242, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10216 RequestorUid: 10216 RequestorPkg: app.visor.browser UnderlyingNetworks: Null] ]
+12-29 20:59:56.450   687  1014 D OemPaidWifiNetworkFactory: got request NetworkRequest [ REQUEST id=242, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10216 RequestorUid: 10216 RequestorPkg: app.visor.browser UnderlyingNetworks: Null] ]
+12-29 20:59:56.450   687  1014 D MultiInternetWifiNetworkFactory: got request NetworkRequest [ REQUEST id=242, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10216 RequestorUid: 10216 RequestorPkg: app.visor.browser UnderlyingNetworks: Null] ]
+12-29 20:59:56.457  7176  7197 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 20:59:56.531  7176  7176 E BitmapFactory: Unable to decode file: java.io.FileNotFoundException: /data/user/0/app.visor.browser/files/icons/4dc3a769398cc02559fd9f4d955613e8.png: open failed: ENOENT (No such file or directory)
+12-29 20:59:56.532  7176  7176 E BitmapFactory: Unable to decode file: java.io.FileNotFoundException: /data/user/0/app.visor.browser/files/icons/b83974d09bef2f6e3513026fc9f2a92a.png: open failed: ENOENT (No such file or directory)
+12-29 20:59:56.566  7176  7197 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 20:59:56.620  7199  7199 D nativeloader: Configuring clns-9 for other apk /data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk. target_sdk_version=37, uses_libraries=, library_path=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/lib/x86_64:/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/app.visor.browser
+12-29 20:59:56.627  7199  7199 V GraphicsEnvironment: app.visor.browser is not listed in per-application setting
+12-29 20:59:56.627  7199  7199 V GraphicsEnvironment: app.visor.browser is not listed in ANGLE allowlist or settings, returning default
+12-29 20:59:56.643  7176  7197 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 20:59:56.643  7176  7197 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 20:59:56.649   687  1007 D ConnectivityService: requestNetwork for uid/pid:10216/7176 activeRequest: null callbackRequest: 243 [NetworkRequest [ REQUEST id=244, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10216 RequestorUid: 10216 RequestorPkg: app.visor.browser UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647 isUidTracked: false declaredMethods: AVAIL|LOST|NC
+12-29 20:59:56.651   687  1014 D WifiNetworkFactory: got request NetworkRequest [ REQUEST id=244, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10216 RequestorUid: 10216 RequestorPkg: app.visor.browser UnderlyingNetworks: Null] ]
+12-29 20:59:56.651   687  1014 V WifiNetworkFactory: Accepted network request NetworkRequest [ REQUEST id=244, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10216 RequestorUid: 10216 RequestorPkg: app.visor.browser UnderlyingNetworks: Null] ]
+12-29 20:59:56.651   687  1014 D UntrustedWifiNetworkFactory: got request NetworkRequest [ REQUEST id=244, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10216 RequestorUid: 10216 RequestorPkg: app.visor.browser UnderlyingNetworks: Null] ]
+12-29 20:59:56.651   687  1014 D OemPaidWifiNetworkFactory: got request NetworkRequest [ REQUEST id=244, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10216 RequestorUid: 10216 RequestorPkg: app.visor.browser UnderlyingNetworks: Null] ]
+12-29 20:59:56.651   687  1014 D MultiInternetWifiNetworkFactory: got request NetworkRequest [ REQUEST id=244, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10216 RequestorUid: 10216 RequestorPkg: app.visor.browser UnderlyingNetworks: Null] ]
+12-29 20:59:56.663  7176  7176 D LifecycleMonitor: Lifecycle status change: app.visor.BrowserActivity@4203afe in: CREATED
+12-29 20:59:56.672  7176  7176 D LifecycleMonitor: Lifecycle status change: app.visor.BrowserActivity@4203afe in: STARTED
+12-29 20:59:56.674  7176  7176 D LifecycleMonitor: Lifecycle status change: app.visor.BrowserActivity@4203afe in: RESUMED
+12-29 20:59:56.677  7199  7199 D nativeloader: Load /data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64/libcrashhelper.so using class loader ns clns-9 (caller=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!classes6.dex): ok
+12-29 20:59:56.679   687  1007 D ConnectivityService: requestNetwork for uid/pid:10216/7176 activeRequest: null callbackRequest: 245 [NetworkRequest [ REQUEST id=246, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10216 RequestorUid: 10216 RequestorPkg: app.visor.browser UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647 isUidTracked: false declaredMethods: AVAIL|LOST|LP
+12-29 20:59:56.680   687  1014 D WifiNetworkFactory: got request NetworkRequest [ REQUEST id=246, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10216 RequestorUid: 10216 RequestorPkg: app.visor.browser UnderlyingNetworks: Null] ]
+12-29 20:59:56.680   687  1014 V WifiNetworkFactory: Accepted network request NetworkRequest [ REQUEST id=246, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10216 RequestorUid: 10216 RequestorPkg: app.visor.browser UnderlyingNetworks: Null] ]
+12-29 20:59:56.680   687  1014 D UntrustedWifiNetworkFactory: got request NetworkRequest [ REQUEST id=246, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10216 RequestorUid: 10216 RequestorPkg: app.visor.browser UnderlyingNetworks: Null] ]
+12-29 20:59:56.680   687  1014 D OemPaidWifiNetworkFactory: got request NetworkRequest [ REQUEST id=246, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10216 RequestorUid: 10216 RequestorPkg: app.visor.browser UnderlyingNetworks: Null] ]
+12-29 20:59:56.680   687  1014 D MultiInternetWifiNetworkFactory: got request NetworkRequest [ REQUEST id=246, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10216 RequestorUid: 10216 RequestorPkg: app.visor.browser UnderlyingNetworks: Null] ]
+12-29 20:59:56.768   687  2191 D CoreBackPreview: Window{74fa162 u0 app.visor.browser/app.visor.BrowserActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@e9e3bb0, mPriority=-1, mIsAnimationCallback=false, mOverrideBehavior=0}
+12-29 20:59:56.769   687  2032 D CoreBackPreview: Window{74fa162 u0 app.visor.browser/app.visor.BrowserActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@9af3a29, mPriority=0, mIsAnimationCallback=true, mOverrideBehavior=0}
+12-29 20:59:56.788  7176  7176 W app.visor.browser: type=1400 audit(0.0:110): avc:  denied  { bind } for  comm=4E65746C696E6B204D6F6E69746F72 scontext=u:r:untrusted_app:s0:c216,c256,c512,c768 tcontext=u:r:untrusted_app:s0:c216,c256,c512,c768 tclass=netlink_route_socket permissive=0 bug=b/155595000 app=app.visor.browser
+12-29 20:59:56.878  7176  7197 I GeckoConsole: No chrome package registered for chrome://browser/content/built_in_addons.json
+12-29 20:59:56.879  7176  7197 I GeckoConsole: 1798577996879	addons.xpi	WARN	Force scan SCOPE_APPLICATION (app-builtin-addons location missing from XPIStates)
+12-29 20:59:57.071   687   720 I ActivityManager: Start proc 7258:app.visor.browser:gpu_disable_art_image_/u0a216 for service {app.visor.browser/org.mozilla.gecko.process.GeckoChildProcessServices$gpu}
+12-29 20:59:57.088  7176  7176 W Gecko   : type=1400 audit(0.0:111): avc:  denied  { read } for  name="product_name" dev="sysfs" ino=1162 scontext=u:r:untrusted_app:s0:c216,c256,c512,c768 tcontext=u:object_r:sysfs:s0 tclass=file permissive=0 app=app.visor.browser
+12-29 20:59:57.092  7176  7176 W Gecko   : type=1400 audit(0.0:112): avc:  denied  { read } for  name="product_sku" dev="sysfs" ino=1166 scontext=u:r:untrusted_app:s0:c216,c256,c512,c768 tcontext=u:object_r:sysfs:s0 tclass=file permissive=0 app=app.visor.browser
+12-29 20:59:57.329  7258  7258 D nativeloader: Configuring clns-9 for other apk /data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk. target_sdk_version=37, uses_libraries=, library_path=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/lib/x86_64:/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/app.visor.browser
+12-29 20:59:57.337  7258  7258 V GraphicsEnvironment: app.visor.browser is not listed in per-application setting
+12-29 20:59:57.337  7258  7258 V GraphicsEnvironment: app.visor.browser is not listed in ANGLE allowlist or settings, returning default
+12-29 20:59:57.371  7258  7258 I ServiceChildProcess: onCreate, process name: app.visor.browser:gpu_disable_art_image_
+12-29 20:59:57.402  7258  7274 D nativeloader: Load /data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64/libmozglue.so using class loader ns clns-9 (caller=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!classes6.dex): ok
+12-29 20:59:57.403  7258  7274 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 20:59:57.404  7258  7274 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 20:59:57.408  7258  7274 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 20:59:57.408  7258  7274 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 20:59:57.509   687   709 I ActivityTaskManager: Displayed app.visor.browser/app.visor.BrowserActivity for user 0: +1s841ms
+12-29 20:59:57.552   687  2032 W ActivityManager: Receiver with filter android.content.IntentFilter@a4708d1 already registered for pid 7176, callerPackage is app.visor.browser
+12-29 20:59:57.726   687   813 I ImeTracker: app.visor.browser:1f53f519: onRequestHide at ORIGIN_SERVER reason HIDE_UNSPECIFIED_WINDOW fromUser false
+12-29 20:59:57.788   687   720 I ActivityManager: Start proc 7306:app.visor.browser:sandboxed_tab_disable_art_image_31/u0a216 for service {app.visor.browser/org.mozilla.gecko.process.GeckoChildProcessServices$tab31}
+12-29 20:59:57.837  1634  1634 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=app.visor.browser, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, false)
+12-29 20:59:57.848   687  2191 W PackageConfigPersister: App-specific configuration not found for packageName: app.visor.browser and userId: 0
+12-29 20:59:58.132  7306  7306 D nativeloader: Configuring clns-9 for other apk /data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk. target_sdk_version=37, uses_libraries=, library_path=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/lib/x86_64:/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/app.visor.browser
+12-29 20:59:58.138  7306  7306 V GraphicsEnvironment: app.visor.browser is not listed in per-application setting
+12-29 20:59:58.139  7306  7306 V GraphicsEnvironment: app.visor.browser is not listed in ANGLE allowlist or settings, returning default
+12-29 20:59:58.157  7306  7306 I ServiceChildProcess: onCreate, process name: app.visor.browser:sandboxed_tab_disable_art_image_31
+12-29 20:59:58.226  7306  7324 D nativeloader: Load /data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64/libmozglue.so using class loader ns clns-9 (caller=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!classes6.dex): ok
+12-29 20:59:58.228  7306  7324 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 20:59:58.231  7306  7324 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 20:59:58.235  7306  7324 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 20:59:58.235  7306  7324 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 20:59:58.408  7176  7176 I ImeTracker: app.visor.browser:1f53f519: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-29 20:59:59.072   687   720 I ActivityManager: Start proc 7371:app.visor.browser:sandboxed_tab_disable_art_image_34/u0a216 for service {app.visor.browser/org.mozilla.gecko.process.GeckoChildProcessServices$tab34}
+12-29 20:59:59.386  7371  7371 D nativeloader: Configuring clns-9 for other apk /data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk. target_sdk_version=37, uses_libraries=, library_path=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/lib/x86_64:/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/app.visor.browser
+12-29 20:59:59.391  7176  7197 E GeckoConsole: [JavaScript Error: "Native manifests are not supported on android" {file: "resource://gre/modules/NativeManifests.sys.mjs" line: 44}]
+12-29 20:59:59.391  7176  7197 E GeckoConsole: init@resource://gre/modules/NativeManifests.sys.mjs:44:15
+12-29 20:59:59.391  7176  7197 E GeckoConsole: lookupManifest@resource://gre/modules/NativeManifests.sys.mjs:205:17
+12-29 20:59:59.391  7176  7197 E GeckoConsole: lookupManagedStorage@chrome://extensions/content/parent/ext-storage.js:89:36
+12-29 20:59:59.391  7176  7197 E GeckoConsole: getManagedStorageManifestData@chrome://extensions/content/parent/ext-storage.js:104:20
+12-29 20:59:59.391  7176  7197 E GeckoConsole: get@chrome://extensions/content/parent/ext-storage.js:414:30
+12-29 20:59:59.391  7176  7197 E GeckoConsole: recvAPICall/result</</<@resource://gre/modules/ExtensionParent.sys.mjs:1319:16
+12-29 20:59:59.391  7176  7197 E GeckoConsole: withCallContextData@resource://gre/modules/ExtensionParent.sys.mjs:750:14
+12-29 20:59:59.391  7176  7197 E GeckoConsole: recvAPICall/result</<@resource://gre/modules/ExtensionParent.sys.mjs:1318:19
+12-29 20:59:59.391  7176  7197 E GeckoConsole: withPendingBrowser@resource://gre/modules/ExtensionParent.sys.mjs:760:26
+12-29 20:59:59.391  7176  7197 E GeckoConsole: recvAPICall/result<@resource://gre/modules/ExtensionParent.sys.mjs:1317:24
+12-29 20:59:59.391  7176  7197 E GeckoConsole: callAndLog@resource://gre/modules/ExtensionParent.sys.mjs:1270:14
+12-29 20:59:59.391  7176  7197 E GeckoConsole: recvAPICall@resource://gre/modules/ExtensionParent.sys.mjs:1316:25
+12-29 20:59:59.391  7176  7197 E GeckoConsole: [JavaScript Error: "Native manifests are not supported on android" {file: "resource://gre/modules/NativeManifests.sys.mjs" line: 44}]
+12-29 20:59:59.391  7176  7197 E GeckoConsole: init@resource://gre/modules/NativeManifests.sys.mjs:44:15
+12-29 20:59:59.391  7176  7197 E GeckoConsole: lookupManifest@resource://gre/modules/NativeManifests.sys.mjs:205:17
+12-29 20:59:59.391  7176  7197 E GeckoConsole: lookupManagedStorage@chrome://extensions/content/parent/ext-storage.js:89:36
+12-29 20:59:59.391  7176  7197 E GeckoConsole: getManagedStorageManifestData@chrome://extensions/content/parent/ext-storage.js:104:20
+12-29 20:59:59.391  7176  7197 E GeckoConsole: get@chrome://extensions/content/parent/ext-storage.js:414:30
+12-29 20:59:59.391  7176  7197 E GeckoConsole: recvAPICall/result</</<@resource://gre/modules/ExtensionParent.sys.mjs:1319:16
+12-29 20:59:59.391  7176  7197 E GeckoConsole: withCallContextData@resource://gre/modules/ExtensionParent.sys.mjs:750:14
+12-29 20:59:59.391  7176  7197 E GeckoConsole: recvAPICall/result</<@resource://gre/modules/ExtensionParent.sys.mjs:1318:19
+12-29 20:59:59.391  7176  7197 E GeckoConsole: withPendingBrowser@resource://gre/modules/ExtensionParent.sys.mjs:760:26
+12-29 20:59:59.391  7176  7197 E GeckoConsole: recvAPICall/result<@resource://gre/modules/ExtensionParent.sys.mjs:1317:24
+12-29 20:59:59.391  7176  7197 E GeckoConsole: callAndLog@resource://gre/modules/ExtensionParent.sys.mjs:1270:14
+12-29 20:59:59.391  7176  7197 E GeckoConsole: recvAPICall@resource://gre/modules/ExtensionParent.sys.mjs:1316:25
+12-29 20:59:59.391  7176  7197 E GeckoConsole: [JavaScript Error: "Native manifests are not supported on android" {file: "resource://gre/modules/NativeManifests.sys.mjs" line: 44}]
+12-29 20:59:59.391  7176  7197 E GeckoConsole: init@resource://gre/modules/NativeManifests.sys.mjs:44:15
+12-29 20:59:59.391  7176  7197 E GeckoConsole: lookupManifest@resource://gre/modules/NativeManifests.sys.mjs:205:17
+12-29 20:59:59.391  7176  7197 E GeckoConsole: lookupManagedStorage@chrome://extensions/content/parent/ext-storage.js:89:36
+12-29 20:59:59.391  7176  7197 E GeckoConsole: getManagedStorageManifestData@chrome://extensions/content/parent/ext-storage.js:104:20
+12-29 20:59:59.391  7176  7197 E GeckoConsole: get@chrome://extensions/content/parent/ext-storage.js:414:30
+12-29 20:59:59.391  7176  7197 E GeckoConsole: recvAPICall/result</</<@resource://gre/modules/ExtensionParent.sys.mjs:1319:16
+12-29 20:59:59.391  7176  7197 E GeckoConsole: withCallContextData@resource://gre/modules/ExtensionParent.sys.mjs:750:14
+12-29 20:59:59.391  7176  7197 E GeckoConsole: recvAPICall/result</<@resource://gre/modules/ExtensionParent.sys.mjs:1318:19
+12-29 20:59:59.391  7176  7197 E GeckoConsole: withPendingBrowser@resource://gre/modules/ExtensionParent.sys.mjs:760:26
+12-29 20:59:59.391  7176  7197 E GeckoConsole: recvAPICall/result<@resource://gre/modules/ExtensionParent.sys.mjs:1317:24
+12-29 20:59:59.391  7176  7197 E GeckoConsole: callAndLog@resource://gre/modules/ExtensionParent.sys.mjs:1270:14
+12-29 20:59:59.391  7176  7197 E GeckoConsole: recvAPICall@resource://gre/modules/ExtensionParent.sys.mjs:1316:25
+12-29 20:59:59.393  7371  7371 V GraphicsEnvironment: app.visor.browser is not listed in per-application setting
+12-29 20:59:59.393  7371  7371 V GraphicsEnvironment: app.visor.browser is not listed in ANGLE allowlist or settings, returning default
+12-29 20:59:59.410  7371  7371 I ServiceChildProcess: onCreate, process name: app.visor.browser:sandboxed_tab_disable_art_image_34
+12-29 20:59:59.413  7176  7197 E GeckoConsole: [JavaScript Error: "Native manifests are not supported on android" {file: "resource://gre/modules/NativeManifests.sys.mjs" line: 44}]
+12-29 20:59:59.413  7176  7197 E GeckoConsole: init@resource://gre/modules/NativeManifests.sys.mjs:44:15
+12-29 20:59:59.413  7176  7197 E GeckoConsole: lookupManifest@resource://gre/modules/NativeManifests.sys.mjs:205:17
+12-29 20:59:59.413  7176  7197 E GeckoConsole: lookupManagedStorage@chrome://extensions/content/parent/ext-storage.js:89:36
+12-29 20:59:59.413  7176  7197 E GeckoConsole: getManagedStorageManifestData@chrome://extensions/content/parent/ext-storage.js:104:20
+12-29 20:59:59.413  7176  7197 E GeckoConsole: get@chrome://extensions/content/parent/ext-storage.js:414:30
+12-29 20:59:59.413  7176  7197 E GeckoConsole: recvAPICall/result</</<@resource://gre/modules/ExtensionParent.sys.mjs:1319:16
+12-29 20:59:59.413  7176  7197 E GeckoConsole: withCallContextData@resource://gre/modules/ExtensionParent.sys.mjs:750:14
+12-29 20:59:59.413  7176  7197 E GeckoConsole: recvAPICall/result</<@resource://gre/modules/ExtensionParent.sys.mjs:1318:19
+12-29 20:59:59.413  7176  7197 E GeckoConsole: withPendingBrowser@resource://gre/modules/ExtensionParent.sys.mjs:760:26
+12-29 20:59:59.413  7176  7197 E GeckoConsole: recvAPICall/result<@resource://gre/modules/ExtensionParent.sys.mjs:1317:24
+12-29 20:59:59.413  7176  7197 E GeckoConsole: callAndLog@resource://gre/modules/ExtensionParent.sys.mjs:1270:14
+12-29 20:59:59.413  7176  7197 E GeckoConsole: recvAPICall@resource://gre/modules/ExtensionParent.sys.mjs:1316:25
+12-29 20:59:59.464  7371  7419 D nativeloader: Load /data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64/libmozglue.so using class loader ns clns-9 (caller=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!classes6.dex): ok
+12-29 20:59:59.465  7371  7419 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 20:59:59.465  7371  7419 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 20:59:59.468  7371  7419 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 20:59:59.469  7371  7419 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 20:59:59.525   687  2191 I ActivityTaskManager: START u0 {act=android.intent.action.VIEW dat=https://crypto.cloudflare.com/... flg=0x10000000 xflg=0x4 cmp=app.visor.browser/app.visor.BrowserActivity} with LAUNCH_SINGLE_TOP from uid 10216 (BAL_ALLOW_VISIBLE_WINDOW) result code=3
+12-29 20:59:59.526  1109  1203 D WindowManagerShell: onActivityRestartAttempt: topActivity=ComponentInfo{app.visor.browser/app.visor.BrowserActivity}, wasVisible=true
+12-29 20:59:59.527  7176  7176 D LifecycleMonitor: Lifecycle status change: app.visor.BrowserActivity@4203afe in: PAUSED
+12-29 20:59:59.528  7176  7176 I ImeTracker: app.visor.browser:a3fe6f28: onRequestHide at ORIGIN_CLIENT reason HIDE_SOFT_INPUT fromUser false
+12-29 20:59:59.528  7176  7176 I ImeTracker: app.visor.browser:a3fe6f28: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-29 20:59:59.534  7176  7176 D LifecycleMonitor: Lifecycle status change: app.visor.BrowserActivity@4203afe in: RESUMED
+12-29 20:59:59.572  7371  7371 W app.visor.browser:sandboxed_tab_disable_art_image_34: type=1400 audit(0.0:113): avc:  denied  { read } for  comm=57656220436F6E74656E74 name="product_name" dev="sysfs" ino=1162 scontext=u:r:untrusted_app:s0:c216,c256,c512,c768 tcontext=u:object_r:sysfs:s0 tclass=file permissive=0 app=app.visor.browser
+12-29 20:59:59.572  7371  7371 W app.visor.browser:sandboxed_tab_disable_art_image_34: type=1400 audit(0.0:114): avc:  denied  { read } for  comm=57656220436F6E74656E74 name="product_sku" dev="sysfs" ino=1166 scontext=u:r:untrusted_app:s0:c216,c256,c512,c768 tcontext=u:object_r:sysfs:s0 tclass=file permissive=0 app=app.visor.browser
+12-29 20:59:59.584  7306  7306 W app.visor.browser:sandboxed_tab_disable_art_image_31: type=1400 audit(0.0:115): avc:  denied  { read } for  comm=57656220436F6E74656E74 name="product_name" dev="sysfs" ino=1162 scontext=u:r:untrusted_app:s0:c216,c256,c512,c768 tcontext=u:object_r:sysfs:s0 tclass=file permissive=0 app=app.visor.browser
+12-29 20:59:59.584  7306  7306 W app.visor.browser:sandboxed_tab_disable_art_image_31: type=1400 audit(0.0:116): avc:  denied  { read } for  comm=57656220436F6E74656E74 name="product_sku" dev="sysfs" ino=1166 scontext=u:r:untrusted_app:s0:c216,c256,c512,c768 tcontext=u:object_r:sysfs:s0 tclass=file permissive=0 app=app.visor.browser
+12-29 21:00:00.815  7176  7472 D ProfileInstaller: Installing profile for app.visor.browser
+12-29 21:00:01.203   687   720 I ActivityManager: Start proc 7473:app.visor.browser:sandboxed_tab_disable_art_image_25/u0a216 for service {app.visor.browser/org.mozilla.gecko.process.GeckoChildProcessServices$tab25}
+12-29 21:00:01.469  7473  7473 D nativeloader: Configuring clns-9 for other apk /data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk. target_sdk_version=37, uses_libraries=, library_path=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/lib/x86_64:/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/app.visor.browser
+12-29 21:00:01.503  7473  7473 V GraphicsEnvironment: app.visor.browser is not listed in per-application setting
+12-29 21:00:01.503  7473  7473 V GraphicsEnvironment: app.visor.browser is not listed in ANGLE allowlist or settings, returning default
+12-29 21:00:01.539  7473  7473 I ServiceChildProcess: onCreate, process name: app.visor.browser:sandboxed_tab_disable_art_image_25
+12-29 21:00:01.561  7473  7487 D nativeloader: Load /data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64/libmozglue.so using class loader ns clns-9 (caller=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!classes6.dex): ok
+12-29 21:00:01.564  7473  7487 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:01.565  7473  7487 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:01.566  7473  7487 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:01.566  7473  7487 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:01.656  7473  7473 W app.visor.browser:sandboxed_tab_disable_art_image_25: type=1400 audit(0.0:117): avc:  denied  { read } for  comm=57656220436F6E74656E74 name="product_name" dev="sysfs" ino=1162 scontext=u:r:untrusted_app:s0:c216,c256,c512,c768 tcontext=u:object_r:sysfs:s0 tclass=file permissive=0 app=app.visor.browser
+12-29 21:00:01.664  7473  7473 W app.visor.browser:sandboxed_tab_disable_art_image_25: type=1400 audit(0.0:118): avc:  denied  { read } for  comm=57656220436F6E74656E74 name="product_sku" dev="sysfs" ino=1166 scontext=u:r:untrusted_app:s0:c216,c256,c512,c768 tcontext=u:object_r:sysfs:s0 tclass=file permissive=0 app=app.visor.browser
+12-29 21:00:03.129  1109  1203 D WindowManagerShell: onActivityRestartAttempt: topActivity=ComponentInfo{app.visor.browser/app.visor.BrowserActivity}, wasVisible=true
+12-29 21:00:03.130   687  2191 I ActivityTaskManager: START u0 {act=android.intent.action.VIEW dat=https://duckduckgo.com/... flg=0x10000000 xflg=0x4 cmp=app.visor.browser/app.visor.BrowserActivity} with LAUNCH_SINGLE_TOP from uid 10216 (BAL_ALLOW_VISIBLE_WINDOW) result code=3
+12-29 21:00:03.134  7176  7176 D LifecycleMonitor: Lifecycle status change: app.visor.BrowserActivity@4203afe in: PAUSED
+12-29 21:00:03.135  7176  7176 I ImeTracker: app.visor.browser:c49d3576: onRequestHide at ORIGIN_CLIENT reason HIDE_SOFT_INPUT fromUser false
+12-29 21:00:03.135  7176  7176 I ImeTracker: app.visor.browser:c49d3576: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-29 21:00:03.147  7176  7176 D LifecycleMonitor: Lifecycle status change: app.visor.BrowserActivity@4203afe in: RESUMED
+12-29 21:00:03.204  7176  7197 E GeckoConsole: [JavaScript Error: "TypeError: can't access property "WindowEventDispatcher", win is null" {file: "resource://gre/modules/GeckoViewSessionStore.sys.mjs" line: 149}]
+12-29 21:00:03.204  7176  7197 E GeckoConsole: onTabStateUpdate@resource://gre/modules/GeckoViewSessionStore.sys.mjs:149:5
+12-29 21:00:03.204  7176  7197 E GeckoConsole: updateSessionStoreFromTabListener@resource://gre/modules/GeckoViewSessionStore.sys.mjs:241:10
+12-29 21:00:03.204  7176  7197 E GeckoConsole: SSF_updateSessionStore@moz-src:///mobile/shared/components/geckoview/SessionStoreFunctions.sys.mjs:45:27
+12-29 21:00:03.204  7176  7197 E GeckoConsole: UpdateSessionStore@moz-src:///mobile/shared/components/geckoview/SessionStoreFunctions.sys.mjs:15:46
+12-29 21:00:03.317   687  1007 I ActivityManager: Process app.visor.browser:sandboxed_tab_disable_art_image_34 (pid 7371) has died: fg  SVC 
+12-29 21:00:05.284   687   720 I ActivityManager: Start proc 7517:app.visor.browser:sandboxed_tab_disable_art_image_24/u0a216 for service {app.visor.browser/org.mozilla.gecko.process.GeckoChildProcessServices$tab24}
+12-29 21:00:05.792  7517  7517 D nativeloader: Configuring clns-9 for other apk /data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk. target_sdk_version=37, uses_libraries=, library_path=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/lib/x86_64:/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/app.visor.browser
+12-29 21:00:05.812  7517  7517 V GraphicsEnvironment: app.visor.browser is not listed in per-application setting
+12-29 21:00:05.813  7517  7517 V GraphicsEnvironment: app.visor.browser is not listed in ANGLE allowlist or settings, returning default
+12-29 21:00:05.874  7517  7517 I ServiceChildProcess: onCreate, process name: app.visor.browser:sandboxed_tab_disable_art_image_24
+12-29 21:00:05.978  7517  7532 D nativeloader: Load /data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64/libmozglue.so using class loader ns clns-9 (caller=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!classes6.dex): ok
+12-29 21:00:06.004  7517  7532 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:06.004  7517  7532 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:06.011  7517  7532 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:06.011  7517  7532 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:06.104  7176  7197 E GeckoConsole: [JavaScript Error: "uncaught exception: Object { message }"]
+12-29 21:00:06.328  7517  7517 W app.visor.browser:sandboxed_tab_disable_art_image_24: type=1400 audit(0.0:119): avc:  denied  { read } for  comm=57656220436F6E74656E74 name="product_name" dev="sysfs" ino=1162 scontext=u:r:untrusted_app:s0:c216,c256,c512,c768 tcontext=u:object_r:sysfs:s0 tclass=file permissive=0 app=app.visor.browser
+12-29 21:00:06.328  7517  7517 W app.visor.browser:sandboxed_tab_disable_art_image_24: type=1400 audit(0.0:120): avc:  denied  { read } for  comm=57656220436F6E74656E74 name="product_sku" dev="sysfs" ino=1166 scontext=u:r:untrusted_app:s0:c216,c256,c512,c768 tcontext=u:object_r:sysfs:s0 tclass=file permissive=0 app=app.visor.browser
+12-29 21:00:08.136   687   712 E BLASTSyncEngine: WM sent Transaction (#67, Transition-OPEN, tx=2950642534046) to organizer, but never received commit callback. Application ANR likely to follow.
+12-29 21:00:10.206   687  2205 I ActivityTaskManager: START u0 {act=android.intent.action.VIEW dat=https://archive.org/... flg=0x10000000 xflg=0x4 cmp=app.visor.browser/app.visor.BrowserActivity} with LAUNCH_SINGLE_TOP from uid 10216 (BAL_ALLOW_VISIBLE_WINDOW) result code=3
+12-29 21:00:10.207  7176  7176 D LifecycleMonitor: Lifecycle status change: app.visor.BrowserActivity@4203afe in: PAUSED
+12-29 21:00:10.207  7176  7176 I ImeTracker: app.visor.browser:1023b101: onRequestHide at ORIGIN_CLIENT reason HIDE_SOFT_INPUT fromUser false
+12-29 21:00:10.208  7176  7176 I ImeTracker: app.visor.browser:1023b101: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-29 21:00:10.209  1109  1203 D WindowManagerShell: onActivityRestartAttempt: topActivity=ComponentInfo{app.visor.browser/app.visor.BrowserActivity}, wasVisible=true
+12-29 21:00:10.232  7176  7176 D LifecycleMonitor: Lifecycle status change: app.visor.BrowserActivity@4203afe in: RESUMED
+12-29 21:00:10.601  7176  7197 E GeckoConsole: [JavaScript Error: "TypeError: can't access property "WindowEventDispatcher", win is null" {file: "resource://gre/modules/GeckoViewSessionStore.sys.mjs" line: 149}]
+12-29 21:00:10.601  7176  7197 E GeckoConsole: onTabStateUpdate@resource://gre/modules/GeckoViewSessionStore.sys.mjs:149:5
+12-29 21:00:10.601  7176  7197 E GeckoConsole: updateSessionStoreFromTabListener@resource://gre/modules/GeckoViewSessionStore.sys.mjs:241:10
+12-29 21:00:10.601  7176  7197 E GeckoConsole: SSF_updateSessionStore@moz-src:///mobile/shared/components/geckoview/SessionStoreFunctions.sys.mjs:45:27
+12-29 21:00:10.601  7176  7197 E GeckoConsole: UpdateSessionStore@moz-src:///mobile/shared/components/geckoview/SessionStoreFunctions.sys.mjs:15:46
+12-29 21:00:10.643  7473  7473 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-29 21:00:10.728   687  1605 I ActivityManager: Process app.visor.browser:sandboxed_tab_disable_art_image_25 (pid 7473) has died: fg  SVC 
+12-29 21:00:11.042  7176  7197 E GeckoConsole: [JavaScript Error: "TypeError: can't access property "sendRequest", this.eventDispatcher is undefined" {file: "resource:///actors/ContentDelegateParent.sys.mjs" line: 60}]
+12-29 21:00:12.462   687   720 I ActivityManager: Start proc 7572:app.visor.browser:sandboxed_tab_disable_art_image_21/u0a216 for service {app.visor.browser/org.mozilla.gecko.process.GeckoChildProcessServices$tab21}
+12-29 21:00:12.586  7572  7572 D nativeloader: Configuring clns-9 for other apk /data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk. target_sdk_version=37, uses_libraries=, library_path=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/lib/x86_64:/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/app.visor.browser
+12-29 21:00:12.593  7572  7572 V GraphicsEnvironment: app.visor.browser is not listed in per-application setting
+12-29 21:00:12.594  7572  7572 V GraphicsEnvironment: app.visor.browser is not listed in ANGLE allowlist or settings, returning default
+12-29 21:00:12.607  7572  7572 I ServiceChildProcess: onCreate, process name: app.visor.browser:sandboxed_tab_disable_art_image_21
+12-29 21:00:12.623  7572  7586 D nativeloader: Load /data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64/libmozglue.so using class loader ns clns-9 (caller=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!classes6.dex): ok
+12-29 21:00:12.625  7572  7586 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:12.625  7572  7586 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:12.626  7572  7586 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:12.627  7572  7586 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:12.680  7572  7572 W app.visor.browser:sandboxed_tab_disable_art_image_21: type=1400 audit(0.0:121): avc:  denied  { read } for  comm=57656220436F6E74656E74 name="product_name" dev="sysfs" ino=1162 scontext=u:r:untrusted_app:s0:c216,c256,c512,c768 tcontext=u:object_r:sysfs:s0 tclass=file permissive=0 app=app.visor.browser
+12-29 21:00:12.680  7572  7572 W app.visor.browser:sandboxed_tab_disable_art_image_21: type=1400 audit(0.0:122): avc:  denied  { read } for  comm=57656220436F6E74656E74 name="product_sku" dev="sysfs" ino=1166 scontext=u:r:untrusted_app:s0:c216,c256,c512,c768 tcontext=u:object_r:sysfs:s0 tclass=file permissive=0 app=app.visor.browser
+12-29 21:00:14.245   687   720 I ActivityManager: Start proc 7606:app.visor.browser:media/u0a216 for service {app.visor.browser/org.mozilla.gecko.media.MediaManager}
+12-29 21:00:14.570  7606  7606 D nativeloader: Configuring clns-9 for other apk /data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk. target_sdk_version=37, uses_libraries=, library_path=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/lib/x86_64:/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/app.visor.browser
+12-29 21:00:14.579  7606  7606 V GraphicsEnvironment: app.visor.browser is not listed in per-application setting
+12-29 21:00:14.579  7606  7606 V GraphicsEnvironment: app.visor.browser is not listed in ANGLE allowlist or settings, returning default
+12-29 21:00:14.616  7606  7606 D nativeloader: Load /data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64/libmozglue.so using class loader ns clns-9 (caller=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!classes6.dex): ok
+12-29 21:00:15.212   687   712 E BLASTSyncEngine: WM sent Transaction (#68, Transition-OPEN, tx=2950642534062) to organizer, but never received commit callback. Application ANR likely to follow.
+12-29 21:00:17.030   687  2191 I ActivityTaskManager: START u0 {act=android.intent.action.VIEW dat=https://www.mxplayer.in/... flg=0x10000000 xflg=0x4 cmp=app.visor.browser/app.visor.BrowserActivity} with LAUNCH_SINGLE_TOP from uid 10216 (BAL_ALLOW_VISIBLE_WINDOW) result code=3
+12-29 21:00:17.031  1109  1203 D WindowManagerShell: onActivityRestartAttempt: topActivity=ComponentInfo{app.visor.browser/app.visor.BrowserActivity}, wasVisible=true
+12-29 21:00:17.031  7176  7176 D LifecycleMonitor: Lifecycle status change: app.visor.BrowserActivity@4203afe in: PAUSED
+12-29 21:00:17.031  7176  7176 I ImeTracker: app.visor.browser:81127352: onRequestHide at ORIGIN_CLIENT reason HIDE_SOFT_INPUT fromUser false
+12-29 21:00:17.031  7176  7176 I ImeTracker: app.visor.browser:81127352: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-29 21:00:17.039  7176  7176 D LifecycleMonitor: Lifecycle status change: app.visor.BrowserActivity@4203afe in: RESUMED
+12-29 21:00:17.243  7176  7197 E GeckoConsole: [JavaScript Error: "TypeError: can't access property "WindowEventDispatcher", win is null" {file: "resource://gre/modules/GeckoViewSessionStore.sys.mjs" line: 149}]
+12-29 21:00:17.243  7176  7197 E GeckoConsole: onTabStateUpdate@resource://gre/modules/GeckoViewSessionStore.sys.mjs:149:5
+12-29 21:00:17.243  7176  7197 E GeckoConsole: updateSessionStoreFromTabListener@resource://gre/modules/GeckoViewSessionStore.sys.mjs:241:10
+12-29 21:00:17.243  7176  7197 E GeckoConsole: SSF_updateSessionStore@moz-src:///mobile/shared/components/geckoview/SessionStoreFunctions.sys.mjs:45:27
+12-29 21:00:17.243  7176  7197 E GeckoConsole: UpdateSessionStore@moz-src:///mobile/shared/components/geckoview/SessionStoreFunctions.sys.mjs:15:46
+12-29 21:00:17.296  7517  7517 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-29 21:00:17.338   687  1007 I ActivityManager: Process app.visor.browser:sandboxed_tab_disable_art_image_24 (pid 7517) has died: fg  SVC 
+12-29 21:00:19.005   687   720 I ActivityManager: Start proc 7668:app.visor.browser:sandboxed_tab_disable_art_image_2/u0a216 for service {app.visor.browser/org.mozilla.gecko.process.GeckoChildProcessServices$tab2}
+12-29 21:00:19.331  7668  7668 D nativeloader: Configuring clns-9 for other apk /data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk. target_sdk_version=37, uses_libraries=, library_path=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/lib/x86_64:/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/app.visor.browser
+12-29 21:00:19.366  7668  7668 V GraphicsEnvironment: app.visor.browser is not listed in per-application setting
+12-29 21:00:19.370  7668  7668 V GraphicsEnvironment: app.visor.browser is not listed in ANGLE allowlist or settings, returning default
+12-29 21:00:19.423  7668  7668 I ServiceChildProcess: onCreate, process name: app.visor.browser:sandboxed_tab_disable_art_image_2
+12-29 21:00:19.573  7668  7681 D nativeloader: Load /data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64/libmozglue.so using class loader ns clns-9 (caller=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!classes6.dex): ok
+12-29 21:00:19.575  7668  7681 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:19.576  7668  7681 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:19.584  7668  7681 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:19.585  7668  7681 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:19.748  7668  7668 W app.visor.browser:sandboxed_tab_disable_art_image_2: type=1400 audit(0.0:123): avc:  denied  { read } for  comm=57656220436F6E74656E74 name="product_name" dev="sysfs" ino=1162 scontext=u:r:untrusted_app:s0:c216,c256,c512,c768 tcontext=u:object_r:sysfs:s0 tclass=file permissive=0 app=app.visor.browser
+12-29 21:00:19.748  7668  7668 W app.visor.browser:sandboxed_tab_disable_art_image_2: type=1400 audit(0.0:124): avc:  denied  { read } for  comm=57656220436F6E74656E74 name="product_sku" dev="sysfs" ino=1166 scontext=u:r:untrusted_app:s0:c216,c256,c512,c768 tcontext=u:object_r:sysfs:s0 tclass=file permissive=0 app=app.visor.browser
+12-29 21:00:22.030   687   712 E BLASTSyncEngine: WM sent Transaction (#69, Transition-OPEN, tx=2950642534065) to organizer, but never received commit callback. Application ANR likely to follow.
+12-29 21:00:22.033   687  2191 I ActivityTaskManager: START u0 {act=android.intent.action.VIEW dat=https://m.youtube.com/... flg=0x10000000 xflg=0x4 cmp=app.visor.browser/app.visor.BrowserActivity} with LAUNCH_SINGLE_TOP from uid 10216 (BAL_ALLOW_VISIBLE_WINDOW) result code=3
+12-29 21:00:22.034  1109  1203 D WindowManagerShell: onActivityRestartAttempt: topActivity=ComponentInfo{app.visor.browser/app.visor.BrowserActivity}, wasVisible=true
+12-29 21:00:22.034  7176  7176 D LifecycleMonitor: Lifecycle status change: app.visor.BrowserActivity@4203afe in: PAUSED
+12-29 21:00:22.035  7176  7176 I ImeTracker: app.visor.browser:bfd6aca6: onRequestHide at ORIGIN_CLIENT reason HIDE_SOFT_INPUT fromUser false
+12-29 21:00:22.035  7176  7176 I ImeTracker: app.visor.browser:bfd6aca6: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-29 21:00:22.040  7176  7176 D LifecycleMonitor: Lifecycle status change: app.visor.BrowserActivity@4203afe in: RESUMED
+12-29 21:00:22.258  7176  7197 E GeckoConsole: [JavaScript Error: "TypeError: can't access property "WindowEventDispatcher", win is null" {file: "resource://gre/modules/GeckoViewSessionStore.sys.mjs" line: 149}]
+12-29 21:00:22.258  7176  7197 E GeckoConsole: onTabStateUpdate@resource://gre/modules/GeckoViewSessionStore.sys.mjs:149:5
+12-29 21:00:22.258  7176  7197 E GeckoConsole: updateSessionStoreFromTabListener@resource://gre/modules/GeckoViewSessionStore.sys.mjs:241:10
+12-29 21:00:22.258  7176  7197 E GeckoConsole: SSF_updateSessionStore@moz-src:///mobile/shared/components/geckoview/SessionStoreFunctions.sys.mjs:45:27
+12-29 21:00:22.258  7176  7197 E GeckoConsole: UpdateSessionStore@moz-src:///mobile/shared/components/geckoview/SessionStoreFunctions.sys.mjs:15:46
+12-29 21:00:22.276  7572  7572 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-29 21:00:22.395   687  2205 I ActivityManager: Process app.visor.browser:sandboxed_tab_disable_art_image_21 (pid 7572) has died: fg  SVC 
+12-29 21:00:24.238   687   720 I ActivityManager: Start proc 7711:app.visor.browser:sandboxed_tab_disable_art_image_23/u0a216 for service {app.visor.browser/org.mozilla.gecko.process.GeckoChildProcessServices$tab23}
+12-29 21:00:24.672  7711  7711 D nativeloader: Configuring clns-9 for other apk /data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk. target_sdk_version=37, uses_libraries=, library_path=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/lib/x86_64:/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/app.visor.browser
+12-29 21:00:24.685  7711  7711 V GraphicsEnvironment: app.visor.browser is not listed in per-application setting
+12-29 21:00:24.685  7711  7711 V GraphicsEnvironment: app.visor.browser is not listed in ANGLE allowlist or settings, returning default
+12-29 21:00:24.720  7711  7711 I ServiceChildProcess: onCreate, process name: app.visor.browser:sandboxed_tab_disable_art_image_23
+12-29 21:00:24.908  7711  7726 D nativeloader: Load /data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64/libmozglue.so using class loader ns clns-9 (caller=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!classes6.dex): ok
+12-29 21:00:24.913  7711  7726 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:24.913  7711  7726 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:24.943  7711  7726 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:24.944  7711  7726 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:25.220  7711  7711 W app.visor.browser:sandboxed_tab_disable_art_image_23: type=1400 audit(0.0:125): avc:  denied  { read } for  comm=57656220436F6E74656E74 name="product_name" dev="sysfs" ino=1162 scontext=u:r:untrusted_app:s0:c216,c256,c512,c768 tcontext=u:object_r:sysfs:s0 tclass=file permissive=0 app=app.visor.browser
+12-29 21:00:25.220  7711  7711 W app.visor.browser:sandboxed_tab_disable_art_image_23: type=1400 audit(0.0:126): avc:  denied  { read } for  comm=57656220436F6E74656E74 name="product_sku" dev="sysfs" ino=1166 scontext=u:r:untrusted_app:s0:c216,c256,c512,c768 tcontext=u:object_r:sysfs:s0 tclass=file permissive=0 app=app.visor.browser
+12-29 21:00:25.630  7258  7299 I Gecko   : GetShaderInfoLog() ->
+12-29 21:00:25.630  7258  7299 I Gecko   : ERROR: 0:2: 'GL_EXT_frag_depth' : extension is not supported
+12-29 21:00:25.630  7258  7299 I Gecko   : 
+12-29 21:00:25.630  7258  7299 I Gecko   : source ->
+12-29 21:00:25.630  7258  7299 I Gecko   : 
+12-29 21:00:25.630  7258  7299 I Gecko   : #extension GL_EXT_frag_depth: require
+12-29 21:00:25.630  7258  7299 I Gecko   : void main() {}
+12-29 21:00:25.630  7258  7299 I Gecko   : 
+12-29 21:00:25.631  7258  7299 I Gecko   : GetShaderInfoLog() ->
+12-29 21:00:25.631  7258  7299 I Gecko   : ERROR: 0:2: 'GL_EXT_shader_texture_lod' : extension is not supported
+12-29 21:00:25.631  7258  7299 I Gecko   : 
+12-29 21:00:25.631  7258  7299 I Gecko   : source ->
+12-29 21:00:25.631  7258  7299 I Gecko   : 
+12-29 21:00:25.631  7258  7299 I Gecko   : #extension GL_EXT_shader_texture_lod: require
+12-29 21:00:25.631  7258  7299 I Gecko   : void main() {}
+12-29 21:00:25.631  7258  7299 I Gecko   : 
+12-29 21:00:25.684  7668  7681 I Gecko   : [GFX1-]: Couldn't sanitize GL_RENDERER "Android Emulator OpenGL ES Translator (Google SwiftShader)"
+12-29 21:00:25.837   687   720 I ActivityManager: Start proc 7757:app.visor.browser:sandboxed_tab_disable_art_image_16/u0a216 for service {app.visor.browser/org.mozilla.gecko.process.GeckoChildProcessServices$tab16}
+12-29 21:00:26.605  7757  7757 D nativeloader: Configuring clns-9 for other apk /data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk. target_sdk_version=37, uses_libraries=, library_path=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/lib/x86_64:/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/app.visor.browser
+12-29 21:00:26.638  7757  7757 V GraphicsEnvironment: app.visor.browser is not listed in per-application setting
+12-29 21:00:26.639  7757  7757 V GraphicsEnvironment: app.visor.browser is not listed in ANGLE allowlist or settings, returning default
+12-29 21:00:26.703  7757  7757 I ServiceChildProcess: onCreate, process name: app.visor.browser:sandboxed_tab_disable_art_image_16
+12-29 21:00:26.803  7757  7774 D nativeloader: Load /data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64/libmozglue.so using class loader ns clns-9 (caller=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!classes6.dex): ok
+12-29 21:00:26.808  7757  7774 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:26.809  7757  7774 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:26.815  7757  7774 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:26.815  7757  7774 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:26.932  7757  7757 W app.visor.browser:sandboxed_tab_disable_art_image_16: type=1400 audit(0.0:127): avc:  denied  { read } for  comm=57656220436F6E74656E74 name="product_name" dev="sysfs" ino=1162 scontext=u:r:untrusted_app:s0:c216,c256,c512,c768 tcontext=u:object_r:sysfs:s0 tclass=file permissive=0 app=app.visor.browser
+12-29 21:00:26.936  7757  7757 W app.visor.browser:sandboxed_tab_disable_art_image_16: type=1400 audit(0.0:128): avc:  denied  { read } for  comm=57656220436F6E74656E74 name="product_sku" dev="sysfs" ino=1166 scontext=u:r:untrusted_app:s0:c216,c256,c512,c768 tcontext=u:object_r:sysfs:s0 tclass=file permissive=0 app=app.visor.browser
+12-29 21:00:27.034   687   712 E BLASTSyncEngine: WM sent Transaction (#70, Transition-OPEN, tx=2950642534068) to organizer, but never received commit callback. Application ANR likely to follow.
+12-29 21:00:27.114   687   720 I ActivityManager: Start proc 7796:app.visor.browser:utility_disable_art_image_/u0a216 for service {app.visor.browser/org.mozilla.gecko.process.GeckoChildProcessServices$utility}
+12-29 21:00:27.290   687   794 D ActivityManager: freezing 7606 app.visor.browser:media
+12-29 21:00:27.292  7796  7796 D nativeloader: Configuring clns-9 for other apk /data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk. target_sdk_version=37, uses_libraries=, library_path=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/lib/x86_64:/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/app.visor.browser
+12-29 21:00:27.298  7796  7796 V GraphicsEnvironment: app.visor.browser is not listed in per-application setting
+12-29 21:00:27.298  7796  7796 V GraphicsEnvironment: app.visor.browser is not listed in ANGLE allowlist or settings, returning default
+12-29 21:00:27.315  7796  7796 I ServiceChildProcess: onCreate, process name: app.visor.browser:utility_disable_art_image_
+12-29 21:00:27.331  7796  7810 D nativeloader: Load /data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64/libmozglue.so using class loader ns clns-9 (caller=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!classes6.dex): ok
+12-29 21:00:27.332  7796  7810 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:27.332  7796  7810 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:27.334  7796  7810 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:27.334  7796  7810 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:28.871   687  1410 I ActivityTaskManager: START u0 {act=android.intent.action.VIEW dat=https://www.nasa.gov/... flg=0x10000000 xflg=0x4 cmp=app.visor.browser/app.visor.BrowserActivity} with LAUNCH_SINGLE_TOP from uid 10216 (BAL_ALLOW_VISIBLE_WINDOW) result code=3
+12-29 21:00:28.872  1109  1203 D WindowManagerShell: onActivityRestartAttempt: topActivity=ComponentInfo{app.visor.browser/app.visor.BrowserActivity}, wasVisible=true
+12-29 21:00:28.872  7176  7176 D LifecycleMonitor: Lifecycle status change: app.visor.BrowserActivity@4203afe in: PAUSED
+12-29 21:00:28.873  7176  7176 I ImeTracker: app.visor.browser:8971c541: onRequestHide at ORIGIN_CLIENT reason HIDE_SOFT_INPUT fromUser false
+12-29 21:00:28.873  7176  7176 I ImeTracker: app.visor.browser:8971c541: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-29 21:00:28.878  7176  7176 D LifecycleMonitor: Lifecycle status change: app.visor.BrowserActivity@4203afe in: RESUMED
+12-29 21:00:28.880  7176  7197 E GeckoConsole: [JavaScript Error: "TypeError: can't access property "WindowEventDispatcher", win is null" {file: "resource://gre/modules/GeckoViewSessionStore.sys.mjs" line: 149}]
+12-29 21:00:28.880  7176  7197 E GeckoConsole: onTabStateUpdate@resource://gre/modules/GeckoViewSessionStore.sys.mjs:149:5
+12-29 21:00:28.880  7176  7197 E GeckoConsole: updateSessionStoreFromTabListener@resource://gre/modules/GeckoViewSessionStore.sys.mjs:241:10
+12-29 21:00:28.880  7176  7197 E GeckoConsole: SSF_updateSessionStore@moz-src:///mobile/shared/components/geckoview/SessionStoreFunctions.sys.mjs:45:27
+12-29 21:00:28.880  7176  7197 E GeckoConsole: UpdateSessionStore@moz-src:///mobile/shared/components/geckoview/SessionStoreFunctions.sys.mjs:15:46
+12-29 21:00:28.880  7176  7197 E GeckoConsole: [JavaScript Error: "TypeError: can't access property "WindowEventDispatcher", win is null" {file: "resource://gre/modules/GeckoViewSessionStore.sys.mjs" line: 149}]
+12-29 21:00:28.880  7176  7197 E GeckoConsole: onTabStateUpdate@resource://gre/modules/GeckoViewSessionStore.sys.mjs:149:5
+12-29 21:00:28.880  7176  7197 E GeckoConsole: updateSessionStoreFromTabListener@resource://gre/modules/GeckoViewSessionStore.sys.mjs:241:10
+12-29 21:00:28.880  7176  7197 E GeckoConsole: SSF_updateSessionStore@moz-src:///mobile/shared/components/geckoview/SessionStoreFunctions.sys.mjs:45:27
+12-29 21:00:28.880  7176  7197 E GeckoConsole: UpdateSessionStore@moz-src:///mobile/shared/components/geckoview/SessionStoreFunctions.sys.mjs:15:46
+12-29 21:00:29.176  7176  7197 E GeckoConsole: [JavaScript Error: "TypeError: can't access property "WindowEventDispatcher", win is null" {file: "resource://gre/modules/GeckoViewSessionStore.sys.mjs" line: 149}]
+12-29 21:00:29.176  7176  7197 E GeckoConsole: onTabStateUpdate@resource://gre/modules/GeckoViewSessionStore.sys.mjs:149:5
+12-29 21:00:29.176  7176  7197 E GeckoConsole: updateSessionStoreFromTabListener@resource://gre/modules/GeckoViewSessionStore.sys.mjs:241:10
+12-29 21:00:29.176  7176  7197 E GeckoConsole: SSF_updateSessionStore@moz-src:///mobile/shared/components/geckoview/SessionStoreFunctions.sys.mjs:45:27
+12-29 21:00:29.176  7176  7197 E GeckoConsole: UpdateSessionStore@moz-src:///mobile/shared/components/geckoview/SessionStoreFunctions.sys.mjs:15:46
+12-29 21:00:29.179  7176  7197 E GeckoConsole: [JavaScript Error: "TypeError: can't access property "WindowEventDispatcher", win is null" {file: "resource://gre/modules/GeckoViewSessionStore.sys.mjs" line: 149}]
+12-29 21:00:29.179  7176  7197 E GeckoConsole: onTabStateUpdate@resource://gre/modules/GeckoViewSessionStore.sys.mjs:149:5
+12-29 21:00:29.179  7176  7197 E GeckoConsole: updateSessionStoreFromTabListener@resource://gre/modules/GeckoViewSessionStore.sys.mjs:241:10
+12-29 21:00:29.179  7176  7197 E GeckoConsole: SSF_updateSessionStore@moz-src:///mobile/shared/components/geckoview/SessionStoreFunctions.sys.mjs:45:27
+12-29 21:00:29.179  7176  7197 E GeckoConsole: UpdateSessionStore@moz-src:///mobile/shared/components/geckoview/SessionStoreFunctions.sys.mjs:15:46
+12-29 21:00:29.304   687  2557 I ActivityManager: Process app.visor.browser:sandboxed_tab_disable_art_image_23 (pid 7711) has died: fg  SVC 
+12-29 21:00:29.305   687  1605 I ActivityManager: Process app.visor.browser:sandboxed_tab_disable_art_image_2 (pid 7668) has died: fg  SVC 
+12-29 21:00:30.837   687   720 I ActivityManager: Start proc 7873:app.visor.browser:sandboxed_tab_disable_art_image_0/u0a216 for service {app.visor.browser/org.mozilla.gecko.process.GeckoChildProcessServices$tab0}
+12-29 21:00:31.082  7873  7873 D nativeloader: Configuring clns-9 for other apk /data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk. target_sdk_version=37, uses_libraries=, library_path=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/lib/x86_64:/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/app.visor.browser
+12-29 21:00:31.093  7873  7873 V GraphicsEnvironment: app.visor.browser is not listed in per-application setting
+12-29 21:00:31.094  7873  7873 V GraphicsEnvironment: app.visor.browser is not listed in ANGLE allowlist or settings, returning default
+12-29 21:00:31.132  7873  7873 I ServiceChildProcess: onCreate, process name: app.visor.browser:sandboxed_tab_disable_art_image_0
+12-29 21:00:31.156  7873  7893 D nativeloader: Load /data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64/libmozglue.so using class loader ns clns-9 (caller=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!classes6.dex): ok
+12-29 21:00:31.158  7873  7893 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:31.158  7873  7893 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:31.160  7873  7893 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:31.160  7873  7893 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:31.288  7873  7873 W app.visor.browser:sandboxed_tab_disable_art_image_0: type=1400 audit(0.0:131): avc:  denied  { read } for  comm=57656220436F6E74656E74 name="product_name" dev="sysfs" ino=1162 scontext=u:r:untrusted_app:s0:c216,c256,c512,c768 tcontext=u:object_r:sysfs:s0 tclass=file permissive=0 app=app.visor.browser
+12-29 21:00:31.288  7873  7873 W app.visor.browser:sandboxed_tab_disable_art_image_0: type=1400 audit(0.0:132): avc:  denied  { read } for  comm=57656220436F6E74656E74 name="product_sku" dev="sysfs" ino=1166 scontext=u:r:untrusted_app:s0:c216,c256,c512,c768 tcontext=u:object_r:sysfs:s0 tclass=file permissive=0 app=app.visor.browser
+12-29 21:00:31.813   687  1007 D ActivityManager: sync unfroze 7606 app.visor.browser:media for 6
+12-29 21:00:33.896   687   712 E BLASTSyncEngine: WM sent Transaction (#71, Transition-OPEN, tx=2950642534071) to organizer, but never received commit callback. Application ANR likely to follow.
+12-29 21:00:35.222   687  1093 I ActivityTaskManager: START u0 {act=android.intent.action.VIEW dat=https://www.dailymotion.com/... flg=0x10000000 xflg=0x4 cmp=app.visor.browser/app.visor.BrowserActivity} with LAUNCH_SINGLE_TOP from uid 10216 (BAL_ALLOW_VISIBLE_WINDOW) result code=3
+12-29 21:00:35.228  7176  7176 D LifecycleMonitor: Lifecycle status change: app.visor.BrowserActivity@4203afe in: PAUSED
+12-29 21:00:35.229  7176  7176 I ImeTracker: app.visor.browser:c7cdaf9c: onRequestHide at ORIGIN_CLIENT reason HIDE_SOFT_INPUT fromUser false
+12-29 21:00:35.229  7176  7176 I ImeTracker: app.visor.browser:c7cdaf9c: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-29 21:00:35.269  1109  1203 D WindowManagerShell: onActivityRestartAttempt: topActivity=ComponentInfo{app.visor.browser/app.visor.BrowserActivity}, wasVisible=true
+12-29 21:00:35.444  7176  7176 D LifecycleMonitor: Lifecycle status change: app.visor.BrowserActivity@4203afe in: RESUMED
+12-29 21:00:35.747  7176  7197 E GeckoConsole: [JavaScript Error: "TypeError: can't access property "isLoadingDocument", this.browser.webProgress is undefined" {file: "chrome://geckoview/content/ext-android.js" line: 378}]
+12-29 21:00:35.747  7176  7197 E GeckoConsole: get status@chrome://geckoview/content/ext-android.js:378:9
+12-29 21:00:35.747  7176  7197 E GeckoConsole: convert@chrome://extensions/content/parent/ext-tabs-base.js:720:7
+12-29 21:00:35.747  7176  7197 E GeckoConsole: fireForTab@chrome://geckoview/content/ext-tabs.js:102:46
+12-29 21:00:35.747  7176  7197 E GeckoConsole: statusListener@chrome://geckoview/content/ext-tabs.js:140:21
+12-29 21:00:35.747  7176  7197 E GeckoConsole: onStateChange@chrome://extensions/content/parent/ext-tabs-base.js:1689:12
+12-29 21:00:35.747  7176  7197 E GeckoConsole: delegate@chrome://geckoview/content/ext-android.js:86:28
+12-29 21:00:35.747  7176  7197 E GeckoConsole: onStateChange@chrome://geckoview/content/ext-android.js:101:10
+12-29 21:00:35.923  7176  7197 E GeckoConsole: [JavaScript Error: "TypeError: can't access property "WindowEventDispatcher", win is null" {file: "resource://gre/modules/GeckoViewSessionStore.sys.mjs" line: 149}]
+12-29 21:00:35.923  7176  7197 E GeckoConsole: onTabStateUpdate@resource://gre/modules/GeckoViewSessionStore.sys.mjs:149:5
+12-29 21:00:35.923  7176  7197 E GeckoConsole: updateSessionStoreFromTabListener@resource://gre/modules/GeckoViewSessionStore.sys.mjs:241:10
+12-29 21:00:35.923  7176  7197 E GeckoConsole: SSF_updateSessionStore@moz-src:///mobile/shared/components/geckoview/SessionStoreFunctions.sys.mjs:45:27
+12-29 21:00:35.923  7176  7197 E GeckoConsole: UpdateSessionStore@moz-src:///mobile/shared/components/geckoview/SessionStoreFunctions.sys.mjs:15:46
+12-29 21:00:35.964  7757  7757 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-29 21:00:36.019   687  1093 I ActivityManager: Process app.visor.browser:sandboxed_tab_disable_art_image_16 (pid 7757) has died: fg  SVC 
+12-29 21:00:36.055  7176  7197 E GeckoConsole: [JavaScript Error: "TypeError: can't access property "sendRequest", this.eventDispatcher is undefined" {file: "resource:///actors/ContentDelegateParent.sys.mjs" line: 60}]
+12-29 21:00:36.070   687  1242 I ActivityManager: Process app.visor.browser:media (pid 7606) has died: fg  SVC 
+12-29 21:00:37.552   687   720 I ActivityManager: Start proc 7961:app.visor.browser:sandboxed_tab_disable_art_image_3/u0a216 for service {app.visor.browser/org.mozilla.gecko.process.GeckoChildProcessServices$tab3}
+12-29 21:00:38.024  7961  7961 D nativeloader: Configuring clns-9 for other apk /data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk. target_sdk_version=37, uses_libraries=, library_path=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/lib/x86_64:/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/app.visor.browser
+12-29 21:00:38.070  7961  7961 V GraphicsEnvironment: app.visor.browser is not listed in per-application setting
+12-29 21:00:38.070  7961  7961 V GraphicsEnvironment: app.visor.browser is not listed in ANGLE allowlist or settings, returning default
+12-29 21:00:38.262  7961  7961 I ServiceChildProcess: onCreate, process name: app.visor.browser:sandboxed_tab_disable_art_image_3
+12-29 21:00:38.391  7961  7978 D nativeloader: Load /data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64/libmozglue.so using class loader ns clns-9 (caller=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!classes6.dex): ok
+12-29 21:00:38.393  7961  7978 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:38.394  7961  7978 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:38.398  7961  7978 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:38.398  7961  7978 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:38.600  7961  7961 W app.visor.browser:sandboxed_tab_disable_art_image_3: type=1400 audit(0.0:133): avc:  denied  { read } for  comm=57656220436F6E74656E74 name="product_name" dev="sysfs" ino=1162 scontext=u:r:untrusted_app:s0:c216,c256,c512,c768 tcontext=u:object_r:sysfs:s0 tclass=file permissive=0 app=app.visor.browser
+12-29 21:00:38.608  7961  7961 W app.visor.browser:sandboxed_tab_disable_art_image_3: type=1400 audit(0.0:134): avc:  denied  { read } for  comm=57656220436F6E74656E74 name="product_sku" dev="sysfs" ino=1166 scontext=u:r:untrusted_app:s0:c216,c256,c512,c768 tcontext=u:object_r:sysfs:s0 tclass=file permissive=0 app=app.visor.browser
+12-29 21:00:40.228   687   712 E BLASTSyncEngine: WM sent Transaction (#72, Transition-OPEN, tx=2950642534074) to organizer, but never received commit callback. Application ANR likely to follow.
+12-29 21:00:40.895   687  1007 I ActivityTaskManager: START u0 {act=android.intent.action.VIEW dat=https://www.bbc.com/... flg=0x10000000 xflg=0x4 cmp=app.visor.browser/app.visor.BrowserActivity} with LAUNCH_SINGLE_TOP from uid 10216 (BAL_ALLOW_VISIBLE_WINDOW) result code=3
+12-29 21:00:40.897  1109  1203 D WindowManagerShell: onActivityRestartAttempt: topActivity=ComponentInfo{app.visor.browser/app.visor.BrowserActivity}, wasVisible=true
+12-29 21:00:40.899  7176  7176 D LifecycleMonitor: Lifecycle status change: app.visor.BrowserActivity@4203afe in: PAUSED
+12-29 21:00:40.899  7176  7176 I ImeTracker: app.visor.browser:d41ef831: onRequestHide at ORIGIN_CLIENT reason HIDE_SOFT_INPUT fromUser false
+12-29 21:00:40.899  7176  7176 I ImeTracker: app.visor.browser:d41ef831: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-29 21:00:40.968  7176  7176 D LifecycleMonitor: Lifecycle status change: app.visor.BrowserActivity@4203afe in: RESUMED
+12-29 21:00:41.363  7176  7197 E GeckoConsole: [JavaScript Error: "TypeError: can't access property "WindowEventDispatcher", win is null" {file: "resource://gre/modules/GeckoViewSessionStore.sys.mjs" line: 149}]
+12-29 21:00:41.363  7176  7197 E GeckoConsole: onTabStateUpdate@resource://gre/modules/GeckoViewSessionStore.sys.mjs:149:5
+12-29 21:00:41.363  7176  7197 E GeckoConsole: updateSessionStoreFromTabListener@resource://gre/modules/GeckoViewSessionStore.sys.mjs:241:10
+12-29 21:00:41.363  7176  7197 E GeckoConsole: SSF_updateSessionStore@moz-src:///mobile/shared/components/geckoview/SessionStoreFunctions.sys.mjs:45:27
+12-29 21:00:41.363  7176  7197 E GeckoConsole: UpdateSessionStore@moz-src:///mobile/shared/components/geckoview/SessionStoreFunctions.sys.mjs:15:46
+12-29 21:00:41.390  7176  7197 E GeckoConsole: [JavaScript Error: "TypeError: can't access property "sendRequest", this.eventDispatcher is undefined" {file: "resource:///actors/ContentDelegateParent.sys.mjs" line: 60}]
+12-29 21:00:41.533   687  1007 I ActivityManager: Process app.visor.browser:sandboxed_tab_disable_art_image_0 (pid 7873) has died: fg  SVC 
+12-29 21:00:42.435   687   720 I ActivityManager: Start proc 8013:app.visor.browser:sandboxed_tab_disable_art_image_1/u0a216 for service {app.visor.browser/org.mozilla.gecko.process.GeckoChildProcessServices$tab1}
+12-29 21:00:42.928  8013  8013 D nativeloader: Configuring clns-9 for other apk /data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk. target_sdk_version=37, uses_libraries=, library_path=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/lib/x86_64:/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/app.visor.browser
+12-29 21:00:42.948  8013  8013 V GraphicsEnvironment: app.visor.browser is not listed in per-application setting
+12-29 21:00:42.948  8013  8013 V GraphicsEnvironment: app.visor.browser is not listed in ANGLE allowlist or settings, returning default
+12-29 21:00:42.966  8013  8013 I ServiceChildProcess: onCreate, process name: app.visor.browser:sandboxed_tab_disable_art_image_1
+12-29 21:00:43.191  8013  8028 D nativeloader: Load /data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64/libmozglue.so using class loader ns clns-9 (caller=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!classes6.dex): ok
+12-29 21:00:43.199  8013  8028 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:43.206  8013  8028 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:43.234  8013  8028 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:43.234  8013  8028 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:43.800  8013  8013 W app.visor.browser:sandboxed_tab_disable_art_image_1: type=1400 audit(0.0:135): avc:  denied  { read } for  comm=57656220436F6E74656E74 name="product_name" dev="sysfs" ino=1162 scontext=u:r:untrusted_app:s0:c216,c256,c512,c768 tcontext=u:object_r:sysfs:s0 tclass=file permissive=0 app=app.visor.browser
+12-29 21:00:43.820  8013  8013 W app.visor.browser:sandboxed_tab_disable_art_image_1: type=1400 audit(0.0:136): avc:  denied  { read } for  comm=57656220436F6E74656E74 name="product_sku" dev="sysfs" ino=1166 scontext=u:r:untrusted_app:s0:c216,c256,c512,c768 tcontext=u:object_r:sysfs:s0 tclass=file permissive=0 app=app.visor.browser
+12-29 21:00:45.641  7176  7197 I GeckoConsole: [JavaScript Error: "Referrer Policy: Ignoring the less restricted referrer policy “no-referrer-when-downgrade” for the cross-site request: https://edigitalsurvey.com/l.php?id=INS-vt29-666188954&v=7291&x=414&y=920&d=24&c=null&ck=1&p=%2Fnews&xdm=edr&xdm_o=https%3A%2F%2Fwww.bbc.com&xdm_c=edr0" {file: "https://edigitalsurvey.com/l.php?id=INS-vt29-666188954&v=7291&x=414&y=920&d=24&c=null&ck=1&p=%2Fnews&xdm=edr&xdm_o=https%3A%2F%2Fwww.bbc.com&xdm_c=edr0" line: 0}]
+12-29 21:00:45.898   687   712 E BLASTSyncEngine: WM sent Transaction (#73, Transition-OPEN, tx=2950642534077) to organizer, but never received commit callback. Application ANR likely to follow.
+12-29 21:00:47.868   687  2045 I ActivityTaskManager: START u0 {act=android.intent.action.VIEW dat=https://timesofindia.indiatimes.com/... flg=0x10000000 xflg=0x4 cmp=app.visor.browser/app.visor.BrowserActivity} with LAUNCH_SINGLE_TOP from uid 10216 (BAL_ALLOW_VISIBLE_WINDOW) result code=3
+12-29 21:00:47.868  7176  7176 D LifecycleMonitor: Lifecycle status change: app.visor.BrowserActivity@4203afe in: PAUSED
+12-29 21:00:47.868  1109  1203 D WindowManagerShell: onActivityRestartAttempt: topActivity=ComponentInfo{app.visor.browser/app.visor.BrowserActivity}, wasVisible=true
+12-29 21:00:47.868  7176  7176 I ImeTracker: app.visor.browser:6c68af42: onRequestHide at ORIGIN_CLIENT reason HIDE_SOFT_INPUT fromUser false
+12-29 21:00:47.868  7176  7176 I ImeTracker: app.visor.browser:6c68af42: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-29 21:00:47.874  7176  7176 D LifecycleMonitor: Lifecycle status change: app.visor.BrowserActivity@4203afe in: RESUMED
+12-29 21:00:47.974  7176  7197 E GeckoConsole: [JavaScript Error: "TypeError: can't access property "WindowEventDispatcher", win is null" {file: "resource://gre/modules/GeckoViewSessionStore.sys.mjs" line: 149}]
+12-29 21:00:47.974  7176  7197 E GeckoConsole: onTabStateUpdate@resource://gre/modules/GeckoViewSessionStore.sys.mjs:149:5
+12-29 21:00:47.974  7176  7197 E GeckoConsole: updateSessionStoreFromTabListener@resource://gre/modules/GeckoViewSessionStore.sys.mjs:241:10
+12-29 21:00:47.974  7176  7197 E GeckoConsole: SSF_updateSessionStore@moz-src:///mobile/shared/components/geckoview/SessionStoreFunctions.sys.mjs:45:27
+12-29 21:00:47.974  7176  7197 E GeckoConsole: UpdateSessionStore@moz-src:///mobile/shared/components/geckoview/SessionStoreFunctions.sys.mjs:15:46
+12-29 21:00:48.036  7961  7961 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-29 21:00:48.096   687  2045 I ActivityManager: Process app.visor.browser:sandboxed_tab_disable_art_image_3 (pid 7961) has died: fg  SVC 
+12-29 21:00:49.776   687   720 I ActivityManager: Start proc 8074:app.visor.browser:sandboxed_tab_disable_art_image_11/u0a216 for service {app.visor.browser/org.mozilla.gecko.process.GeckoChildProcessServices$tab11}
+12-29 21:00:50.065  7176  7197 I GeckoConsole: While creating services from category 'speech-synth-started', service for entry 'Android Speech Synth', contract ID '@mozilla.org/androidspeechsynth;1' does not implement nsIObserver.
+12-29 21:00:50.095  2422  2422 I ExoPlayerImpl: Init a59a1e3 [AndroidXMedia3/1.5.0] [emu64xa, sdk_gphone64_x86_64, Google, 36]
+12-29 21:00:50.141  8074  8074 D nativeloader: Configuring clns-9 for other apk /data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk. target_sdk_version=37, uses_libraries=, library_path=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/lib/x86_64:/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/app.visor.browser
+12-29 21:00:50.158  2422  2422 I ExoPlayerImpl: Init f47e0 [AndroidXMedia3/1.5.0] [emu64xa, sdk_gphone64_x86_64, Google, 36]
+12-29 21:00:50.193  8074  8074 V GraphicsEnvironment: app.visor.browser is not listed in per-application setting
+12-29 21:00:50.193  8074  8074 V GraphicsEnvironment: app.visor.browser is not listed in ANGLE allowlist or settings, returning default
+12-29 21:00:50.286  8074  8074 I ServiceChildProcess: onCreate, process name: app.visor.browser:sandboxed_tab_disable_art_image_11
+12-29 21:00:50.399  8074  8099 D nativeloader: Load /data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64/libmozglue.so using class loader ns clns-9 (caller=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!classes6.dex): ok
+12-29 21:00:50.404  8074  8099 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:50.407  8074  8099 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:50.408  8074  8099 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:50.408  8074  8099 D GeckoLoader: Library base=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64
+12-29 21:00:50.584  8074  8074 W app.visor.browser:sandboxed_tab_disable_art_image_11: type=1400 audit(0.0:137): avc:  denied  { read } for  comm=57656220436F6E74656E74 name="product_name" dev="sysfs" ino=1162 scontext=u:r:untrusted_app:s0:c216,c256,c512,c768 tcontext=u:object_r:sysfs:s0 tclass=file permissive=0 app=app.visor.browser
+12-29 21:00:50.596  8074  8074 W app.visor.browser:sandboxed_tab_disable_art_image_11: type=1400 audit(0.0:138): avc:  denied  { read } for  comm=57656220436F6E74656E74 name="product_sku" dev="sysfs" ino=1166 scontext=u:r:untrusted_app:s0:c216,c256,c512,c768 tcontext=u:object_r:sysfs:s0 tclass=file permissive=0 app=app.visor.browser
+12-29 21:00:51.422  7258  7299 I Gecko   : GetShaderInfoLog() ->
+12-29 21:00:51.422  7258  7299 I Gecko   : ERROR: 0:2: 'GL_EXT_frag_depth' : extension is not supported
+12-29 21:00:51.422  7258  7299 I Gecko   : 
+12-29 21:00:51.422  7258  7299 I Gecko   : source ->
+12-29 21:00:51.422  7258  7299 I Gecko   : 
+12-29 21:00:51.422  7258  7299 I Gecko   : #extension GL_EXT_frag_depth: require
+12-29 21:00:51.422  7258  7299 I Gecko   : void main() {}
+12-29 21:00:51.422  7258  7299 I Gecko   : 
+12-29 21:00:51.531  7258  7299 I Gecko   : GetShaderInfoLog() ->
+12-29 21:00:51.531  7258  7299 I Gecko   : ERROR: 0:2: 'GL_EXT_shader_texture_lod' : extension is not supported
+12-29 21:00:51.531  7258  7299 I Gecko   : 
+12-29 21:00:51.531  7258  7299 I Gecko   : source ->
+12-29 21:00:51.531  7258  7299 I Gecko   : 
+12-29 21:00:51.531  7258  7299 I Gecko   : #extension GL_EXT_shader_texture_lod: require
+12-29 21:00:51.531  7258  7299 I Gecko   : void main() {}
+12-29 21:00:51.531  7258  7299 I Gecko   : 
+12-29 21:00:51.817  8013  8028 I Gecko   : [GFX1-]: Couldn't sanitize GL_RENDERER "Android Emulator OpenGL ES Translator (Google SwiftShader)"
+12-29 21:00:51.914  7258  7299 I Gecko   : GetShaderInfoLog() ->
+12-29 21:00:51.914  7258  7299 I Gecko   : ERROR: 0:2: 'GL_EXT_frag_depth' : extension is not supported
+12-29 21:00:51.914  7258  7299 I Gecko   : 
+12-29 21:00:51.915  7258  7299 I Gecko   : source ->
+12-29 21:00:51.915  7258  7299 I Gecko   : 
+12-29 21:00:51.915  7258  7299 I Gecko   : #extension GL_EXT_frag_depth: require
+12-29 21:00:51.915  7258  7299 I Gecko   : void main() {}
+12-29 21:00:51.915  7258  7299 I Gecko   : 
+12-29 21:00:51.916  7258  7299 I Gecko   : GetShaderInfoLog() ->
+12-29 21:00:51.916  7258  7299 I Gecko   : ERROR: 0:2: 'GL_EXT_shader_texture_lod' : extension is not supported
+12-29 21:00:51.916  7258  7299 I Gecko   : 
+12-29 21:00:51.916  7258  7299 I Gecko   : source ->
+12-29 21:00:51.916  7258  7299 I Gecko   : 
+12-29 21:00:51.916  7258  7299 I Gecko   : #extension GL_EXT_shader_texture_lod: require
+12-29 21:00:51.916  7258  7299 I Gecko   : void main() {}
+12-29 21:00:51.916  7258  7299 I Gecko   : 
+12-29 21:00:51.951  8013  8028 I Gecko   : [GFX1-]: Couldn't sanitize GL_RENDERER "Android Emulator OpenGL ES Translator (Google SwiftShader)"
+12-29 21:00:52.510  7258  7299 I Gecko   : GetShaderInfoLog() ->
+12-29 21:00:52.510  7258  7299 I Gecko   : ERROR: 0:2: 'GL_EXT_frag_depth' : extension is not supported
+12-29 21:00:52.510  7258  7299 I Gecko   : 
+12-29 21:00:52.510  7258  7299 I Gecko   : source ->
+12-29 21:00:52.510  7258  7299 I Gecko   : 
+12-29 21:00:52.510  7258  7299 I Gecko   : #extension GL_EXT_frag_depth: require
+12-29 21:00:52.510  7258  7299 I Gecko   : void main() {}
+12-29 21:00:52.510  7258  7299 I Gecko   : 
+12-29 21:00:52.512  7258  7299 I Gecko   : GetShaderInfoLog() ->
+12-29 21:00:52.512  7258  7299 I Gecko   : ERROR: 0:2: 'GL_EXT_shader_texture_lod' : extension is not supported
+12-29 21:00:52.512  7258  7299 I Gecko   : 
+12-29 21:00:52.512  7258  7299 I Gecko   : source ->
+12-29 21:00:52.512  7258  7299 I Gecko   : 
+12-29 21:00:52.512  7258  7299 I Gecko   : #extension GL_EXT_shader_texture_lod: require
+12-29 21:00:52.512  7258  7299 I Gecko   : void main() {}
+12-29 21:00:52.512  7258  7299 I Gecko   : 
+12-29 21:00:52.523  8013  8028 I Gecko   : [GFX1-]: Couldn't sanitize GL_RENDERER "Android Emulator OpenGL ES Translator (Google SwiftShader)"
+12-29 21:00:52.554  8013  8028 I Gecko   : [GFX1-]: Couldn't sanitize GL_RENDERER "Android Emulator OpenGL ES Translator (Google SwiftShader)"
+12-29 21:00:52.870   687   712 E BLASTSyncEngine: WM sent Transaction (#74, Transition-OPEN, tx=2950642534080) to organizer, but never received commit callback. Application ANR likely to follow.
+12-29 21:00:52.877   687  1014 V WifiLastResortWatchdog: updateAvailableNetworks: size = 0
+12-29 21:00:52.877   687  1014 V WifiLastResortWatchdog: mWatchdogFeatureEnabled: true
+12-29 21:00:52.877   687  1014 V WifiLastResortWatchdog: mWatchdogAllowedToTrigger: true
+12-29 21:00:52.877   687  1014 V WifiLastResortWatchdog: mRecentAvailableNetworks: 0
+12-29 21:00:52.877   687  1014 V WifiLastResortWatchdog: mSsidFailureCount:
+12-29 21:00:52.914   687   720 I ActivityManager: Start proc 8137:app.visor.browser:media/u0a216 for service {app.visor.browser/org.mozilla.gecko.media.MediaManager}
+12-29 21:00:53.503  8137  8137 D nativeloader: Configuring clns-9 for other apk /data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk. target_sdk_version=37, uses_libraries=, library_path=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/lib/x86_64:/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/app.visor.browser
+12-29 21:00:53.516  8137  8137 V GraphicsEnvironment: app.visor.browser is not listed in per-application setting
+12-29 21:00:53.516  8137  8137 V GraphicsEnvironment: app.visor.browser is not listed in ANGLE allowlist or settings, returning default
+12-29 21:00:53.661  8137  8137 D nativeloader: Load /data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!/lib/x86_64/libmozglue.so using class loader ns clns-9 (caller=/data/app/~~hEo_zZ7uMkbY3yzvGstEtg==/app.visor.browser-YPfVVImt5BA2R7mMnXfx8w==/base.apk!classes6.dex): ok
+12-29 21:00:55.539  7258  7299 I Gecko   : GetShaderInfoLog() ->
+12-29 21:00:55.539  7258  7299 I Gecko   : ERROR: 0:2: 'GL_EXT_frag_depth' : extension is not supported
+12-29 21:00:55.539  7258  7299 I Gecko   : 
+12-29 21:00:55.539  7258  7299 I Gecko   : source ->
+12-29 21:00:55.539  7258  7299 I Gecko   : 
+12-29 21:00:55.539  7258  7299 I Gecko   : #extension GL_EXT_frag_depth: require
+12-29 21:00:55.539  7258  7299 I Gecko   : void main() {}
+12-29 21:00:55.539  7258  7299 I Gecko   : 
+12-29 21:00:55.543  7258  7299 I Gecko   : GetShaderInfoLog() ->
+12-29 21:00:55.543  7258  7299 I Gecko   : ERROR: 0:2: 'GL_EXT_shader_texture_lod' : extension is not supported
+12-29 21:00:55.543  7258  7299 I Gecko   : 
+12-29 21:00:55.543  7258  7299 I Gecko   : source ->
+12-29 21:00:55.543  7258  7299 I Gecko   : 
+12-29 21:00:55.543  7258  7299 I Gecko   : #extension GL_EXT_shader_texture_lod: require
+12-29 21:00:55.543  7258  7299 I Gecko   : void main() {}
+12-29 21:00:55.543  7258  7299 I Gecko   : 
+12-29 21:00:55.698  8013  8028 I Gecko   : [GFX1-]: Couldn't sanitize GL_RENDERER "Android Emulator OpenGL ES Translator (Google SwiftShader)"
+12-29 21:00:55.722  8013  8028 I Gecko   : [GFX1-]: Couldn't sanitize GL_RENDERER "Android Emulator OpenGL ES Translator (Google SwiftShader)"
+12-29 21:00:56.109  7258  7299 I Gecko   : GetShaderInfoLog() ->
+12-29 21:00:56.109  7258  7299 I Gecko   : ERROR: 0:2: 'GL_EXT_frag_depth' : extension is not supported
+12-29 21:00:56.109  7258  7299 I Gecko   : 
+12-29 21:00:56.109  7258  7299 I Gecko   : source ->
+12-29 21:00:56.109  7258  7299 I Gecko   : 
+12-29 21:00:56.109  7258  7299 I Gecko   : #extension GL_EXT_frag_depth: require
+12-29 21:00:56.109  7258  7299 I Gecko   : void main() {}
+12-29 21:00:56.109  7258  7299 I Gecko   : 
+12-29 21:00:56.210  7258  7299 I Gecko   : GetShaderInfoLog() ->
+12-29 21:00:56.210  7258  7299 I Gecko   : ERROR: 0:2: 'GL_EXT_shader_texture_lod' : extension is not supported
+12-29 21:00:56.210  7258  7299 I Gecko   : 
+12-29 21:00:56.210  7258  7299 I Gecko   : source ->
+12-29 21:00:56.210  7258  7299 I Gecko   : 
+12-29 21:00:56.210  7258  7299 I Gecko   : #extension GL_EXT_shader_texture_lod: require
+12-29 21:00:56.210  7258  7299 I Gecko   : void main() {}
+12-29 21:00:56.210  7258  7299 I Gecko   : 
+12-29 21:00:56.611  8013  8184 I Gecko   : [GFX1-]: Couldn't sanitize GL_RENDERER "Android Emulator OpenGL ES Translator (Google SwiftShader)"
+12-29 21:00:56.840  8013  8184 I Gecko   : [GFX1-]: Couldn't sanitize GL_RENDERER "Android Emulator OpenGL ES Translator (Google SwiftShader)"
+12-29 21:00:56.845  7176  7197 E GeckoConsole: [JavaScript Error: "Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at chrome-extension://fcoeoabgfenejglbffodgkkbkcdhcgfn/assets/agent-visual-indicator.js-Ct7LqXhp.js. (Reason: CORS request not http)."]
+12-29 21:00:56.845  7176  7197 E GeckoConsole: [JavaScript Error: "Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at chrome-extension://ghbmnnjooekpmoecnnnilnnbdlolhkhi/page_embed_script.js. (Reason: CORS request not http)."]
+12-29 21:00:56.845  7176  7197 E GeckoConsole: [JavaScript Error: "Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at chrome-extension://magdfpiahgilkjlfgpedjjfpomdlkan/book-ticket.html. (Reason: CORS request not http)."]
+12-29 21:00:56.845  7176  7197 E GeckoConsole: [JavaScript Error: "Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at chrome-extension://hehggadaopoacecdllhhajmbjkdcmajg/images/cursor-chat.png. (Reason: CORS request not http)."]
+12-29 21:00:56.845  7176  7197 E GeckoConsole: [JavaScript Error: "Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at chrome-extension://lfkehkpjohcoelkpembgemeipeppanef/images/cursor-chat.png. (Reason: CORS request not http)."]
+12-29 21:00:56.845  7176  7197 E GeckoConsole: [JavaScript Error: "Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at chrome-extension://odlomjlbamekndcpllcnffbgeohgkmjh/images/cursor-chat.png. (Reason: CORS request not http)."]
+12-29 21:00:57.801  7176  7189 I TestRunner: finished: opensWebsites(app.visor.WebsitesTest)
+12-29 21:00:57.885  7176  7176 I MonitoringInstr: Finishing activity: app.visor.BrowserActivity@4203afe
+12-29 21:00:57.898  1109  1203 V WindowManagerShell: Transition requested (#75): android.os.BinderProxy@d49a6b1 TransitionRequestInfo { type = CLOSE, triggerTask = TaskInfo{userId=0 taskId=20 effectiveUid=10216 displayId=0 isRunning=false baseIntent=Intent { flg=0x10000000 cmp=app.visor.browser/app.visor.BrowserActivity } baseActivity=null topActivity=null origActivity=null realActivity=ComponentInfo{app.visor.browser/app.visor.BrowserActivity} numActivities=0 lastActiveTime=336447 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.window.IWindowContainerToken$Stub$Proxy@70c1796} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 0 - 0, 0) topActivityInfo=null launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=true isVisible=true isVisibleRequested=true isTopActivityNoDisplay=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false isActivityStackTransparent=true lastNonFullscreenBounds=Rect(276, 692 - 804, 1772) capturedLink=null capturedLinkTimestamp=0 requestedVisibleTypes=-9 topActivityRequestOpenInBrowserEducationTimestamp=0 appCompatTaskInfo=AppCompatTaskInfo { topActivityInSizeCompat=false eligibleForLetterboxEducation= false isLetterboxEducationEnabled= false isLetterboxDoubleTapEnabled= false eligibleForUserAspectRatioButton= false topActivityBoundsLetterboxed= false isFromLetterboxDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 topActivityAppBounds=Rect(0, 0 - 0, 0) isUserFullscreenOverrideEnabled=false isSystemFullscreenOverrideEnabled=false hasMinAspectRatioOverride=false topActivityLetterboxBounds=null cameraCompatTaskInfo=CameraCompatTaskInfo { freeformCameraCompatMode=undefined}} topActivityMainWindowFrame=null}, pipChange = null, remoteTransition = null, displayChange = null, flags = 0, debugId = 75 }
+12-29 21:00:57.903  7176  7176 D LifecycleMonitor: Lifecycle status change: app.visor.BrowserActivity@4203afe in: PAUSED
+12-29 21:00:58.103  1405  1405 I NotificationListener: Handling notification state refresh for app.visor.browser#0
+12-29 21:00:58.103  1405  1405 I NotificationListener: Handling notification state refresh for app.visor.browser#0
+12-29 21:00:58.419   687   709 V WindowManager: Sent Transition (#75) createdAt=12-29 21:00:57.889 via request=TransitionRequestInfo { type = CLOSE, triggerTask = TaskInfo{userId=0 taskId=20 effectiveUid=10216 displayId=0 isRunning=false baseIntent=Intent { flg=0x10000000 cmp=app.visor.browser/app.visor.BrowserActivity } baseActivity=null topActivity=null origActivity=null realActivity=ComponentInfo{app.visor.browser/app.visor.BrowserActivity} numActivities=0 lastActiveTime=336447 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{8492420 Task{5dd26ee #20 type=standard A=10216:app.visor.browser}}} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 0 - 0, 0) topActivityInfo=null launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=true isVisible=true isVisibleRequested=true isTopActivityNoDisplay=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false isActivityStackTransparent=true lastNonFullscreenBounds=Rect(276, 692 - 804, 1772) capturedLink=null capturedLinkTimestamp=0 requestedVisibleTypes=-9 topActivityRequestOpenInBrowserEducationTimestamp=0 appCompatTaskInfo=AppCompatTaskInfo { topActivityInSizeCompat=false eligibleForLetterboxEducation= false isLetterboxEducationEnabled= false isLetterboxDoubleTapEnabled= false eligibleForUserAspectRatioButton= false topActivityBoundsLetterboxed= false isFromLetterboxDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 topActivityAppBounds=Rect(0, 0 - 0, 0) isUserFullscreenOverrideEnabled=false isSystemFullscreenOverrideEnabled=false hasMinAspectRatioOverride=false topActivityLetterboxBounds=null cameraCompatTaskInfo=CameraCompatTaskInfo { freeformCameraCompatMode=undefined}} topActivityMainWindowFrame=null}, pipChange = null, remoteTransition = null, displayChange = null, flags = 0, debugId = 75 }
+12-29 21:00:58.419   687   709 V WindowManager:         {WCT{RemoteToken{8492420 Task{5dd26ee #20 type=standard A=10216:app.visor.browser}}} m=CLOSE f=NONE leash=Surface(name=Task=20)/@0x1b7d852 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1},
+12-29 21:00:59.069   687  1242 I ActivityManager: Process app.visor.browser:sandboxed_tab_disable_art_image_11 (pid 8074) has died: fg  SVC 
+12-29 21:00:59.278   687  1007 D CoreBackPreview: Window{74fa162 u0 app.visor.browser/app.visor.BrowserActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@ac6b200, mPriority=-1, mIsAnimationCallback=false, mOverrideBehavior=0}
+12-29 21:00:59.397  7176  7176 D LifecycleMonitor: Lifecycle status change: app.visor.BrowserActivity@4203afe in: STOPPED
+12-29 21:00:59.402  7176  7189 I TestRunner: run finished: 1 tests, 0 failed, 0 ignored
+12-29 21:00:59.405   687  1007 D CoreBackPreview: Window{74fa162 u0 app.visor.browser/app.visor.BrowserActivity}: Setting back callback null
+12-29 21:00:59.415  7176  7176 D LifecycleMonitor: Lifecycle status change: app.visor.BrowserActivity@4203afe in: DESTROYED
+12-29 21:00:59.855   687  1007 I ActivityManager: Force stopping app.visor.browser appid=10216 user=0: finished inst
+12-29 21:00:59.866  7164  7164 I AndroidRuntime: VM exiting with result code 0.
+12-29 21:00:59.888   687  1007 I ActivityManager: Killing 7796:app.visor.browser:utility_disable_art_image_/u0a216 (adj 905): stop app.visor.browser due to finished inst
+12-29 21:00:59.891   687  1007 I ActivityManager: Killing 8137:app.visor.browser:media/u0a216 (adj 0): stop app.visor.browser due to finished inst
+12-29 21:00:59.892   687  1007 I ActivityManager: Killing 7176:app.visor.browser/u0a216 (adj 0): stop app.visor.browser due to finished inst
+12-29 21:00:59.895   687  1007 I ActivityManager: Killing 7199:app.visor.browser:crashhelper_disable_art_image_/u0a216 (adj 100): stop app.visor.browser due to finished inst
+12-29 21:00:59.895   687  1007 I ActivityManager: Killing 8013:app.visor.browser:sandboxed_tab_disable_art_image_1/u0a216 (adj 0): stop app.visor.browser due to finished inst
+12-29 21:00:59.902   687  1007 I ActivityManager: Killing 7306:app.visor.browser:sandboxed_tab_disable_art_image_31/u0a216 (adj 0): stop app.visor.browser due to finished inst
+12-29 21:00:59.941   687  1007 I ActivityManager: Killing 7258:app.visor.browser:gpu_disable_art_image_/u0a216 (adj 0): stop app.visor.browser due to finished inst
+12-29 21:00:59.975   687  1093 V ActivityManager: Got obituary of 7796:app.visor.browser:utility_disable_art_image_
+12-29 21:00:59.993   687  2557 V ActivityManager: Got obituary of 7306:app.visor.browser:sandboxed_tab_disable_art_image_31
+12-29 21:01:00.007   687  1242 V ActivityManager: Got obituary of 7258:app.visor.browser:gpu_disable_art_image_
+12-29 21:01:00.033   687  2166 V ActivityManager: Got obituary of 7199:app.visor.browser:crashhelper_disable_art_image_
+12-29 21:01:00.047   687  1605 V ActivityManager: Got obituary of 8137:app.visor.browser:media
+12-29 21:01:00.062   687  2166 V ActivityManager: Got obituary of 8013:app.visor.browser:sandboxed_tab_disable_art_image_1
+12-29 21:01:00.107   687  2557 V ActivityManager: Got obituary of 7176:app.visor.browser
+12-29 21:01:00.109   687  1020 D ConnectivityService: releasing NetworkRequest [ REQUEST id=242, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10216 RequestorUid: 10216 RequestorPkg: app.visor.browser UnderlyingNetworks: Null] ] (release request)
+12-29 21:01:00.109   687  1020 D ConnectivityService: releasing NetworkRequest [ REQUEST id=244, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10216 RequestorUid: 10216 RequestorPkg: app.visor.browser UnderlyingNetworks: Null] ] (release request)
