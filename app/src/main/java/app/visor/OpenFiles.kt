@@ -51,7 +51,7 @@ fun itemFor(context: Context, uri: Uri, isPrivate: Boolean = false): PlayerActiv
     val type = runCatching { context.contentResolver.getType(uri) }.getOrNull().orEmpty()
     val title = PhoneVideos.title(name)
     val ending = name.substringAfterLast('.', "").lowercase()
-    fun one(mime: String) = PlayerActivity.Item(Video(uri.toString(), ON_PHONE, mime, title = title), null, isPrivate = isPrivate)
+    fun one(mime: String) = PlayerActivity.Item(Video(uri.toString(), ON_PHONE, mime, title = title, subtitles = Memory.beside(uri.toString())), null, isPrivate = isPrivate)
     if (ending == "mpd" || type == MimeTypes.APPLICATION_MPD) return one(MimeTypes.APPLICATION_MPD)
     if (ending != "m3u" && ending != "m3u8" && !type.contains("mpegurl", ignoreCase = true)) return one(type)
     val text = runCatching {

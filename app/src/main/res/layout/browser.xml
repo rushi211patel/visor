@@ -23,14 +23,14 @@
         <LinearLayout android:id="@+id/message" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp" android:layout_marginBottom="8dp" android:gravity="center_vertical"
             android:paddingStart="20dp" android:paddingEnd="8dp" android:background="@drawable/card_solid" android:elevation="6dp" android:visibility="gone">
             <TextView android:id="@+id/message_text" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:paddingVertical="12dp" android:layout_marginEnd="8dp"
-                android:textSize="15sp" android:textFontWeight="700" android:textColor="@color/on_solid" android:maxLines="3" android:ellipsize="end" android:accessibilityLiveRegion="polite" />
+                android:textSize="16sp" android:textFontWeight="700" android:textColor="@color/on_solid" android:maxLines="3" android:ellipsize="end" android:accessibilityLiveRegion="polite" />
             <TextView android:id="@+id/message_action" style="@style/Label" android:layout_height="48dp" android:minWidth="64dp" android:paddingHorizontal="14dp"
-                android:background="?android:attr/selectableItemBackgroundBorderless" android:textSize="15sp" android:textFontWeight="800" android:textColor="@color/on_solid_accent" />
+                android:background="?android:attr/selectableItemBackgroundBorderless" android:textSize="16sp" android:textFontWeight="800" android:textColor="@color/on_solid_accent" />
         </LinearLayout>
 
         <FrameLayout android:id="@+id/found_small" android:layout_width="wrap_content" android:layout_height="52dp" android:layout_gravity="end" android:layout_marginBottom="4dp" android:visibility="gone">
             <TextView android:id="@+id/found_small_text" style="@style/Label" android:layout_height="44dp" android:paddingStart="14dp" android:paddingEnd="18dp" android:background="@drawable/pill_accent"
-                android:textSize="15sp" android:textColor="@color/on_accent" android:drawableTint="@color/on_accent" android:drawableStart="@drawable/ic_play" android:drawablePadding="6dp" android:elevation="4dp" />
+                android:textSize="16sp" android:textColor="@color/on_accent" android:drawableTint="@color/on_accent" android:drawableStart="@drawable/ic_play" android:drawablePadding="6dp" android:elevation="4dp" />
         </FrameLayout>
 
         <!-- The found video: one orange card above the address, with what can be done with it. -->
@@ -43,7 +43,7 @@
                         <TextView android:id="@+id/found_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="18sp" android:textFontWeight="800" android:includeFontPadding="false" android:textColor="@color/on_accent" android:maxLines="1" android:ellipsize="end" android:accessibilityLiveRegion="polite" />
                         <TextView android:id="@+id/found_detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:textSize="14sp" android:textFontWeight="600" android:textColor="@color/on_accent" android:maxLines="2" android:ellipsize="end" />
                     </LinearLayout>
-                    <ImageButton android:id="@+id/found_later" android:layout_width="48dp" android:layout_height="48dp" android:layout_marginEnd="8dp" android:padding="12dp" android:scaleType="fitCenter" android:background="@drawable/round_on_accent_picked" android:stateListAnimator="@animator/press" android:src="@drawable/ic_later" android:tint="@color/on_accent" android:contentDescription="@string/later_add" />
+                    <ImageButton android:id="@+id/found_later" android:layout_width="48dp" android:layout_height="48dp" android:layout_marginEnd="8dp" android:padding="12dp" android:scaleType="fitCenter" android:background="@drawable/round_on_accent_picked" android:stateListAnimator="@animator/press" android:src="@drawable/ic_later" android:tint="@color/on_accent" android:contentDescription="@string/later_title" />
                     <ImageView android:layout_width="48dp" android:layout_height="48dp" android:padding="12dp" android:background="@drawable/round_on_accent" android:src="@drawable/ic_settings" android:tint="@color/on_accent" android:contentDescription="@string/options" />
                 </LinearLayout>
                 <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="8dp" android:baselineAligned="false">
@@ -61,10 +61,10 @@
 
         <LinearLayout android:id="@+id/tabs_row" android:layout_width="match_parent" android:layout_height="60dp" android:layout_marginBottom="10dp" android:baselineAligned="false" android:visibility="gone">
             <FrameLayout android:id="@+id/new_tab" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@drawable/pill_accent" android:stateListAnimator="@animator/press" android:contentDescription="@string/new_tab">
-                <TextView android:id="@+id/new_tab_label" style="@style/Label" android:drawableStart="@drawable/ic_add" android:text="@string/new_tab" android:textSize="17sp" android:textColor="@color/on_accent" android:drawableTint="@color/on_accent" android:importantForAccessibility="no" />
+                <TextView android:id="@+id/new_tab_label" style="@style/Label" android:drawableStart="@drawable/ic_add" android:text="@string/new_tab" android:textSize="16sp" android:textColor="@color/on_accent" android:drawableTint="@color/on_accent" android:importantForAccessibility="no" />
             </FrameLayout>
             <ImageView android:id="@+id/new_private" android:layout_width="60dp" android:layout_height="match_parent" android:layout_marginStart="10dp" android:scaleType="center" android:background="@drawable/round_card" android:elevation="4dp" android:stateListAnimator="@animator/press"
-                android:src="@drawable/ic_private" android:tint="@color/text" android:clickable="true" android:focusable="true" android:contentDescription="@string/new_private" />
+                android:src="@drawable/ic_private" android:tint="@color/text" android:clickable="true" android:focusable="true" android:contentDescription="@string/new_private_tab" />
         </LinearLayout>
 
         <include android:id="@+id/picked_row" layout="@layout/picked_row" android:layout_width="match_parent" android:layout_height="60dp" android:layout_marginBottom="10dp" android:visibility="gone" />
@@ -75,10 +75,10 @@
                 <FrameLayout android:id="@+id/place" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:paddingVertical="3dp" android:background="@drawable/press">
                     <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/field" android:duplicateParentState="true">
                         <View android:id="@+id/loading" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/page_line" android:alpha="0" android:importantForAccessibility="no" />
-                        <TextView android:id="@+id/host" style="@style/Label" android:paddingHorizontal="8dp" android:drawablePadding="6dp" android:textSize="15sp" android:gravity="start|center_vertical" android:singleLine="true" android:ellipsize="start" android:importantForAccessibility="no" />
+                        <TextView android:id="@+id/host" style="@style/Label" android:paddingHorizontal="8dp" android:drawablePadding="6dp" android:textSize="16sp" android:gravity="start|center_vertical" android:singleLine="true" android:ellipsize="start" android:importantForAccessibility="no" />
                     </FrameLayout>
                 </FrameLayout>
-                <TextView android:id="@+id/shield" style="@style/Label" android:layout_height="48dp" android:minWidth="48dp" android:paddingHorizontal="4dp" android:drawablePadding="3dp" android:textSize="13sp"
+                <TextView android:id="@+id/shield" style="@style/Label" android:layout_height="48dp" android:minWidth="48dp" android:paddingHorizontal="4dp" android:drawablePadding="3dp" android:textSize="14sp"
                     android:background="?android:attr/selectableItemBackgroundBorderless" android:drawableStart="@drawable/ic_shield" />
                 <ImageButton android:id="@+id/tabs" android:contentDescription="@string/tabs" style="@style/Tool" />
                 <ImageButton android:id="@+id/menu" style="@style/Tool" android:src="@drawable/ic_menu" android:contentDescription="@string/more" />

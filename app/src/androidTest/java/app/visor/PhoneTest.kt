@@ -185,30 +185,18 @@ class VisorTest : PhoneTest() {
         waitFor("the film on the start screen") { Memory.last?.takeIf { it.title == "Test film" } }
         waitFor("the browser") { activity<BrowserActivity>() }
 
+        // What is saved goes to Download/Oriel by itself, and is then read by Android itself.
         for (video in listOf(stream, foundOn("/named").copy(title = "Test file"))) {
             var said = ""
+            val id = onScreen { Downloads.idOf(video, ORIGINAL) }
             onScreen { Downloads.add(video, ORIGINAL) { said = it } }
-            waitFor("${video.title} to be saved: $said") { Downloads.all().firstOrNull { it.request.uri == Uri.parse(video.url) && it.state == Download.STATE_COMPLETED } }
-        }
-        note("Saved a stream and a file")
-
-        // The copy in the gallery, read by Android itself.
-        for (download in onScreen { Downloads.all() }.filter { it.state == Download.STATE_COMPLETED }) {
-            var said = ""
-            onScreen { Export.toPhone(download.request, null, download.bytesDownloaded) { said = it } }
-            waitFor("a copy: $said", 60) { said.takeIf { it.isNotEmpty() } }
-            assertEquals("Saved in the Movies folder", said)
-            val title = Video.from(download.request.data).title
-            val place = app.contentResolver.query(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, arrayOf("_id"), "_display_name LIKE ?", arrayOf("$title%"), "_id DESC")!!.use {
-                assertTrue("$title is in the gallery", it.moveToFirst())
-                android.content.ContentUris.withAppendedId(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, it.getLong(0))
-            }
+            val saved = waitFor("${video.title} to be on the phone: $said ${Memory.unmoved(id)}", 60) { Moving.savedAs(id) }
             val (height, sound) = android.media.MediaMetadataRetriever().run {
-                setDataSource(app, place)
+                setDataSource(app, saved.place)
                 (extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT) to extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO)).also { release() }
             }
             assertEquals("360", height)
-            note("Copied $title to the gallery: $height lines, sound: $sound")
+            note("Saved ${video.title} to the phone: $height lines, sound: $sound")
         }
     }
 
@@ -299,7 +287,6 @@ class VisorTest : PhoneTest() {
         onScreen { Memory.order = PhoneVideos.Order.NAME }
         call("goHome", false)
         press(R.id.nav_videos)
-        press(R.id.part_phone)
         val list = waitFor("the videos on the phone") { seen<androidx.recyclerview.widget.RecyclerView>(R.id.phone)?.takeIf { (it.adapter?.itemCount ?: 0) >= 2 } }
         Thread.sleep(1500)
         picture("phone")
@@ -445,7 +432,7 @@ class VisorTest : PhoneTest() {
         call("goHome", false)
         press(R.id.watching_clear)
         assertEquals(emptyList<String>(), titles())
-        waitFor("no films on the start screen") { activity<BrowserActivity>()?.takeIf { seen<View>(R.id.watching) == null && seen<View>(R.id.invite) != null } }
+        waitFor("no films on the start screen") { activity<BrowserActivity>()?.takeIf { seen<View>(R.id.watching) == null && seen<View>(R.id.search_open) != null } }
         Thread.sleep(500)
         picture("films-cleared")
         press(R.id.message_action)

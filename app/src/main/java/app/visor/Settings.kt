@@ -42,9 +42,6 @@ fun ComponentActivity.chooseTheme(theme: Memory.Theme) {
 /** What can be chosen about Oriel, on a page of its own, in groups. */
 class Settings(
     private val activity: ComponentActivity,
-    /** The quality for saving, in words. */
-    private val quality: () -> String,
-    private val chooseQuality: (done: () -> Unit) -> Unit,
     private val chooseTextSize: (done: () -> Unit) -> Unit,
     private val backUp: () -> Unit,
     /** The start screen is to show other parts. */
@@ -61,7 +58,7 @@ class Settings(
         val sheet = Sheet(activity, "Settings", isWhole = true).addAbove(view.root)
         this.sheet = sheet
         // So that the rows of a group keep within its round corners, also while they are pressed.
-        listOf(view.look, view.videos, view.websites, view.saving, view.data, view.about).forEach { it.clipToOutline = true }
+        listOf(view.look, view.videos, view.websites, view.data, view.about).forEach { it.clipToOutline = true }
         choices(view.theme, Memory.Theme.entries, Memory.theme, ::themeName) { theme -> changeTheme(sheet, theme) }
         fun explain() {
             view.startNote.text = when (Memory.start) {
@@ -87,7 +84,7 @@ class Settings(
                 onClick = { Memory.playsInOriel = !Memory.playsInOriel; fill() }))
             put(view.videos, Row("Play with the screen off", "The sound goes on, with controls on the lock screen", R.drawable.ic_sound, isOn = Memory.playsScreenOff,
                 onClick = { Memory.playsScreenOff = !Memory.playsScreenOff; fill() }))
-            put(view.videos, Row("Brightness and volume", "Kept for the next video. Speaker and headphones apart.", R.drawable.ic_sun, isOn = Memory.keepsLevels,
+            put(view.videos, Row("Remember brightness and volume", "Kept for the next video. Speaker and headphones apart.", R.drawable.ic_sun, isOn = Memory.keepsLevels,
                 onClick = { Memory.keepsLevels = !Memory.keepsLevels; fill() }))
 
             put(view.websites, Row("Search engine", searchName(), R.drawable.ic_search, onClick = { chooseSearch { fill() } }))
@@ -96,18 +93,10 @@ class Settings(
             put(view.websites, Row("Website text size", "${Memory.textSize}%", R.drawable.ic_text, onClick = { chooseTextSize { fill() } }))
             put(view.websites, Row("Desktop site", "Show every website as on a computer", R.drawable.ic_desktop, isOn = Memory.allDesktop, onClick = { Memory.allDesktop = !Memory.allDesktop; fill() }))
 
-            put(view.saving, Row("Quality for saving", quality(), R.drawable.ic_picture, onClick = { chooseQuality { fill() } }))
-            put(view.saving, Row("Videos saved at once", "${Memory.parallelSaves}. The others wait for their turn.", R.drawable.ic_download, onClick = { chooseParallel { fill() } }))
-            put(view.saving, Row("Saving speed", speedName(Memory.savingSpeed), R.drawable.ic_speed, onClick = { chooseSavingSpeed { fill() } }))
-            put(view.saving, Row("Save only while charging", "Videos wait until the phone is plugged in", R.drawable.ic_bolt, isOn = Memory.savesOnlyCharging,
-                onClick = { Memory.savesOnlyCharging = !Memory.savesOnlyCharging; Downloads.chargingChanged(); fill() }))
-            put(view.saving, Row("Ask before saving on mobile data", "A large video can wait for Wi-Fi", R.drawable.ic_download, isOn = Memory.asksOnData,
-                onClick = { Memory.asksOnData = !Memory.asksOnData; Downloads.followNetwork(); fill() }))
-
             put(view.data, Row("Back up and restore", "Bookmarks, history and settings in one file", R.drawable.ic_folder, onClick = { sheet.close(); backUp() }))
 
             put(view.about, Row("Oriel ${BuildConfig.VERSION_NAME}", "Free software under the GNU General Public License 3. Tap for the licences.", R.drawable.ic_shield, onClick = ::showLicences))
-            put(view.about, Row("Update yt-dlp", ytdlp ?: "Version ${Extractor.version}. It finds videos on YouTube and other websites.", R.drawable.ic_reload, onClick = {
+            put(view.about, Row("Update video finder", ytdlp ?: "yt-dlp ${Extractor.version}. It finds videos on YouTube and other websites.", R.drawable.ic_reload, onClick = {
                 if (!isUpdating) {
                     isUpdating = true
                     ytdlp = "Looking for a newer one…"
@@ -147,18 +136,6 @@ class Settings(
             })
         }
         fill()
-    }
-
-    private fun chooseParallel(done: () -> Unit) {
-        val sheet = Sheet(activity, "Videos saved at once", "Fewer can help a slow internet.")
-        sheet.show(listOf(1, 2, 3, 5).map { count -> Row(count.toString(), if (count == 3) "Usual" else "", isChosen = count == Memory.parallelSaves, onClick = { sheet.close(); Memory.parallelSaves = count; Downloads.parallelChanged(); done() }) })
-    }
-
-    private fun speedName(speed: Long) = if (speed == 0L) "As fast as it goes" else "At most ${if (speed < 1_000_000) "${speed / 1000} KB" else "${speed / 1_000_000} MB"} a second"
-
-    private fun chooseSavingSpeed(done: () -> Unit) {
-        val sheet = Sheet(activity, "Saving speed", "A limit leaves room for others on the same internet.")
-        sheet.show(listOf(0L, 500_000L, 1_000_000L, 2_000_000L, 5_000_000L).map { speed -> Row(speedName(speed), isChosen = speed == Memory.savingSpeed, onClick = { sheet.close(); Memory.savingSpeed = speed; done() }) })
     }
 
     private fun chooseGestures(done: () -> Unit) {
@@ -214,7 +191,7 @@ class Settings(
         fun read(title: String, file: String) = Row(title, "Read the licence", R.drawable.ic_text, onClick = {
             val words = TextView(activity).apply {
                 setTextAppearance(R.style.Text_Body)
-                textSize = 13f
+                textSize = 14f
                 val edge = (20 * resources.displayMetrics.density).toInt()
                 setPadding(edge, 0, edge, edge)
                 text = reflow(activity.assets.open(file).bufferedReader().use { it.readText() })
@@ -226,6 +203,7 @@ class Settings(
             read("GNU GPL 3.0", "GPL-3.0.txt"),
             read("Urbanist font: Open Font License", "urbanist-license.txt"),
             part("NextLib with FFmpeg", "GPL 3.0"),
+            read("FFmpeg for saving files: LGPL 2.1", "ffmpeg-LGPL-2.1.txt"),
             part("uBlock Origin, from Mozilla's store", "GPL 3.0"),
             part("GeckoView", "Mozilla Public License 2.0"),
             part("Media3, AndroidX and OkHttp", "Apache 2.0"),

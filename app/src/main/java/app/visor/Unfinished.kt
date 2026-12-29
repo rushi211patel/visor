@@ -48,7 +48,7 @@ object Unfinished {
     fun of(id: String) = privates[id] ?: read(store.getString(id, null))
 
     /** Those that stand still, with how much of each is there. */
-    fun waiting(isPrivate: Boolean) = all.filter { Work.of(it.id) == null && (isPrivate || !it.isPrivate) }.sortedBy { it.id }.map { it.copy(done = sizeOf(it) ?: it.done) }
+    fun waiting() = all.filter { Work.of(it.id) == null }.sortedBy { it.id }.map { it.copy(done = sizeOf(it) ?: it.done) }
 
     fun keep(part: Part) {
         if (part.isPrivate) {
@@ -85,7 +85,7 @@ object Unfinished {
         store.edit { putStringSet(PRIVATE_PLACES, store.getStringSet(PRIVATE_PLACES, emptySet()).orEmpty() - left) }
     }
 
-    private fun remove(place: String) { runCatching { App.context.contentResolver.delete(Uri.parse(place), null, null) } }
+    private fun remove(place: String) { Folder.delete(Uri.parse(place)) }
 
     private fun sizeOf(part: Part) = runCatching { App.context.contentResolver.openFileDescriptor(Uri.parse(part.place), "r")!!.use { it.statSize } }.getOrNull()?.takeIf { it >= 0 }
 
@@ -111,7 +111,7 @@ object Unfinished {
         if (Work.of(id) != null) return
         val there = sizeOf(part) ?: run { forget(id); return tell("The unfinished file is gone. Download it again.") }
         if (part.total > 0 && !Downloads.fits(part.total - there)) return tell("There is still too little free space.")
-        val task = Work.begin(id, part.name, isCopy = false, isPrivate = part.isPrivate) ?: return
+        val task = Work.begin(id, part.name, isCopy = false) ?: return
         task.length = part.total
         task.canPause = true
         Work.moved(task, part.copy(done = there).percent ?: -1, there)

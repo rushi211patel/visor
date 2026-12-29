@@ -20,6 +20,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.LinearLayout
+import android.widget.Space
 import android.view.accessibility.AccessibilityManager
 import android.widget.TextView
 import androidx.activity.ComponentActivity
@@ -145,7 +146,7 @@ fun RowBinding.fill(row: Row) {
     title.maxLines = if (row.letter.isEmpty()) 2 else 1
     detail.text = row.detail
     detail.isVisible = row.detail.isNotEmpty()
-    detail.maxLines = if (row.letter.isEmpty()) 4 else 1
+    detail.maxLines = if (row.letter.isEmpty()) 6 else 1
     along.isVisible = row.percent != null
     row.percent?.let { along.background.level = it * 100 }
     tile.isVisible = row.icon != 0 || row.letter.isNotEmpty()
@@ -234,14 +235,20 @@ class Sheet(private val activity: Activity, title: String, note: String = "", /*
     val isOpen get() = dialog.isShowing
     private val screen = (activity as? ComponentActivity)?.lifecycle
     /** The screen may be built anew, for example when the phone turns dark in the evening. */
-    private val goesWithScreen = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_DESTROY || event == Lifecycle.Event.ON_STOP && isPrivate && Memory.locksPrivate) dialog.dismiss() }
+    private val goesWithScreen = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_DESTROY) dialog.dismiss() }
     private var closed = {}
-    /** About a private video. With the lock on, it closes when Oriel is left. */
-    var isPrivate = false
+    /** Large text on a small phone, or in a panel at the side, which is narrower than the screen. */
+    private val isCramped = activity.resources.configuration.run { fontScale >= 1.3f && (isNarrow || isSide) }
 
     init {
         view.title.text = title
         setNote(note)
+        // With large text there is no room beside the name: the word goes under it.
+        if (isCramped) {
+            (view.word.parent as ViewGroup).removeView(view.word)
+            (view.title.parent as ViewGroup).addView(view.word, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            view.word.setPaddingRelative(0, view.word.paddingTop, view.word.paddingEnd, view.word.paddingBottom)
+        }
         view.close.setOnClickListener { close() }
         dialog.setContentView(view.root)
         dialog.window?.showKeyboardFocus(if (isDark) Color.WHITE else null)
@@ -362,11 +369,25 @@ class Sheet(private val activity: Activity, title: String, note: String = "", /*
         return this
     }
 
+    /** A button beside the close button, such as for the settings of this list. */
+    fun setSign(icon: Int, label: String, onClick: () -> Unit): Sheet {
+        view.sign.isVisible = true
+        view.sign.setImageResource(icon)
+        view.sign.contentDescription = label
+        view.sign.setOnClickListener { onClick() }
+        return this
+    }
+
     /** What is used most, in one line above the list: an icon, its name, and whether it can be used now. */
     fun setTools(vararg tools: Tool): Sheet {
         view.tools.isVisible = true
-        tools.forEach { tool ->
-            ToolBinding.inflate(inflater, view.tools, true).root.run {
+        // With large text there is no room for them side by side without breaking a word: three to a line then.
+        val inLine = if (isCramped && tools.size > 3) 3 else tools.size
+        if (tools.size > inLine) view.tools.orientation = LinearLayout.VERTICAL
+        var line: ViewGroup = view.tools
+        tools.forEachIndexed { index, tool ->
+            if (tools.size > inLine && index % inLine == 0) line = LinearLayout(context).apply { isBaselineAligned = false }.also(view.tools::addView)
+            ToolBinding.inflate(inflater, line, true).root.run {
                 text = tool.name
                 setCompoundDrawablesWithIntrinsicBounds(0, tool.icon, 0, 0)
                 contentDescription = tool.name
@@ -375,6 +396,8 @@ class Sheet(private val activity: Activity, title: String, note: String = "", /*
                 setOnClickListener { close(); tool.onClick() }
             }
         }
+        // The last line keeps the same columns as the others.
+        if (tools.size > inLine) repeat((inLine - tools.size % inLine) % inLine) { line.addView(Space(context), LinearLayout.LayoutParams(0, 0, 1f)) }
         // A panel at the side is low, so there they scroll away with the rows and leave them the room.
         if (isSide) { (view.tools.parent as ViewGroup).removeView(view.tools); addAbove(view.tools) }
         return this

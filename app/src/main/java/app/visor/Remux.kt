@@ -15,6 +15,11 @@ object Remux {
         val sources = gathered.sections.flatten()
         val times = LongArray(gathered.sections.size * 2)
         val answer = run(sources.map { it.file.path }, sources.map { it.takes }, sources.map { longCode(it.language) }, gathered.sections.first().size, into, format, told, times)
+        // Why, for the log: FFmpeg's number, and the size and first bytes of each file.
+        if (answer != 0) android.util.Log.w("Oriel", "Not made into one $format: $answer " + sources.joinToString { source ->
+            val head = runCatching { source.file.inputStream().use { input -> ByteArray(16).also { input.read(it) } } }.getOrNull()
+            "${source.takes} ${source.file.length()} ${head?.joinToString("") { "%02x".format(it) }}"
+        })
         return times.takeIf { answer == 0 }
     }
 

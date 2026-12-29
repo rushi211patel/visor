@@ -250,65 +250,6 @@ class PlayerTest {
         assertNotNull(Pictures.of("with a still"))
     }
 
-    @Test fun `a locked private video is covered until its owner is back, and the list passes over the others`() {
-        val usual = PrivateLock.prompt
-        var answer: ((Boolean) -> Unit)? = null
-        PrivateLock.prompt = { _, _, done -> answer = done }
-        shadowOf(RuntimeEnvironment.getApplication().getSystemService(android.app.KeyguardManager::class.java)).setIsDeviceSecure(true)
-        Memory.locksPrivate = true
-        fun saved(title: String, isPrivate: Boolean) = video.copy(title = title, isPrivate = isPrivate).let {
-            PlayerActivity.Item(it, androidx.media3.exoplayer.offline.DownloadRequest.Builder(title, android.net.Uri.parse(it.url)).setData(it.toBytes()).build())
-        }
-        val list = listOf(saved("Secret", true), saved("Open", false), saved("Hidden", true), saved("Last", false))
-        list.forEach { it.list = list }
-        // Opens the video at [index] with the lock open, leaves Oriel, and comes back to it.
-        fun away(index: Int): org.robolectric.android.controller.ActivityController<PlayerActivity> {
-            val from = Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).get()
-            PrivateLock.unlock(from) {}
-            answer!!(true)
-            PlayerActivity.open(from, list[index])
-            val screen = Robolectric.buildActivity(PlayerActivity::class.java).setup()
-            answer = null
-            screen.pause().stop()
-            shadowOf(screen.get().mainLooper).idle()
-            screen.restart().start().resume()
-            return screen
-        }
-        fun PlayerActivity.isCovered() = findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0).visibility != View.VISIBLE
-        fun title(screen: PlayerActivity) = screen.findViewById<android.widget.TextView>(R.id.title).text.toString()
-        try {
-            val refused = away(0)
-            assertTrue("Nothing of it shows while the owner is asked", refused.get().isCovered())
-            // Also when the phone is turned meanwhile.
-            refused.turn("w860dp-h411dp-land")
-            assertTrue(refused.get().isCovered())
-            answer!!(false)
-            assertTrue(refused.get().isFinishing)
-            refused.pause().stop().destroy()
-            RuntimeEnvironment.setQualifiers("w411dp-h860dp-port")
-
-            val owner = away(0)
-            answer!!(true)
-            assertEquals(false, owner.get().isCovered())
-            assertEquals("Secret", title(owner.get()))
-            owner.get().finish()
-            owner.pause().stop().destroy()
-
-            val open = away(1)
-            assertEquals("An open video asks for nothing", null, answer)
-            assertEquals(false, open.get().isCovered())
-            assertEquals("The locked one before it is not offered", false, open.get().has(R.id.previous)!!.isEnabled)
-            open.get().has(R.id.next)!!.performClick()
-            assertEquals("Last", title(open.get()))
-            open.get().finish()
-            open.pause().stop().destroy()
-        } finally {
-            PrivateLock.prompt = usual
-            PrivateLock.lock()
-            Memory.locksPrivate = false
-        }
-    }
-
     @Test fun `a locked screen has only its unlock button and does not turn`() {
         val screen = open()
         val activity = screen.get()

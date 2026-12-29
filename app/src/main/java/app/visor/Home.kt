@@ -64,7 +64,7 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
         fun addSite() {}
         /** The websites were dragged into another order. */
         fun arrange(sites: List<Memory.Visit>) {}
-        /** Without a film, the large card and the search line start a search. */
+        /** Without a film, the search line starts a search. */
         fun play(film: Memory.Film?) {}
         /** The link that was copied is opened. */
         fun paste() {}
@@ -88,8 +88,6 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
         view.searchOpen.setOnClickListener { actions.play(null) }
         view.homePaste.setOnClickListener { actions.paste() }
         view.visor.clipToOutline = true
-        view.invite.clipToOutline = true
-        view.invite.setOnClickListener { actions.play(null) }
         view.visitedAll.setOnClickListener { actions.showHistory() }
         view.visitedClear.setOnClickListener { actions.clearVisits() }
         view.watchingClear.setOnClickListener { actions.clearFilms() }
@@ -102,16 +100,13 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
         val context = view.root.context
         fitWidth()
         // Where the words have little room they are a little smaller, so that no word is broken.
-        view.title.textSize = if (context.resources.configuration.isNarrow) 30f else 36f
+        view.title.textSize = if (context.resources.configuration.isNarrow) 24f else 32f
         view.title.text = context.headline(context.getString(R.string.ask_light), context.getString(R.string.ask_heavy), "\n")
         view.note.isVisible = false
         // A part that the user left out stays out. What they have still decides whether they are new here.
         val watching = if (Memory.shows(Memory.HomePart.WATCHING)) films else emptyList()
         val pages = if (Memory.shows(Memory.HomePart.VISITED)) visited else emptyList()
         fillHero(watching.firstOrNull())
-        // Whoever has been to a page knows what Oriel does. Then the pages visited lately matter more than the large picture.
-        // What the user kept for later is a better invitation than any picture.
-        fillInvite(isShown = films.isEmpty() && later.isEmpty(), isSmall = visited.isNotEmpty())
         fillLater(if (Memory.shows(Memory.HomePart.LATER)) later else emptyList())
         fillSites(sites)
         view.sites.isVisible = Memory.shows(Memory.HomePart.SITES)
@@ -127,7 +122,6 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
         view.title.text = context.headline(context.getString(R.string.private_light), context.getString(R.string.private_heavy), "\n")
         view.note.setText(R.string.private_note)
         view.note.isVisible = true
-        view.invite.isVisible = false
     }
 
     /** A quiet shield while all is well. Without protection it turns orange, to be seen at once. */
@@ -176,19 +170,6 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
         view.visor.setOnLongClickListener { actions.hold(film); true }
         view.remove.contentDescription = "Remove ${film.title}"
         view.remove.setOnClickListener { actions.forget(film) }
-    }
-
-    private fun fillInvite(isShown: Boolean, isSmall: Boolean) {
-        val context = view.root.context
-        view.invite.isVisible = isShown
-        view.invitePicture.isVisible = !isSmall
-        view.inviteDetail.isVisible = !isSmall
-        // A short screen gives the picture less room, and a narrow one the words all of the button.
-        val configuration = context.resources.configuration
-        val height = ((if (configuration.isShort) 128 else 184) * context.resources.displayMetrics.density).toInt()
-        if (view.invitePicture.layoutParams.height != height) view.invitePicture.updateLayoutParams { this.height = height }
-        view.inviteAction.setCompoundDrawablesRelativeWithIntrinsicBounds(if (configuration.isNarrow) 0 else R.drawable.ic_search, 0, 0, 0)
-        view.invite.contentDescription = listOf(context.getString(R.string.first_title), context.getString(R.string.first_action)).joinToString(". ")
     }
 
     private fun fillFilms(films: List<Memory.Film>) {

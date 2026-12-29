@@ -18,7 +18,7 @@ import android.os.SystemClock
  * with a notification that says how far it is and can cancel it. All of it is read and changed on the screen's thread.
  */
 object Work {
-    class Task(val key: String, val title: String, /** A copy of a saved video, not a website's file. */ val isCopy: Boolean, val isPrivate: Boolean) {
+    class Task(val key: String, val title: String, /** A video on its way into a folder, not a website's file. */ val isCopy: Boolean) {
         /** -1 while nobody knows how large it is. */
         var percent = -1
         var bytes = 0L
@@ -51,9 +51,9 @@ object Work {
     val listeners = mutableSetOf<() -> Unit>()
 
     /** Null where the same thing is being done already. */
-    fun begin(key: String, title: String, isCopy: Boolean, isPrivate: Boolean): Task? {
+    fun begin(key: String, title: String, isCopy: Boolean): Task? {
         if (key in tasks) return null
-        val task = Task(key, title, isCopy, isPrivate)
+        val task = Task(key, title, isCopy)
         tasks[key] = task
         // Where Android does not let it start, the work goes on all the same, for as long as Oriel is kept open.
         runCatching { App.context.startForegroundService(Intent(App.context, WorkService::class.java)) }
@@ -128,12 +128,11 @@ class WorkService : Service() {
         val task = Work.running.firstOrNull()
         val others = Work.running.size - 1
         val isFile = task != null && !task.isCopy
-        // Notifications can be read by whoever holds the phone.
-        val name = task?.let { if (!it.isPrivate) it.title else if (it.isCopy) "Private video" else "Private file" }
+        val name = task?.title
         val more = "and $others more".takeIf { others > 0 }
         val builder = Notification.Builder(this, DOWNLOAD_CHANNEL).setSmallIcon(R.drawable.notification).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(if (isFile) openFiles() else Downloads.openList())
             // A file is named at the top, with how far and how fast below. A copy says what is done, and to which video.
-            .setContentTitle(if (task == null) getString(R.string.saving) else if (isFile) name else "Copying to your phone")
+            .setContentTitle(if (task == null) getString(R.string.saving) else if (isFile) name else "Saving to your phone")
             .setContentText(if (isFile) task!!.how() else listOfNotNull(name, more).joinToString(" "))
         if (isFile) builder.setSubText(more)
         if (task?.canPause == true) {

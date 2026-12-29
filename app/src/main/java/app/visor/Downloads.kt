@@ -51,14 +51,13 @@ const val NO_SPACE = 2
 const val NO_WIFI = 3
 const val SAVING_LATER = "It starts by itself on Wi-Fi."
 const val SAVING = "Saving now"
-/** Whoever browses in private should know what stays. */
-const val SAVING_PRIVATE = "Saving now. It stays on your phone after the private tab closes."
 /** The answers after which there is something to see in the list of saved videos. */
-val IN_LIST = listOf(SAVING, SAVING_PRIVATE, SAVING_LATER, "This video is already saved.", "This video is being saved already.")
+val IN_LIST = listOf(SAVING, SAVING_LATER, "This video is already saved.", "This video is being saved already.")
 /** How many times a download that got no answer is tried again by itself. */
 private const val RETRIES = 3
 /** How many connections one download uses. More of them gain little, and some websites refuse them. */
 const val CONNECTIONS = 6
+private const val SAVES_AT_ONCE = 3
 private const val PAUSE_ALL = "app.visor.PAUSE_ALL"
 /** Opens the app at the saved videos. */
 const val SHOW_SAVED = "app.visor.SAVED"
@@ -90,13 +89,13 @@ object Downloads {
                 }
             })
         }.apply {
-            maxParallelDownloads = Memory.parallelSaves
-            requirements = requirementsFor(Memory.savesOnlyCharging)
+            maxParallelDownloads = SAVES_AT_ONCE
+            requirements = Requirements(Requirements.NETWORK)
             minRetryCount = 5
             addListener(object : DownloadManager.Listener {
                 override fun onDownloadChanged(manager: DownloadManager, download: Download, finalException: Exception?) {
                     if (download.state == Download.STATE_FAILED) Memory.setTrouble(download.request.id, troubleOf(finalException))
-                    if (download.state == Download.STATE_COMPLETED) { forgetSecrets(download); Pictures.noteShape(download) }
+                    if (download.state == Download.STATE_COMPLETED) { forgetSecrets(download); Pictures.noteShape(download); Moving.start(download) }
                     announce(download)
                     planResume(manager)
                 }
@@ -105,21 +104,11 @@ object Downloads {
         }
     }
 
-    private fun requirementsFor(charging: Boolean) = Requirements(Requirements.NETWORK or if (charging) Requirements.DEVICE_CHARGING else 0)
-
-    /** After the choice of saving only while charging changed. */
-    fun chargingChanged() {
-        manager.requirements = requirementsFor(Memory.savesOnlyCharging)
-        planResume(manager)
-    }
-
-    fun parallelChanged() { manager.maxParallelDownloads = Memory.parallelSaves }
-
     private fun planResume(manager: DownloadManager) = ResumeService.plan(context, ResumeService.isNeeded(manager.currentDownloads), manager.requirements)
 
     /** What a video that waits is waiting for. */
     fun waitingFor(): String = manager.notMetRequirements.let {
-        if (it and Requirements.NETWORK != 0) "Waiting for the internet" else if (it and Requirements.DEVICE_CHARGING != 0) "Waiting for the charger" else "Waiting for its turn"
+        if (it and Requirements.NETWORK != 0) "Waiting for the internet" else "Waiting for its turn"
     }
 
     /** From the notification. Each can go on again from its card. */
@@ -185,6 +174,9 @@ object Downloads {
     private fun with(request: DownloadRequest, video: Video) = DownloadRequest.Builder(request.id, request.uri).setMimeType(request.mimeType)
         .setStreamKeys(request.streamKeys).setKeySetId(request.keySetId).setCustomCacheKey(request.customCacheKey).setData(video.toBytes()).build()
 
+    /** How much of one file is saved, from its start. Null where nothing is, or where a piece in the middle is missing. */
+    fun savedLength(key: String) = cache.getCachedLength(key, 0, Long.MAX_VALUE).takeIf { it > 0 && it == cache.getCachedBytes(key, 0, Long.MAX_VALUE) }
+
     /** Reads saved parts from the phone and only missing parts from the website. */
     fun source(video: Video, isSaving: Boolean = false): CacheDataSource.Factory =
         CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(Network.source(video, isSaving)).apply {
@@ -211,28 +203,16 @@ object Downloads {
     /**
      * A download of the same video. Its link may be another one by now, but the page, the name of the file and the size to the last byte are the same.
      * That is still a guess, so what is already saved is compared with what the website hands over before it goes on.
-     * A private tab only ever finds what was saved from a private tab, and any other tab only the rest.
      */
     fun known(video: Video, among: List<Download> = all()): Download? {
-        fun isOwn(download: Download) = Video.from(download.request.data).isPrivate == video.isPrivate
-        return among.firstOrNull { it.request.uri == Uri.parse(video.url) && isOwn(it) } ?: among.firstOrNull {
-            it.state != Download.STATE_COMPLETED && video.kind == "file" && video.size > 0 && isOwn(it) &&
+        return among.firstOrNull { it.request.uri == Uri.parse(video.url) } ?: among.firstOrNull {
+            it.state != Download.STATE_COMPLETED && video.kind == "file" && video.size > 0 &&
                 Video.from(it.request.data).run { kind == "file" && size == video.size && fileName == video.fileName && page.isNotEmpty() && page == video.page }
         }
     }
 
-    /** The name for a new download of [video]. A private one and an ordinary one of the same address never share it. */
-    private fun newName(video: Video): String {
-        if (video.isPrivate) return nameFor("private ${video.url}")
-        val usual = nameFor(video.url)
-        // Earlier versions saved private videos under the usual name too.
-        return if (of(usual)?.let { Video.from(it.request.data).isPrivate } == true) nameFor("ordinary ${video.url}") else usual
-    }
-
-    /** Whether the pieces of a new stream must be kept apart from those that other downloads have under their addresses. */
-    private fun isApart(video: Video) = video.isPrivate || all().any {
-        it.request.uri == Uri.parse(video.url) && Video.from(it.request.data).run { isPrivate && !apart }
-    }
+    /** The name for a new download of [video]. */
+    private fun newName(video: Video) = nameFor(video.url)
 
     /** The name under which [add] saves this video, so that its progress can be followed. */
     fun idOf(from: Video, height: Int): String = from.inQuality(height).let { known(it)?.request?.id ?: newName(it) }
@@ -248,20 +228,30 @@ object Downloads {
         else -> null
     }
 
+    /** Whether the file on the phone is as good as what would be saved. */
+    private fun isOnPhone(video: Video, height: Int): Boolean {
+        val there = Moving.savedAs(newName(video)) ?: return false
+        return video.kind == "file" || there.height > 0 && there.height >= (video.heights.firstOrNull { height <= 0 || it <= height } ?: 0)
+    }
+
     /** Whether [add] would bring nothing new, so that there is no mobile data to ask about. */
-    fun isHeld(from: Video, height: Int): Boolean = from.inQuality(height).let { heldAlready(it, known(it), from.usual(height)) != null }
+    fun isHeld(from: Video, height: Int): Boolean = from.inQuality(height).let { video -> known(video).let { old -> heldAlready(video, old, from.usual(height)) != null || old == null && isOnPhone(video, from.usual(height)) } }
 
     /** Starts a download with a picture of at most [height], where [ORIGINAL] is the best there is. No [languages] means all of them. [done] receives a sentence for the user. */
     fun add(from: Video, quality: Int = Memory.downloadHeight, languages: Set<String> = emptySet(), waitsForWifi: Boolean = false, done: (String) -> Unit) {
         val height = from.usual(quality)
-        val video = from.inQuality(height)
-        val saving = if (waitsForWifi) SAVING_LATER else if (video.isPrivate) SAVING_PRIVATE else SAVING
+        // What a private tab saves is a download like any other.
+        val video = from.inQuality(height).copy(isPrivate = false)
+        val saving = if (waitsForWifi) SAVING_LATER else SAVING
         if (video.isProtected) return done("This video is protected, so it plays only on its own page.")
         if (video.live) return done("This is a live stream. It can be saved once it has ended.")
         val old = known(video)
         heldAlready(video, old, height)?.let { return done(it) }
-        // What has begun stays where its pieces are.
-        val apart = video.kind != "file" && (old?.let { Video.from(it.request.data).apart } ?: isApart(video))
+        if (old == null && isOnPhone(video, height)) return done("This video is already saved.")
+        // A better one than what is on the phone is a new download.
+        if (old == null) Memory.setSavedAs(newName(video), null)
+        // What an earlier version began apart stays where its pieces are.
+        val apart = video.kind != "file" && old?.let { Video.from(it.request.data).apart } == true
         val kept = video.copy(apart = apart)
         val size = video.sizeIn(height) - (old?.bytesDownloaded ?: 0)
         if (size > 0 && !fits(size)) return done("There is not enough free space for ${readableSize(size)}.")
@@ -402,6 +392,7 @@ object Downloads {
         Memory.setPosition(id, 0)
         Memory.forgetFilm(id)
         Memory.setTrouble(id, Trouble.NONE)
+        Memory.setUnmoved(id, null)
         startedAgain -= id
         Memory.setCopy(id, null)
         Memory.setName(id, null)
@@ -461,23 +452,21 @@ object Downloads {
         val leftOver = saved.filter { Video.from(it.request.data).run { this != withoutSecrets() } }
         // Both write to the list of downloads, which is never done while the screen waits.
         thread { expireSignIns(); leftOver.forEach(::forgetSecrets) }
-        // Saved from a private tab: not on the start screen, also when an earlier version put it there.
-        saved.filter { Video.from(it.request.data).isPrivate }.forEach { Memory.forgetFilm(it.request.id) }
         if (hasRoom) all().filter { it.state == Download.STATE_STOPPED && it.stopReason == NO_SPACE }.forEach { goOn(it.request.id) }
         followNetwork()
+        // Also what was saved by an earlier version of Oriel.
+        Moving.all(all())
     }
 
     fun openList(): PendingIntent = PendingIntent.getActivity(context, 0, Intent(SHOW_SAVED).forBrowser(context), PendingIntent.FLAG_IMMUTABLE)
 
     private fun announce(download: Download) {
         // Notifications can be read by whoever holds the phone. What was found in private keeps its name out of them.
-        val title = video(download.request).publicTitle
+        val title = video(download.request).title
         val helper = DownloadNotificationHelper(context, DOWNLOAD_CHANNEL)
-        val notification = when (download.state) {
-            Download.STATE_COMPLETED -> helper.buildDownloadCompletedNotification(context, R.drawable.notification, openList(), title)
-            Download.STATE_FAILED -> helper.buildDownloadFailedNotification(context, R.drawable.notification, openList(), title)
-            else -> return
-        }
+        // One that is finished is said to be so by [Moving], once it is on the phone.
+        if (download.state != Download.STATE_FAILED) return
+        val notification = helper.buildDownloadFailedNotification(context, R.drawable.notification, openList(), title)
         context.getSystemService(NotificationManager::class.java).notify(download.request.id.hashCode(), notification)
     }
 }
@@ -488,7 +477,7 @@ class DownloadsService : DownloadService(1, DEFAULT_FOREGROUND_NOTIFICATION_UPDA
     override fun getDownloadManager() = Downloads.manager.apply { resumeDownloads() }
     override fun getScheduler() = null
     override fun getForegroundNotification(downloads: MutableList<Download>, notMetRequirements: Int): Notification {
-        val name = downloads.singleOrNull { it.state == Download.STATE_DOWNLOADING }?.let { Downloads.video(it.request).publicTitle }
+        val name = downloads.singleOrNull { it.state == Download.STATE_DOWNLOADING }?.let { Downloads.video(it.request).title }
         val notification = notifications.buildProgressNotification(this, R.drawable.notification, Downloads.openList(), name, downloads, notMetRequirements)
         if (downloads.none { it.state == Download.STATE_DOWNLOADING }) return notification
         val pause = PendingIntent.getService(this, 0, Intent(this, DownloadsService::class.java).setAction(PAUSE_ALL), PendingIntent.FLAG_IMMUTABLE)
@@ -509,3 +498,31 @@ class DownloadsService : DownloadService(1, DEFAULT_FOREGROUND_NOTIFICATION_UPDA
         stopSelf()
     }
 }
+
+/** How fast something is saved. It looks at the last half minute, so a short stop or a fast start does not spoil the guess. */
+class Pace {
+    private val steps = ArrayDeque<Triple<Long, Long, Float>>()
+
+    fun add(time: Long, bytes: Long, percent: Float) {
+        // After a pause or a new start, what was before says nothing any more.
+        // The first bytes after a new try count what was saved before, all at once, which says nothing about the speed either.
+        if (steps.isNotEmpty() && (time - steps.last().first > 5000 || bytes < steps.last().second || steps.last().second == 0L && bytes > 0)) steps.clear()
+        steps += Triple(time, bytes, percent)
+        while (time - steps.first().first > 30_000) steps.removeFirst()
+    }
+
+    /** "3.4 MB/s, about 4 min left". Null while there is too little to go by. */
+    fun describe(): String? {
+        val (time, bytes, percent) = steps.lastOrNull() ?: return null
+        // The speed is about now, the time that is left about longer.
+        val recent = steps.first { time - it.first <= 8000 }
+        if (time - recent.first < 2500) return null
+        val speed = (bytes - recent.second) * 1000 / (time - recent.first)
+        if (speed <= 0) return "waiting for the website"
+        val (since, _, from) = steps.first()
+        val left = if (time - since < 6000 || percent - from < 0.3f) null else "about ${readableTime(((100 - percent) * (time - since) / (percent - from)).toLong().coerceAtLeast(1000))} left"
+        return listOfNotNull(readableSpeed(speed), left).joinToString(", ")
+    }
+}
+
+fun readableSpeed(bytes: Long) = if (bytes >= 1_000_000) String.format(java.util.Locale.US, "%.1f\u00a0MB/\u2060s", bytes / 1e6) else "${(bytes / 1000).coerceAtLeast(1)}\u00a0KB/\u2060s"

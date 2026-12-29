@@ -17,9 +17,6 @@
     <TextView style="@style/Group.Name" android:text="@string/group_websites" />
     <LinearLayout android:id="@+id/websites" style="@style/Group" />
 
-    <TextView style="@style/Group.Name" android:text="@string/group_saving" />
-    <LinearLayout android:id="@+id/saving" style="@style/Group" />
-
     <TextView style="@style/Group.Name" android:text="@string/group_data" />
     <LinearLayout android:id="@+id/data" style="@style/Group" />
 

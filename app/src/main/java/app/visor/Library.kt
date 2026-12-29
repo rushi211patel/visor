@@ -169,19 +169,12 @@ class VideoCard(val root: View) {
     val more: ImageButton = root.findViewById(R.id.more)
 }
 
-/** Small signs before the words of a video: that it is private, and that it is a favourite. */
-fun TextView.signs(colour: Int, isPrivate: Boolean, isFavourite: Boolean) {
+/** The sign of a favourite, before the words of a video. */
+fun TextView.signs(colour: Int, isFavourite: Boolean) {
     val size = (14 * resources.displayMetrics.density).toInt()
-    fun sign(of: Int) = context.getDrawable(of)!!.mutate().apply { setTint(colour); setBounds(0, 0, size, size) }
-    val drawn = listOfNotNull(if (isFavourite) sign(R.drawable.ic_heart_on) else null, if (isPrivate) sign(R.drawable.ic_private) else null)
-    val both = if (drawn.size < 2) drawn.firstOrNull() else android.graphics.drawable.LayerDrawable(drawn.toTypedArray()).apply {
-        setLayerInset(1, size + size / 4, 0, 0, 0)
-        setLayerSize(0, size, size)
-        setLayerSize(1, size, size)
-        setBounds(0, 0, size * 2 + size / 4, size)
-    }
+    val sign = if (!isFavourite) null else context.getDrawable(R.drawable.ic_heart_on)!!.mutate().apply { setTint(colour); setBounds(0, 0, size, size) }
     compoundDrawablePadding = size * 3 / 7
-    setCompoundDrawablesRelative(both, null, null, null)
+    setCompoundDrawablesRelative(sign, null, null, null)
 }
 
 /** A picture as wide as its place and as high as a film is for that width. */

@@ -16,10 +16,10 @@ import java.io.IOException
 import java.util.Locale
 
 /** Subtitles that a website has in a file of their own. In a saved video, [url] is the copy on the phone. */
-data class Subtitle(val url: String, val language: String = "", val label: String = "") {
+data class Subtitle(val url: String, val language: String = "", val label: String = "", /** For an address that has no file name to tell it by. */ val kind: String = "") {
     /** The name in the list of subtitles. */
     val title get() = label.ifEmpty { if (language.isEmpty()) "Subtitles" else languageName(language) }
-    val mimeType get() = subtitleType(url.toUri().lastPathSegment.orEmpty()) ?: MimeTypes.TEXT_VTT
+    val mimeType get() = kind.ifEmpty { null } ?: subtitleType(url.toUri().lastPathSegment.orEmpty()) ?: MimeTypes.TEXT_VTT
 
     fun toMedia(): MediaItem.SubtitleConfiguration = MediaItem.SubtitleConfiguration.Builder(url.toUri()).setMimeType(mimeType).setLanguage(language.ifEmpty { null })
         .setLabel(title).setRoleFlags(C.ROLE_FLAG_SUBTITLE).setId(url).build()

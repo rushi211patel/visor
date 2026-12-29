@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What is done most with a video, side by side. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingHorizontal="12dp" android:paddingBottom="6dp" android:baselineAligned="false">
+    <TextView android:id="@+id/share" style="@style/Label" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:minHeight="64dp" android:paddingVertical="10dp" android:gravity="center_horizontal" android:background="@drawable/press"
+        android:drawableTop="@drawable/ic_share" android:drawableTint="@color/text" android:drawablePadding="6dp" android:textSize="14sp" android:text="@string/share" />
+    <TextView android:id="@+id/favourite" style="@style/Label" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:minHeight="64dp" android:paddingVertical="10dp" android:gravity="center_horizontal" android:background="@drawable/press"
+        android:drawableTop="@drawable/ic_heart" android:drawableTint="@color/text" android:drawablePadding="6dp" android:textSize="14sp" android:text="@string/favourite" />
+    <TextView android:id="@+id/playlist" style="@style/Label" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:minHeight="64dp" android:paddingVertical="10dp" android:gravity="center_horizontal" android:background="@drawable/press"
+        android:drawableTop="@drawable/ic_list" android:drawableTint="@color/text" android:drawablePadding="6dp" android:textSize="14sp" android:text="@string/playlist" />
+</LinearLayout>

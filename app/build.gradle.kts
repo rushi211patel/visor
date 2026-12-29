@@ -14,6 +14,9 @@ val keyFile = providers.environmentVariable("VISOR_KEY_FILE").orNull
 
 android {
     namespace = "app.visor"
+    testBuildType = providers.gradleProperty("visor.test").getOrElse("debug")
+    // The test films of the other tests serve those on a phone too.
+    sourceSets.getByName("androidTest").assets.srcDir(rootProject.file("tests/media"))
     // The licence texts go along with the app, as they ask.
     sourceSets.getByName("main").assets.srcDir(rootProject.file("licenses"))
     compileSdk { version = release(37) { minorApiLevel = 2 } }
@@ -50,6 +53,13 @@ android {
             initWith(getByName("release"))
             applicationIdSuffix = ".check"
             matchingFallbacks += "release"
+        }
+        // "Oriel Phone Test": the app that tests/phone.sh puts on a phone, runs the tests in and removes again. Another app once more,
+        // so that nothing of Oriel is ever touched.
+        create("phone") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".phone"
+            matchingFallbacks += "debug"
         }
     }
     compileOptions {

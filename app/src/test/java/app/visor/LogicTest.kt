@@ -66,8 +66,6 @@ class LogicTest {
             "READ_MEDIA_VIDEO", "READ_MEDIA_VISUAL_USER_SELECTED",
             // Asked too, and only when the user opens a device at home, such as a router. Android 17 closes those to apps otherwise.
             "ACCESS_LOCAL_NETWORK",
-            // Only to lock private videos. Android asks nothing for it, and tells Oriel yes or no.
-            "USE_BIOMETRIC",
             // Only so that unfinished saving goes on after a restart. It tells Oriel nothing about anything.
             "RECEIVE_BOOT_COMPLETED")
         assertEquals(allowed.map { "android.permission.$it" }.sorted(), asked.distinct().sorted())
@@ -192,12 +190,18 @@ class LogicTest {
 
     @Test fun `videos on the phone are found and sorted as people expect`() {
         val clips = listOf(clip("Show 10", "Movies", added = 1), clip("Show 2", "Movies", added = 2), clip("Birthday", length = 90_000, added = 3), clip("birds", size = 9_000_000, added = 4), clip("Show 1", "Movies", added = 5))
-        fun pick(folder: String? = null, typed: String = "", order: PhoneVideos.Order) = PhoneVideos.pick(clips, folder, typed, order).map { it.title }
-        assertEquals(listOf("Show 1", "Show 2", "Show 10"), pick("Movies", order = PhoneVideos.Order.NAME))
+        fun pick(place: PhoneVideos.Place? = null, typed: String = "", order: PhoneVideos.Order) = PhoneVideos.pick(clips, place, typed, order).map { it.title }
+        assertEquals(listOf("Show 1", "Show 2", "Show 10"), pick(typed = "show", order = PhoneVideos.Order.NAME))
         assertEquals(listOf("birds", "Birthday"), pick(typed = " bir", order = PhoneVideos.Order.NEWEST))
         assertEquals("Birthday", pick(order = PhoneVideos.Order.LONGEST).first())
         assertEquals("birds", pick(order = PhoneVideos.Order.LARGEST).first())
-        assertEquals(listOf("Movies", "Camera"), PhoneVideos.folders(clips))
+        fun placeOf(path: String, chosen: String? = null) = PhoneVideos.placeOf(path, chosen)
+        assertEquals(PhoneVideos.Place.CAMERA, placeOf("DCIM/Camera/"))
+        assertEquals("A screen recording is not the camera's", PhoneVideos.Place.OTHER, placeOf("DCIM/Screen recordings/"))
+        for (path in listOf("Download/Oriel/", "Movies/Oriel/", "Movies/Visor/")) assertEquals(path, PhoneVideos.Place.ORIEL, placeOf(path))
+        assertEquals(PhoneVideos.Place.ORIEL, placeOf("Movies/Films/", "Movies/Films"))
+        assertEquals(PhoneVideos.Place.DOWNLOAD, placeOf("Download/"))
+        assertEquals(PhoneVideos.Place.OTHER, placeOf("Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Video/"))
         assertEquals("1080p · 1\u00a0MB · Camera", clip("x").describe())
         assertEquals("Holiday_2026", PhoneVideos.title("Holiday_2026.mp4"))
         assertEquals("PXL_20240714_114317262.TS", PhoneVideos.title("PXL_20240714_114317262.TS.mp4"))
@@ -308,6 +312,10 @@ class LogicTest {
     @Test fun `file names are safe on a phone`() {
         assertEquals("A B C.mp4", Export.fileName("A/B:  C", "mp4"))
         assertEquals("Video.mp4", Export.fileName(" ?? ", "mp4"))
+        // The ending of the website's own file is not kept in front of the new one.
+        assertEquals("Big Buck Bunny.webm", Export.fileName("Big Buck Bunny.webm", "webm"))
+        assertEquals("hls.mp4", Export.fileName("hls.M3U8", "mp4"))
+        assertEquals("Part 1.5.mp4", Export.fileName("Part 1.5", "mp4"))
         assertEquals("हिन्दी फ़िल्म.webm", Export.fileName("हिन्दी फ़िल्म", "webm"))
     }
 
@@ -332,7 +340,6 @@ class LogicTest {
         val video = Video("https://a.example/x.mp4", "file", title = "Film", page = "https://a.example/film", referer = "r", origin = "o", sessions = mapOf("https://a.example" to Session("c=1")), asked = "https://a.example/go", height = 720)
         assertEquals(Video("https://a.example/x.mp4", "file", title = "Film", page = "https://a.example/film", height = 720), video.withoutSecrets())
         assertEquals("", video.copy(isPrivate = true).withoutSecrets().page)
-        assertNull(video.copy(isPrivate = true).publicTitle)
         assertEquals("Session", video.sessions.values.single().toString())
     }
 

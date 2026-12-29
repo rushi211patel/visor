@@ -57,7 +57,7 @@ class Options(private val activity: Activity, private val videos: List<Video>, p
             // The original is the highest one. "Auto" is for slow connections, and saves in the quality from the settings. Only a stream has it.
             // Where the highest one is more than the phone plays, each goes by its height, and the best that does play is marked.
             val picks = (if (video.most > 0) heights else listOf(ORIGINAL) + heights.drop(1)) + if (video.kind == "file") emptyList() else listOf(AUTO)
-            val details = picks.associateWith { pick -> listOfNotNull(if (pick == ORIGINAL) "${heights.first()}p" else null, video.sizeIn(pick).takeIf { it > 0 && pick != AUTO }?.let { (if (video.kind == "file") "" else "≈ ") + readableSize(it) }).joinToString(" · ") }
+            val details = picks.associateWith { pick -> video.sizeIn(pick).takeIf { it > 0 && pick != AUTO }?.let { (if (video.kind == "file") "" else "≈ ") + readableSize(it) } ?: if (pick == ORIGINAL) "${heights.first()}p" else "" }
             val buttons = mutableListOf<Pair<Int, TextView>>()
             fun mark() = buttons.forEach { (pick, button) -> button.isActivated = pick == video.usual(height); button.isSelected = pick == video.usual(height) }
             grid(view.quality, picks, { nameAndDetail(qualityName(it), details.getValue(it)) }) { pick, button ->

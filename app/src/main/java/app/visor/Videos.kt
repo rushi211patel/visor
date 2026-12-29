@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import android.provider.Settings
 import android.text.format.DateFormat
@@ -16,28 +18,27 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
-import androidx.media3.exoplayer.offline.Download
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import app.visor.databinding.ChipBinding
 import app.visor.databinding.ChoiceBinding
+import app.visor.databinding.ClipActionsBinding
 import app.visor.databinding.PickedRowBinding
 import app.visor.databinding.RenameBinding
-import app.visor.databinding.StepBinding
 import app.visor.databinding.VideosBinding
 import app.visor.databinding.ViewOptionsBinding
+import java.io.IOException
 import java.util.Date
+import kotlin.concurrent.thread
 
-/** The screen with all videos to watch without a website: the ones saved in Oriel, and the ones that are on the phone anyway. */
-class Videos(private val view: VideosBinding, private val row: PickedRowBinding, private val activity: ComponentActivity, private val saved: Saved, private val tell: (String) -> Unit) {
+/** The screen with all videos to watch without a website: whatever is on the phone, and so also what Oriel saved there. */
+class Videos(private val view: VideosBinding, private val row: PickedRowBinding, private val activity: ComponentActivity, private val tell: (String) -> Unit) {
     companion object {
-        /** Which of the two lists is shown. Stays while the app is open, like the screen itself. */
-        var isPhone = false
-        /** Null for all folders. */
-        private var folder: String? = null
-        /** Which videos of either list are shown. */
+        /** Null for all folders. Stays while the app is open, like the screen itself. */
+        private var folder: PhoneVideos.Place? = null
+        /** Which videos are shown. */
         private var show = Library.Show.ALL
         /** A video and the folder it goes to, while Android asks about it. */
         private var moving: Pair<Uri, String>? = null
@@ -47,20 +48,16 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
         private var binned = emptySet<String>()
     }
 
+    private val main = Handler(Looper.getMainLooper())
     private val items = Items()
     private val grid = GridLayoutManager(activity, 1)
-    /** To the start screen, where a video is looked for. */
-    var findVideo: () -> Unit = {}
     private var clips: List<Clip> = emptyList()
     private var shown: List<Clip> = emptyList()
     private var isLoaded = false
     private var isFailed = false
-    private var isStarted = false
-    /** Videos of the phone that are picked. The saved list keeps its own. */
-    private val clipsPicked = Picked { items.notifyItemRangeChanged(0, items.itemCount, Unit); lay() }
-    private val picked get() = if (isPhone) clipsPicked else saved.picked
-    /** What "All" picks: the films of the list that is on the screen. */
-    private val pickable get() = if (isPhone) shown.map { it.key } else saved.shown.map { it.request.id }
+    private val picked = Picked { items.notifyItemRangeChanged(0, items.itemCount, Unit); lay() }
+    /** What "All" picks: the videos on the screen. */
+    private val pickable get() = shown.map { it.key }
     /** While videos are picked, their row takes the place of the bar at the bottom. */
     val isPicking get() = picked.isOn
     var onPicking: () -> Unit = {}
@@ -75,8 +72,8 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
         // A video in the bin is not one to go on watching.
         keys.forEach { Memory.forgetFilm(it); Pictures.forget(it) }
         PlayerActivity.gone(keys)
-        clipsPicked.clear()
-        tell("Moved to the phone's bin. Android empties it after 30 days.")
+        picked.clear()
+        tell("Deleted. Android keeps it in its bin for 30 days.")
         load()
     }
 
@@ -108,24 +105,11 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
         onNewWidth(view.phone) { grid.spanCount = columns(view.phone) }
         view.phone.itemAnimator = null
         view.phone.adapter = items
-        saved.onEmpty = ::lay
-        saved.onPicked = ::lay
-        saved.onListed = ::lay
-        saved.onLock = ::lay
         view.pickedClose.setOnClickListener { picked.clear() }
         // With everything picked, the same button lets all of it go again.
         view.pickedAll.setOnClickListener { if (view.pickedAll.isActivated) picked.clear() else picked.set(pickable) }
-        row.share.setOnClickListener { share(clips.filter { it.key in clipsPicked }) }
-        row.delete.setOnClickListener { if (isPhone) moveToBin(clips.filter { it.key in clipsPicked }) else saved.deletePicked() }
-        view.savedEmpty.run {
-            listOf(R.string.step_open, R.string.step_start, R.string.step_save).forEachIndexed { index, words ->
-                StepBinding.inflate(activity.layoutInflater, steps, true).run { number.text = "${index + 1}"; this.words.setText(words) }
-            }
-            findVideo.setOnClickListener { this@Videos.findVideo() }
-            watchPhone.setOnClickListener { switchTo(true) }
-        }
-        view.partSaved.setOnClickListener { switchTo(false) }
-        view.partPhone.setOnClickListener { switchTo(true) }
+        row.share.setOnClickListener { share(clips.filter { it.key in picked }) }
+        row.delete.setOnClickListener { moveToBin(clips.filter { it.key in picked }) }
         view.askYes.setOnClickListener { if (isFailed) load() else ask() }
         view.askFile.setOnClickListener { openFile() }
         view.sort.setOnClickListener { chooseOrder() }
@@ -133,28 +117,26 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
         view.search.text.setHint(R.string.find_videos)
         view.search.text.doAfterTextChanged {
             view.search.empty.isVisible = !it.isNullOrEmpty()
-            saved.query = if (isPhone) "" else it.toString()
             fill(fromTop = true)
-            lay()
         }
         view.search.empty.setOnClickListener { view.search.text.text.clear() }
     }
 
-    fun start() { isStarted = true; saved.show = show; switchTo(isPhone) }
-    /** The saved list with nothing left out, so that what was just saved is in sight. */
-    fun reveal() {
-        show = Library.Show.ALL
-        saved.show = show
-        folder = null
-        showSearch(false)
-        if (isStarted) { switchTo(false); fill(fromTop = true) } else isPhone = false
+    fun start() {
+        // Oriel's own videos are listed also before Android has been asked for the others.
+        load()
+        lay()
     }
 
-    fun stop() {
-        isStarted = false; clipsPicked.clear(); saved.picked.clear(); saved.stop()
-        // Oriel was left and has locked: nothing private may still be drawn when it comes back.
-        if (PrivateLock.isLocked) saved.relist()
+    /** With nothing left out, so that what was just saved is in sight. */
+    fun reveal() {
+        show = Library.Show.ALL
+        folder = null
+        showSearch(false)
+        fill(fromTop = true)
     }
+
+    fun stop() = picked.clear()
 
     /** True when the search was open, so "back" only closes that. */
     fun goBack(): Boolean {
@@ -162,37 +144,13 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
         return view.search.root.isVisible.also { if (it) showSearch(false) }
     }
 
-    private fun switchTo(phone: Boolean) {
-        // Each list is searched for itself.
-        val isOther = phone != isPhone
-        if (isOther) { clipsPicked.clear(); saved.picked.clear(); showSearch(false) }
-        isPhone = phone
-        // The videos of the phone are read for either list, as their number stands on the button.
-        if (phone) saved.stop() else saved.start()
-        if (phone || PhoneVideos.access(activity) != PhoneVideos.Access.NONE) load()
-        lay()
-        if (isOther) listOf(view.saved, view.savedEmpty.root, view.phone, view.ask).filter { it.isVisible }.forEach { it.appear() }
-    }
-
     private fun lay() {
         val access = PhoneVideos.access(activity)
-        val hasClips = isPhone && access != PhoneVideos.Access.NONE && clips.isNotEmpty()
-        view.partSaved.isActivated = !isPhone
-        view.partPhone.isActivated = isPhone
-        view.partSaved.isSelected = !isPhone
-        view.partPhone.isSelected = isPhone
-        val saving = if (isPhone) Downloads.all().filter { it.state == Download.STATE_COMPLETED && !(PrivateLock.isLocked && Downloads.video(it.request).isPrivate) } else saved.films
-        fun part(name: Int, count: Int) = activity.getString(name) + if (count > 0) " · $count" else ""
-        view.partSaved.text = part(R.string.saved, saving.size)
-        view.partPhone.text = part(R.string.on_phone, if (access != PhoneVideos.Access.NONE && isLoaded) clips.size else 0)
-        view.free.isVisible = !isPhone || hasClips
-        fun found(count: Int, size: Long) = "${videosWord(count)} · ${readableSize(size)}"
+        val hasClips = clips.isNotEmpty()
+        view.free.isVisible = hasClips
         view.free.text = when {
-            // The whole list is counted on its tab already.
-            isPhone -> if (shown.isEmpty()) "No videos found" else if (shown.size == clips.size) readableSize(shown.sumOf { it.size }) else found(shown.size, shown.sumOf { it.size })
-            saved.isNothingFound -> "No videos found"
-            saved.query.isNotBlank() && saved.shown.isNotEmpty() -> found(saved.shown.size, saved.shown.sumOf { it.bytesDownloaded })
-            else -> listOfNotNull(saved.bytes.takeIf { it > 0 }?.let { "${readableSize(it)} used" }, readableSize(Downloads.freeSpace).replace(Regex("""\.\d"""), "") + " free").joinToString(" · ")
+            shown.isEmpty() -> "No videos found"
+            else -> "${videosWord(shown.size)} · ${readableSize(shown.sumOf { it.size })}"
         }
         val picking = picked.isOn
         view.pickedBar.isVisible = picking
@@ -203,12 +161,11 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
             view.pickedAll.isActivated = isAll
             view.pickedAll.contentDescription = activity.getString(if (isAll) R.string.unselect_all else R.string.select_all)
             view.pickedCount.text = if (isAll && picked.size > 1) "All ${picked.size} selected" else "${picked.size} selected"
-            view.pickedSize.text = readableSize(if (isPhone) clips.filter { it.key in clipsPicked }.sumOf { it.size } else saved.films.filter { it.request.id in saved.picked }.sumOf { it.bytesDownloaded })
-            row.share.isVisible = isPhone
+            view.pickedSize.text = readableSize(clips.filter { it.key in picked }.sumOf { it.size })
             // Android has a bin for videos from version 11.
-            row.delete.isVisible = !isPhone || Build.VERSION.SDK_INT >= 30
+            row.delete.isVisible = Build.VERSION.SDK_INT >= 30
             // The button says what it is about to do, before it is tapped.
-            row.deleteLabel.text = if (isPhone) "Move ${videosWord(picked.size)} to the bin" else "Delete ${videosWord(picked.size)}"
+            row.deleteLabel.text = "Delete ${videosWord(picked.size)}"
             row.delete.contentDescription = row.deleteLabel.text
         }
         if (picking != wasPicking) {
@@ -218,20 +175,14 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
             if (picking) activity.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.root.windowToken, 0)
             onPicking()
         }
-        // Both lists can be searched and put in order, once there is something in them.
-        val isListed = if (isPhone) hasClips else saved.films.isNotEmpty()
-        view.find.isVisible = isListed
-        view.sort.isVisible = isListed
+        view.find.isVisible = hasClips
+        view.sort.isVisible = hasClips
         // Beside the buttons on a small phone, the name of the screen is smaller, so it stays on one line.
-        view.heading.textSize = if (isListed && activity.resources.configuration.isNarrow) 22f else 32f
-        view.saved.isVisible = !isPhone
-        view.savedEmpty.root.isVisible = !isPhone && saved.isEmpty
-        // On a short screen the next step matters more than the drawing.
-        view.savedEmpty.art.isVisible = !activity.resources.configuration.isShort
+        view.heading.textSize = if (hasClips && activity.resources.configuration.isNarrow) 24f else 32f
         view.phone.isVisible = hasClips
         fillChips()
-        view.foldersLine.isVisible = isListed && view.folders.childCount > 1
-        view.ask.isVisible = isPhone && !hasClips && (access == PhoneVideos.Access.NONE || isLoaded)
+        view.foldersLine.isVisible = hasClips && view.folders.childCount > 1
+        view.ask.isVisible = !hasClips && (access == PhoneVideos.Access.NONE || isLoaded)
         if (access == PhoneVideos.Access.NONE) {
             view.askTitle.text = "Watch your own videos here"
             view.askDetail.text = Privacy.asking()
@@ -240,7 +191,7 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
             view.askDetail.text = "Your videos are still on your phone."
         } else {
             view.askTitle.text = "No videos yet"
-            view.askDetail.text = if (access == PhoneVideos.Access.SOME) "You have not picked any videos for Oriel." else "Videos from your camera, chats and downloads appear here."
+            view.askDetail.text = if (access == PhoneVideos.Access.SOME) "You have not picked any videos for Oriel." else "Videos that you save, film or receive appear here."
         }
         val isRetry = isFailed && access != PhoneVideos.Access.NONE
         view.askYes.isVisible = isRetry || access != PhoneVideos.Access.ALL
@@ -271,7 +222,6 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
     // The list
 
     private fun load() {
-        if (PhoneVideos.access(activity) == PhoneVideos.Access.NONE) { clips = emptyList(); isLoaded = false; return lay() }
         PhoneVideos.load { list -> if (!activity.isDestroyed) show(list) }
     }
 
@@ -283,8 +233,8 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
         isLoaded = true
         // A film that was watched before is listed under Home by the same name, also after it was renamed elsewhere.
         Memory.renameFilms(list.associate { it.key to it.title })
-        if (list.none { it.folder == folder }) folder = null
-        clipsPicked.keepOnly(list.map { it.key }.toSet())
+        if (list.none { PhoneVideos.placeOf(it.path) == folder }) folder = null
+        picked.keepOnly(list.map { it.key }.toSet())
         fill()
         lay()
     }
@@ -292,26 +242,24 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
     /** What is in the chips, to build them again only when that has changed, or the line would jump back under the finger. */
     private var chips = emptyList<Pair<String, Boolean>>()
 
-    /** The line over a list: all of it, the favourites, the playlists, and on the phone's list its folders. Each only where it has something. */
+    /** The line over the list: all of it, its folders, the favourites and the playlists. Each only where it has something. */
     private fun fillChips() {
-        val keys = if (isPhone) clips.map { it.key } else saved.films.map { it.request.id }
-        val folders = if (isPhone) PhoneVideos.folders(clips) else emptyList()
-        val isAll = show == Library.Show.ALL && (!isPhone || folder == null)
-        fun choose(which: Library.Show, of: String? = null) {
+        val folders = clips.map { PhoneVideos.placeOf(it.path) }.distinct().sorted()
+        fun choose(which: Library.Show, of: PhoneVideos.Place? = null) {
             show = which
-            saved.show = which
             folder = of
             fill(fromTop = true)
-            lay()
         }
         val next = buildList<Triple<String, Boolean, () -> Unit>> {
-            add(Triple("All", isAll) { choose(Library.Show.ALL) })
+            add(Triple("All", show == Library.Show.ALL && folder == null) { choose(Library.Show.ALL) })
+            if (folders.size > 1 || folder != null) folders.forEach { of -> add(Triple(of.title, of == folder) { choose(show, if (of == folder) null else of) }) }
             if (show == Library.Show.UNFINISHED || show == Library.Show.WATCHED) add(Triple(show.title, true) { choose(Library.Show.ALL, folder) })
-            if (show == Library.Show.FAVOURITES || keys.any(Memory::isFavourite)) add(Triple(Library.Show.FAVOURITES.title, show == Library.Show.FAVOURITES) {
+            if (show == Library.Show.FAVOURITES || clips.any { Memory.isFavourite(it.key) }) add(Triple(Library.Show.FAVOURITES.title, show == Library.Show.FAVOURITES) {
                 choose(if (show == Library.Show.FAVOURITES) Library.Show.ALL else Library.Show.FAVOURITES, folder)
             })
             if (Memory.playlists.isNotEmpty()) add(Triple("Playlists", false, ::showPlaylists))
-            if (folders.size > 1 || isPhone && folder != null) folders.forEach { name -> add(Triple(name, name == folder) { choose(show, if (name == folder) null else name) }) }
+            // Only Oriel's own are listed until Android has been asked for the rest.
+            if (clips.isNotEmpty() && PhoneVideos.access(activity) == PhoneVideos.Access.NONE) add(Triple(activity.getString(R.string.show_mine), false, ::ask))
         }
         val looks = next.map { it.first to it.second }
         if (looks != chips || view.folders.childCount != next.size) {
@@ -331,15 +279,13 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
 
     // Playlists
 
-    /** The videos of [keys] that are here now, saved or on the phone, as the player takes them. */
+    /** The videos of [keys] that are here now, as the player takes them. */
     private fun itemsOf(keys: List<String>): List<PlayerActivity.Item> {
-        val ready = Downloads.all().filter { it.state == Download.STATE_COMPLETED && !(PrivateLock.isLocked && Downloads.video(it.request).isPrivate) }.associateBy { it.request.id }
         val phone = clips.associateBy { it.key }
-        return keys.mapNotNull { key ->
-            ready[key]?.let { PlayerActivity.Item(Downloads.video(it.request), it.request) }
-                ?: phone[key]?.let { clip -> PlayerActivity.Item(clip.toVideo(), null).apply { file = clip.title; folder = clip.folder; isTall = clip.isTall } }
-        }
+        return keys.mapNotNull { key -> phone[key]?.let(::item) }
     }
+
+    private fun item(clip: Clip) = PlayerActivity.Item(clip.toVideo(), null).apply { file = clip.title; folder = clip.folder; isTall = clip.isTall }
 
     private fun showPlaylists() = Library.showPlaylists(activity, { keys -> itemsOf(keys).map { it.key to it.video.title } }, { keys, from ->
         val list = itemsOf(keys)
@@ -347,23 +293,19 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
     }, ::redraw)
 
     /** Favourites or playlists have changed. */
-    private fun redraw() {
-        saved.relist()
-        fill()
-        lay()
-    }
+    private fun redraw() = fill()
 
     /** [fromTop] after a new order, folder or search: what is first now has to be seen. The list moves once it has been put in order. */
     private fun fill(fromTop: Boolean = false) {
         grid.spanCount = columns(view.phone)
         val typed = view.search.text.text.toString()
-        shown = PhoneVideos.pick(clips, folder, if (isPhone) typed else "", Memory.order).filter { Library.shows(show, it.key) }
+        shown = PhoneVideos.pick(clips, folder, typed, Memory.order).filter { Library.shows(show, it.key) }
         if (Memory.isReversed) shown = shown.asReversed()
         items.submitList(shown) { if (fromTop) view.phone.scrollToPosition(0) }
         // Positions and stills may be new, also when the list is the same.
         items.notifyItemRangeChanged(0, items.itemCount, Unit)
         // The number and size under the heading are about what is listed.
-        if (isPhone) lay()
+        lay()
     }
 
     private fun showSearch(on: Boolean) {
@@ -377,7 +319,7 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
 
     /** Which videos are shown, how they lie, and in which order. */
     private fun chooseOrder() {
-        val isPicked = isPhone && PhoneVideos.access(activity) == PhoneVideos.Access.SOME
+        val isPicked = PhoneVideos.access(activity) == PhoneVideos.Access.SOME
         val sheet = Sheet(activity, "Sort and view", if (isPicked) "Oriel sees only the videos you picked." else "")
         val options = ViewOptionsBinding.inflate(activity.layoutInflater)
         // Two lines of two, so that each name fits also with large text.
@@ -392,24 +334,26 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
             }
         }
         fun mark() = buttons.forEach { (which, button) -> button.isActivated = which == show; button.isSelected = which == show }
-        buttons.forEach { (which, button) -> button.setOnClickListener { show = which; saved.show = which; mark(); fill(fromTop = true); lay() } }
+        buttons.forEach { (which, button) -> button.setOnClickListener { show = which; mark(); fill(fromTop = true) } }
         mark()
         showChoiceLine(options.views, listOf(false, true), Memory.isGrid, { if (it) "Grid" else "List" }) { isGrid ->
-            if (Memory.isGrid != isGrid) { Memory.isGrid = isGrid; view.phone.recycledViewPool.clear(); view.phone.adapter = items; saved.layAgain(); fill() }
+            if (Memory.isGrid != isGrid) { Memory.isGrid = isGrid; view.phone.recycledViewPool.clear(); view.phone.adapter = items; fill() }
         }
         sheet.addAbove(options.root)
         fun list() {
-            val now = if (isPhone) Memory.order else Memory.savedOrder
-            val isReversed = if (isPhone) Memory.isReversed else Memory.isSavedReversed
+            val now = Memory.order
+            val isReversed = Memory.isReversed
             fun choose(order: PhoneVideos.Order) {
                 // A second tap on the order in use turns it round.
                 val turned = order == now && !isReversed
-                if (isPhone) { Memory.order = order; Memory.isReversed = turned; fill(fromTop = true) } else { Memory.savedOrder = order; Memory.isSavedReversed = turned; saved.sortAgain() }
+                Memory.order = order
+                Memory.isReversed = turned
+                fill(fromTop = true)
                 list()
             }
             sheet.show(PhoneVideos.Order.entries.map { order ->
                 Row(order.title, if (order != now) "" else if (isReversed) "Turned round. Tap to put it back." else "Tap again to turn it round", isChosen = order == now, onClick = { choose(order) })
-            } + (if (isPhone) listOf(Row("Open a file", icon = R.drawable.ic_folder, onClick = { sheet.close(); openFile() })) else emptyList())
+            } + Row("Open a file", icon = R.drawable.ic_folder, onClick = { sheet.close(); openFile() })
                 + (if (isPicked) listOf(Row("Pick more videos", icon = R.drawable.ic_add, onClick = { sheet.close(); ask() })) else emptyList()))
         }
         list()
@@ -420,7 +364,7 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
 
     /** The others in the list come after it, in the order of the screen. */
     private fun play(clip: Clip, from: View? = null) {
-        val list = (if (clip in shown) shown else listOf(clip)).map { each -> PlayerActivity.Item(each.toVideo(), null).apply { file = each.title; folder = each.folder; isTall = each.isTall } }
+        val list = (if (clip in shown) shown else listOf(clip)).map(::item)
         PlayerActivity.open(activity, list.first { it.key == clip.key }.apply { list.forEach { it.list = list } }, from = from)
     }
 
@@ -435,20 +379,38 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
 
     private fun more(clip: Clip) {
         val sheet = Sheet(activity, clip.title, listOfNotNull(clip.describe(), addedOn(clip)).filter { it.isNotEmpty() }.joinToString(" · ")).setPicture(PhoneVideos.still(clip.uri))
-        sheet.show(listOfNotNull(
-            Row("Play", icon = R.drawable.ic_play, onClick = { sheet.close(); play(clip) }),
-            if (Memory.position(clip.key) > 0) Row("Start over", icon = R.drawable.ic_reload, onClick = { sheet.close(); Memory.setPosition(clip.key, 0); play(clip) }) else null,
-            Row("Share", icon = R.drawable.ic_share, onClick = { sheet.close(); share(listOf(clip)) }),
-            *Library.rows(activity, clip.key, sheet, ::redraw).toTypedArray(),
-            // As with the bin, Android can ask about a single file from version 11.
-            if (Build.VERSION.SDK_INT >= 30) Row("Move to a folder", icon = R.drawable.ic_folder, onClick = { sheet.close(); choosePlace(clip, isCopy = false) }) else null,
-            Row("Copy to a folder", "A second file, which takes ${readableSize(clip.size)}", R.drawable.ic_copy, onClick = { sheet.close(); choosePlace(clip, isCopy = true) }),
+        val isFavourite = Memory.isFavourite(clip.key)
+        val (favourite, playlist) = Library.rows(activity, clip.key, sheet, ::redraw)
+        val actions = ClipActionsBinding.inflate(activity.layoutInflater)
+        actions.favourite.setCompoundDrawablesWithIntrinsicBounds(0, if (isFavourite) R.drawable.ic_heart_on else R.drawable.ic_heart, 0, 0)
+        actions.favourite.contentDescription = favourite.title
+        actions.share.setOnClickListener { sheet.close(); share(listOf(clip)) }
+        actions.favourite.setOnClickListener { favourite.onClick?.invoke() }
+        actions.playlist.setOnClickListener { playlist.onClick?.invoke() }
+        sheet.addAbove(actions.root).show(listOfNotNull(
             // As with the bin, Android can ask about a single file from version 11.
             if (Build.VERSION.SDK_INT >= 30) Row("Rename", icon = R.drawable.ic_text, onClick = { sheet.close(); rename(clip) }) else null,
+            if (Build.VERSION.SDK_INT >= 30) Row("Move", icon = R.drawable.ic_folder, onClick = { sheet.close(); choosePlace(clip, isCopy = false) }) else null,
+            Row("Copy to folder", "A second file, which takes ${readableSize(clip.size)}", R.drawable.ic_copy, onClick = { sheet.close(); choosePlace(clip, isCopy = true) }),
+            Row("Save only the sound", "Puts it in your Music folder, for listening", R.drawable.ic_audio, onClick = { sheet.close(); saveSound(clip) }),
             Row("Details", icon = R.drawable.ic_film, onClick = { sheet.close(); details(clip) }),
-            Row("Select", "Pick several, to share or delete them together", R.drawable.ic_check, onClick = { sheet.close(); clipsPicked.toggle(clip.key) }),
-            if (Build.VERSION.SDK_INT >= 30) Row("Move to the bin", "Android asks once more, and keeps it for 30 days", R.drawable.ic_delete, onClick = { sheet.close(); moveToBin(listOf(clip)) }) else null,
+            if (Build.VERSION.SDK_INT >= 30) Row("Delete", "Android asks once more, and keeps it in its bin for 30 days", R.drawable.ic_delete, onClick = { sheet.close(); moveToBin(listOf(clip)) }) else null,
         ))
+    }
+
+    /** The sound as it is in the video, in a file of its own. It goes on when the screen is left. */
+    private fun saveSound(clip: Clip) {
+        val task = Work.begin("sound ${clip.key}", clip.title, isCopy = true) ?: return tell("It is being saved already.")
+        tell("Saving the sound…")
+        thread {
+            val said = try {
+                Finish.sound(clip, { if (task.isCancelled) throw IOException() }) { bytes -> main.post { Work.moved(task, if (clip.size > 0) minOf(99, (bytes * 100 / clip.size).toInt()) else -1, bytes) } }
+                "The sound is in your Music folder, under Oriel"
+            } catch (problem: Exception) {
+                if (task.isCancelled) Export.CANCELLED else (problem as? Finish.Failed)?.message ?: "The sound could not be saved."
+            }
+            main.post { Work.end(task); if (!activity.isDestroyed) tell(said) }
+        }
     }
 
     private fun choosePlace(clip: Clip, isCopy: Boolean) {
@@ -553,9 +515,9 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
             title.text = clip.title
             // A card of the grid is narrow, and the folder is named in the line above the videos.
             detail.text = if (Memory.isGrid) listOfNotNull(if (clip.height > 0) "${clip.height}p" else null, if (clip.size > 0) readableSize(clip.size) else null).joinToString(" · ")
-                // In one folder, every line would end with the same name.
-                else (if (folder == null) clip else clip.copy(folder = "")).describe()
-            detail.signs(activity.getColor(R.color.soft), isPrivate = false, isFavourite = Memory.isFavourite(clip.key))
+                // In one folder, every line would end with the same name. "Other" holds several.
+                else (if (folder == null || folder == PhoneVideos.Place.OTHER) clip else clip.copy(folder = "")).describe()
+            detail.signs(activity.getColor(R.color.soft), isFavourite = Memory.isFavourite(clip.key))
             length?.text = android.text.format.DateUtils.formatElapsedTime(clip.length / 1000).removePrefix("0")
             length?.isVisible = clip.length > 0
             progress.progress = watched
@@ -564,10 +526,10 @@ class Videos(private val view: VideosBinding, private val row: PickedRowBinding,
             fresh.isVisible = isNew
             more.contentDescription = "More for ${clip.title}"
             more.setOnClickListener { more(clip) }
-            more.showPick(root, clipsPicked.isOn, clip.key in clipsPicked)
-            root.contentDescription = listOfNotNull("${if (clipsPicked.isOn) "" else "Play "}${clip.title}", "new".takeIf { isNew }, clip.length.takeIf { it > 0 }?.let(::readableLength), clip.describe(), "favourite".takeIf { Memory.isFavourite(clip.key) }).joinToString(", ")
-            root.setOnClickListener { if (clipsPicked.isOn) clipsPicked.toggle(clip.key) else play(clip, frame) }
-            root.setOnLongClickListener { clipsPicked.toggle(clip.key); true }
+            more.showPick(root, picked.isOn, clip.key in picked)
+            root.contentDescription = listOfNotNull("${if (picked.isOn) "" else "Play "}${clip.title}", "new".takeIf { isNew }, clip.length.takeIf { it > 0 }?.let(::readableLength), clip.describe(), "favourite".takeIf { Memory.isFavourite(clip.key) }).joinToString(", ")
+            root.setOnClickListener { if (picked.isOn) picked.toggle(clip.key) else play(clip, frame) }
+            root.setOnLongClickListener { picked.toggle(clip.key); true }
             Unit
         }
     }

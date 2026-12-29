@@ -55,6 +55,33 @@ class BrowserFeaturesTest {
         assertEquals(2, removed)
     }
 
+    @Test fun `a message stays longer only where there is a button or much to read`() {
+        assertEquals(3000, messageTime(Notice("Copied")))
+        assertEquals(5000, messageTime(Notice("Deleted", "Undo", isUndo = true)))
+        assertEquals(5000, messageTime(Notice("x".repeat(61))))
+    }
+
+    @Test fun `a message is pushed away by a long swipe, and stays after a short touch`() {
+        val message = android.view.View(org.robolectric.RuntimeEnvironment.getApplication()).apply { layout(0, 0, 900, 150) }
+        val heard = mutableListOf<String>()
+        message.swipeAway(held = { heard += "held" }, left = { heard += "left" }, gone = { heard += "gone" })
+        fun touch(action: Int, x: Float, y: Float, at: Long) = android.view.MotionEvent.obtain(0, at, action, x, y, 0).let { message.dispatchTouchEvent(it); it.recycle() }
+        fun swipe(x: Float, y: Float) {
+            heard.clear()
+            touch(android.view.MotionEvent.ACTION_DOWN, 100f, 20f, 0)
+            touch(android.view.MotionEvent.ACTION_MOVE, 100f + x, 20f + y, 2000)
+            touch(android.view.MotionEvent.ACTION_UP, 100f + x, 20f + y, 4000)
+        }
+        swipe(20f, 0f)
+        assertEquals(listOf("held", "left"), heard)
+        swipe(600f, 0f)
+        assertEquals(listOf("held", "gone"), heard)
+        swipe(0f, 120f)
+        assertEquals(listOf("held", "gone"), heard)
+        swipe(0f, -120f)
+        assertEquals("Up is not a way out", listOf("held", "left"), heard)
+    }
+
     @Test fun `only a web address is opened from what was pasted`() {
         assertNull(linkIn("correct horse battery staple"))
         assertNull(linkIn("hunter2!"))
@@ -68,18 +95,10 @@ class BrowserFeaturesTest {
         assertEquals("Closed 3 tabs", closedWords(3, "Something of mine", true))
     }
 
-    @Test fun `a private download is listed only in a private tab`() {
-        Memory.keepFiles(emptyList())
-        val task = Work.begin("private file", "secret.pdf", isCopy = false, isPrivate = true)!!
-        assertFalse(hasFiles())
-        assertTrue(hasFiles(isPrivate = true))
-        Work.end(task)
-    }
-
     @Test
     fun `a file on its way says how much of it is there`() {
         Memory.clear()
-        val task = Work.begin("file news", "map.zip", isCopy = false, isPrivate = false)!!
+        val task = Work.begin("file news", "map.zip", isCopy = false)!!
         assertEquals("Starting", task.how())
         task.length = 200_000_000
         Work.moved(task, 24, 48_000_000)
@@ -171,16 +190,6 @@ class BrowserFeaturesTest {
     }
 
     @Test
-    fun `a speed limit holds all connections together to it, and none leaves them alone`() {
-        assertEquals(0, Brake.wait(1_000_000, 0, 0))
-        // Far in the future, so that nothing taken before counts.
-        val now = 10_000_000_000L
-        assertEquals(500, Brake.wait(500_000, 1_000_000, now))
-        assertEquals("The second connection waits for both", 1000, Brake.wait(500_000, 1_000_000, now))
-        assertEquals("After a pause, nothing is owed", 100, Brake.wait(100_000, 1_000_000, now + 5000))
-    }
-
-    @Test
     fun `files from websites are listed, without what no line can hold, and clearing everything forgets them`() {
         Memory.clear()
         Memory.keepFiles(listOf(Memory.Kept("a\tb.pdf", "content://downloads/1", 12, 5)))
@@ -203,8 +212,8 @@ class BrowserFeaturesTest {
 
     @Test
     fun `the same work is not done twice, and a cancelled one hears of it`() {
-        val task = Work.begin("one", "One", isCopy = true, isPrivate = false)!!
-        assertNull(Work.begin("one", "One", isCopy = true, isPrivate = false))
+        val task = Work.begin("one", "One", isCopy = true)!!
+        assertNull(Work.begin("one", "One", isCopy = true))
         var isStopped = false
         task.stop = { isStopped = true }
         Work.cancel("one")
@@ -232,7 +241,7 @@ class BrowserFeaturesTest {
     }
 
     @Test
-    fun `a backup brings back what was kept, and nothing of private videos`() {
+    fun `a backup brings back what was kept`() {
         Bookmarks.add("https://a.example/one", "One", "Films")
         Memory.visited("https://a.example/page", "A page")
         Memory.sites = listOf(Memory.Visit("https://archive.org/", "Archive"))
@@ -240,28 +249,19 @@ class BrowserFeaturesTest {
         Memory.openTabs = listOf(Memory.Visit("https://a.example/open", "Open"))
         Memory.skipSeconds = 30
         Memory.setPosition("https://a.example/film", 12_000)
-        Memory.setPosition("secret-download", 44_000)
-        Memory.setName("secret-download", "Secret name")
-        Memory.setFavourite("secret-download", true)
         Memory.setFavourite("plain-download", true)
         Memory.setCopy("plain-download", "content://media/external/video/1")
         Library.create("Trip")
         Library.toggle("Trip", "plain-download")
-        Library.toggle("Trip", "secret-download")
-        Memory.locksPrivate = true
 
-        // What stays behind of a private video that was deleted.
+        // What stays behind of a video that was deleted.
         Memory.markSeen("gone-download"); Memory.setTall("gone-download", true); Memory.setWords("gone-download", true); Memory.setAllSound("gone-download", true)
-        val file = Backup.write(setOf("secret-download"))
+        val file = Backup.write()
         assertFalse(file, "gone-download" in file)
-        assertFalse(file, "secret-download" in file)
-        assertFalse(file, "Secret name" in file)
         assertFalse(file, "content://media/external/video/1" in file)
-        assertFalse(file, "locks_private" in file)
 
         empty()
         Memory.skipSeconds = 5
-        Memory.locksPrivate = false
         val content = Backup.read(file)!!
         assertEquals("1 bookmark, 1 page of history, 1 website, 1 video to watch later, 1 open tab", content.describe())
         Backup.restore(content)
@@ -274,8 +274,6 @@ class BrowserFeaturesTest {
         assertEquals(12_000, Memory.position("https://a.example/film"))
         assertTrue(Memory.isFavourite("plain-download"))
         assertEquals(listOf("plain-download"), Memory.playlists.single().keys)
-        // The lock stays as this phone has it.
-        assertFalse(Memory.locksPrivate)
         // A newer place in a video is not set back, and a second time adds nothing twice.
         Memory.setPosition("https://a.example/film", 50_000)
         Backup.restore(content)
@@ -286,10 +284,8 @@ class BrowserFeaturesTest {
 
     @Test
     fun `numbers that no screen offers are brought into range`() {
-        Backup.restore(Backup.read("""{"app":"Oriel","format":1,"settings":{"parallel":0,"text":5000,"speed_limit":-7}}""")!!)
-        assertEquals(1, Memory.parallelSaves)
+        Backup.restore(Backup.read("""{"app":"Oriel","format":1,"settings":{"text":5000}}""")!!)
         assertEquals(150, Memory.textSize)
-        assertEquals(0L, Memory.savingSpeed)
     }
 
     @Test
@@ -298,14 +294,12 @@ class BrowserFeaturesTest {
         assertNull(Backup.read("""{"app":"Other","format":1}"""))
         assertNull(Backup.read("""{"app":"Oriel","format":99}"""))
         val content = Backup.read("""{"app":"Oriel","format":1,"bookmarks":[{"url":"javascript:alert(1)","title":"x"},{"url":"file:///x","title":"y"},{"url":"https://a.example","title":"z"},7],
-            "films":[{"title":"t","key":"content://other.app/1","saved":false,"position":1,"length":2}],"videos":{"data x":true,"copy x":"y"},"settings":{"locks_private":false,"skip":"a lot"}}""")!!
+            "films":[{"title":"t","key":"content://other.app/1","saved":false,"position":1,"length":2}],"videos":{"data x":true,"copy x":"y"},"settings":{"skip":"a lot"}}""")!!
         assertEquals(listOf("z"), content.bookmarks.map { it.title })
         assertTrue(content.films.isEmpty())
         assertTrue(content.videos.isEmpty())
-        Memory.locksPrivate = true
         Memory.skipSeconds = 15
         Backup.restore(content)
-        assertTrue(Memory.locksPrivate)
         assertEquals(15, Memory.skipSeconds)
     }
 

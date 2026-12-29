@@ -64,7 +64,7 @@ class History(private val activity: Activity, private val actions: Actions) {
         val pages = Memory.visits
         val hour = pages.count { it.time > now - HOUR }
         val today = pages.count { day(it.time, now) == TODAY }
-        val sheet = Sheet(activity, "Clear history", "Saved videos and the videos on your phone stay.")
+        val sheet = Sheet(activity, "Clear history", "Downloaded videos and the videos on your phone stay.")
         fun row(title: String, count: Int, which: (Memory.Visit) -> Boolean) = Row(title, count(count), R.drawable.ic_clock, onClick = { sheet.close(); clear(which) }).takeIf { count > 0 }
         sheet.show(listOfNotNull(
             row("The last hour", hour) { it.time > now - HOUR },
@@ -82,7 +82,7 @@ class History(private val activity: Activity, private val actions: Actions) {
     }
 
     private fun confirmEverything() {
-        val sheet = Sheet(activity, "Clear everything?", "Your tabs close and websites forget you. Oriel forgets what you watched, your Watch later list, its list of downloads and which sites may play protected video. Saved videos, bookmarks and the files themselves stay. This cannot be undone.")
+        val sheet = Sheet(activity, "Clear everything?", "Your tabs close and websites forget you. Oriel forgets what you watched, your Watch later list, its list of downloads and which sites may play protected video. Downloaded videos, bookmarks and the files themselves stay. This cannot be undone.")
         sheet.show(listOf(Row("Clear everything", icon = R.drawable.ic_delete, onClick = { sheet.close(); actions.clearEverything() })))
     }
 

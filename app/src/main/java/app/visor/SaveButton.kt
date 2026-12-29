@@ -76,7 +76,7 @@ class SaveButton(
         if (video.url == shown) id = of
         draw()
         return { answer ->
-            if (answer != SAVING && answer != SAVING_PRIVATE && answer != SAVING_LATER) starting -= of
+            if (answer != SAVING && answer != SAVING_LATER) starting -= of
             draw()
         }
     }
@@ -87,17 +87,19 @@ class SaveButton(
         val now = if (id in starting) null else Downloads.of(id)
         val known = now?.knownPercent()
         val percent = known ?: 0
+        // The working copy is gone once the video is on the phone, and the button still says that it is saved.
+        val state = now?.state ?: Download.STATE_COMPLETED.takeIf { id !in starting && Moving.savedAs(id) != null }
         val soFar = readableSize(now?.bytesDownloaded ?: 0)
-        val words = when (now?.state) {
+        val words = when (state) {
             Download.STATE_QUEUED -> context.getString(R.string.save_queued)
-            Download.STATE_STOPPED -> context.getString(if (now.stopReason == NO_WIFI) R.string.save_queued else R.string.save_continue)
+            Download.STATE_STOPPED -> context.getString(if (now?.stopReason == NO_WIFI) R.string.save_queued else R.string.save_continue)
             Download.STATE_FAILED -> context.getString(R.string.retry)
             Download.STATE_COMPLETED -> context.getString(R.string.save_done)
             else -> context.getString(if (id in starting) R.string.save_starting else R.string.save)
         }
         // There is no room for a number beside "Continue", where the fill shows how far it got. A screen reader is told.
         val spoken = if (now?.state == Download.STATE_STOPPED) if (now.stopReason == NO_WIFI) context.getString(R.string.save_for_wifi) else if (known == null) words else context.getString(R.string.save_paused, percent) else if (now?.state == Download.STATE_DOWNLOADING || now?.state == Download.STATE_RESTARTING) if (known == null) context.getString(R.string.save_running_unknown, soFar) else context.getString(R.string.save_running, percent) else words
-        showSaveState(button, label, R.color.white_fill, now?.state, id in starting, percent, words, spoken, if (now != null && known == null) soFar else context.getString(R.string.save_part, percent))
+        showSaveState(button, label, R.color.white_fill, state, id in starting, percent, words, spoken, if (now != null && known == null) soFar else context.getString(R.string.save_part, percent))
         val isMoving = now?.state == Download.STATE_DOWNLOADING || now?.state == Download.STATE_QUEUED || now?.state == Download.STATE_RESTARTING
         if (isMoving && isSeen()) button.postDelayed(tick, 1000)
     }

@@ -106,6 +106,8 @@ class SavingTest {
         decoder("test.avc", "video/avc") { setProfileLevels(arrayOf(level)); setColorFormats(intArrayOf(MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)) }
         decoder("test.aac", "audio/mp4a-latm") { setProfileLevels(arrayOf(MediaCodecInfo.CodecProfileLevel().apply { profile = MediaCodecInfo.CodecProfileLevel.AACObjectLC })) }
         room(64_000_000_000)
+        // What is saved stays where it was downloaded, unless a test is about what comes after.
+        Moving.isOn = false
         Downloads.manager.requirements = Requirements(0)
         Downloads.manager.resumeDownloads()
         waitFor("a start") { Downloads.manager.isInitialized }
@@ -117,6 +119,7 @@ class SavingTest {
         Downloads.all().forEach { Downloads.manager.removeDownload(it.request.id) }
         waitFor("an empty list") { Downloads.all().isEmpty() && Downloads.manager.isIdle }
         site.close()
+        Moving.isOn = true
     }
 
     /** How much is free on this phone. */
@@ -151,7 +154,7 @@ class SavingTest {
 
     private fun saved(video: Video, height: Int = ORIGINAL, languages: Set<String> = emptySet()): Download {
         val before = Downloads.all().map { it.request.id }
-        assertEquals(if (video.isPrivate) SAVING_PRIVATE else SAVING, save(video, height, languages))
+        assertEquals(SAVING, save(video, height, languages))
         waitFor("${video.url} to be saved") { Downloads.all().any { it.request.id !in before && it.state == Download.STATE_COMPLETED } }
         return Downloads.all().first { it.request.id !in before }
     }
@@ -246,29 +249,6 @@ class SavingTest {
             waitFor("its tracks") { groups.isDone }
             assertEquals(listOf("video/avc", "audio/mp4a-latm"), groups.get().let { list -> List(list.length) { list[it].getFormat(0).sampleMimeType } })
         }
-        // The copy for the gallery is one file with both.
-        gallery()
-        val copy = File("build/copies/two-files.mp4").apply { parentFile!!.mkdirs() }
-        shadowOf(context.contentResolver).registerOutputStream(Uri.parse("content://media/external/video/media/1"), copy.outputStream())
-        var said = ""
-        Export.toPhone(download.request, null, download.bytesDownloaded) { said = it }
-        waitFor("the copy") { said.isNotEmpty() }
-        assertEquals("Saved in the Movies folder", said)
-        MetadataRetriever.Builder(context, androidx.media3.common.MediaItem.fromUri(Uri.fromFile(copy))).build().use { reader ->
-            val groups = reader.retrieveTrackGroups()
-            waitFor("what is in the copy") { groups.isDone }
-            assertEquals(2, groups.get().length)
-        }
-        // Only the sound, for listening. It is no copy of the video, so what is noted as the copy stays.
-        val copyOfVideo = Memory.copy(download.request.id)
-        assertEquals(listOf("audio/mp4a-latm"), soundOnly(download, "two-files"))
-        assertEquals(copyOfVideo, Memory.copy(download.request.id))
-        assertEquals(count, site.asked.size)
-        // Removing the video removes its sound too.
-        Downloads.remove(download.request.id)
-        waitFor("it to be gone") { Downloads.all().isEmpty() && Downloads.manager.isIdle }
-        val source = Downloads.source(kept).setUpstreamDataSourceFactory(null).createDataSource()
-        assertThrows(Exception::class.java) { DataSourceInputStream(source, DataSpec.Builder().setUri(kept.sound!!.url).setKey(soundKey(download.request.uri.toString())).build()).use { check(it.read() >= 0) } }
     }
 
     private fun gathered(download: Download): Pieces.Gathered {
@@ -349,7 +329,7 @@ class SavingTest {
         fun file(uri: Uri) = File(folder, "${android.content.ContentUris.parseId(uri)}")
         fun written() = names.mapValues { File(folder, "${it.key}") }.entries.associate { names[it.key]!! to it.value }
         override fun onCreate() = true
-        override fun getType(uri: Uri): String? = null
+        override fun getType(uri: Uri): String? = names[android.content.ContentUris.parseId(uri)]?.let { if (it.endsWith(".mp4")) "video/mp4" else null }
         override fun insert(uri: Uri, values: android.content.ContentValues?): Uri {
             val id = (folder.list()!!.size + 1L).also { File(folder, "$it").createNewFile() }
             names[id] = values!!.getAsString("_display_name")
@@ -357,7 +337,10 @@ class SavingTest {
         }
         override fun update(uri: Uri, values: android.content.ContentValues?, selection: String?, args: Array<out String>?) = 1
         override fun delete(uri: Uri, selection: String?, args: Array<out String>?) = 1.also { names.remove(android.content.ContentUris.parseId(uri)); file(uri).writeBytes(ByteArray(0)) }
-        override fun query(uri: Uri, columns: Array<out String>?, selection: String?, args: Array<out String>?, order: String?) = null
+        override fun query(uri: Uri, columns: Array<out String>?, selection: String?, args: Array<out String>?, order: String?): android.database.Cursor? {
+            val name = names[android.content.ContentUris.parseId(uri)] ?: return android.database.MatrixCursor(columns)
+            return android.database.MatrixCursor(columns).apply { addRow(columns!!.map { if (it == "_display_name") name else 0 }) }
+        }
         override fun openFile(uri: Uri, mode: String): android.os.ParcelFileDescriptor = android.os.ParcelFileDescriptor.open(file(uri), android.os.ParcelFileDescriptor.MODE_READ_WRITE)
     }
 
@@ -377,6 +360,50 @@ class SavingTest {
     }
 
     private fun phone() = org.robolectric.Robolectric.setupContentProvider(Phone::class.java, "media")
+
+    @Test fun `a finished download goes to the phone and takes what was known about it along`() {
+        val download = saved(stream("hls.m3u8", "hls"))
+        val id = download.request.id
+        Memory.setPosition(id, 42_000)
+        Memory.setFavourite(id, true)
+        Memory.playlists = listOf(Playlist("Later", listOf("other", id)))
+        Memory.watched(Memory.Film("Test film", id, true, 42_000, 60_000))
+        val phone = phone()
+        repacking(phone) {
+            Moving.isOn = true
+            Moving.start(download)
+            Moving.await()
+            main.idle()
+            waitFor("the working copy to go") { Downloads.all().isEmpty() }
+        }
+        val place = Memory.files.first().uri
+        assertEquals("Test film.mp4", Memory.files.first().name)
+        assertTrue(place.startsWith("content://media/external/video/media/"))
+        assertEquals(42_000, Memory.position(place))
+        assertTrue(Memory.isFavourite(place))
+        assertFalse(Memory.isFavourite(id))
+        assertEquals(listOf("other", place), Memory.playlists.single().keys)
+        assertEquals(place, Memory.films.first().key)
+        assertFalse(Memory.films.first().isSaved)
+        // It is not fetched a second time.
+        assertEquals("This video is already saved.", save(stream("hls.m3u8", "hls")))
+    }
+
+    @Test fun `what cannot be put on the phone stays in Oriel and says why`() {
+        val download = saved(stream("hls.m3u8", "hls"))
+        val phone = phone()
+        Memory.keepFiles(emptyList())
+        repacking(phone, false, false) {
+            Moving.isOn = true
+            Moving.start(download)
+            Moving.await()
+            main.idle()
+        }
+        assertEquals("This video could not be made into one file. It still plays in Oriel.", Memory.unmoved(download.request.id))
+        assertEquals(Download.STATE_COMPLETED, Downloads.all().single().state)
+        assertTrue(phone.names.isEmpty())
+        assertTrue(Memory.files.none { it.name.startsWith("Test film") })
+    }
 
     @Test fun `a finished stream becomes one file on the phone, in MKV only where MP4 will not hold it`() {
         val download = saved(stream("hls.m3u8", "hls"))
@@ -430,52 +457,6 @@ class SavingTest {
         val download = saved(stream("aes.m3u8", "hls").copy(heights = emptyList(), languages = emptyList()))
         assertEquals(setOf(360), formats(download).map { it.height }.filter { it > 0 }.toSet())
     }
-
-    @Test fun `the copy for the phone has the original picture and sound, and two at once do not mix`() {
-        val hls = saved(stream("hls.m3u8", "hls"))
-        val dash = saved(stream("dash.mpd", "dash").copy(title = "Second film"))
-        val answers = mutableListOf<String>()
-        // The gallery of this computer takes files but keeps no list, so the finished file is caught on its way.
-        val folder = File("build/copies").apply { mkdirs() }
-        val files = shadowOf(RuntimeEnvironment.getApplication().contentResolver)
-        val outputs = listOf("hls", "dash").map { File(folder, "$it.mp4") }
-        outputs.forEachIndexed { index, file -> files.registerOutputStream(Uri.parse("content://media/external/video/media/${index + 1}"), file.outputStream()) }
-        val asked = site.asked.size
-        Export.toPhone(hls.request, "hin", hls.bytesDownloaded) { answers += it }
-        Export.toPhone(dash.request, "eng", dash.bytesDownloaded) { answers += it }
-        waitFor("both copies: $answers") { answers.size == 2 }
-        assertEquals("A saved video is copied from the phone alone", asked, site.asked.size)
-        println("Copies: $answers, ${outputs.map { it.length() }}")
-        assertEquals(listOf("Saved in the Movies folder", "Saved in the Movies folder"), answers)
-        // Either one can be ready first, and gets the first place in the gallery.
-        val languages = outputs.map { file -> MetadataRetriever.Builder(RuntimeEnvironment.getApplication(), androidx.media3.common.MediaItem.fromUri(Uri.fromFile(file))).build().use { reader ->
-            val groups = reader.retrieveTrackGroups()
-            waitFor("what is in ${file.name}") { groups.isDone }
-            val formats = groups.get().let { list -> List(list.length) { list[it].getFormat(0) } }
-            assertEquals(setOf(1920 to 1080, -1 to -1), formats.map { it.width to it.height }.toSet())
-            formats.single { it.sampleMimeType == "audio/mp4a-latm" }.language
-        } }
-        assertEquals(setOf("hi", "en"), languages.toSet())
-    }
-
-    /** Copies only the sound of a saved video to the phone, and says what the copy holds. */
-    private fun soundOnly(download: Download, name: String): List<String?> {
-        val context = RuntimeEnvironment.getApplication()
-        val copy = File("build/copies/$name-sound.m4a").apply { parentFile!!.mkdirs() }
-        gallery()
-        shadowOf(context.contentResolver).registerOutputStream(Uri.parse("content://media/external/audio/media/1"), copy.outputStream())
-        var said = ""
-        Export.toPhone(download.request, "hin", download.bytesDownloaded, isSoundOnly = true) { said = it }
-        waitFor("the sound") { said.isNotEmpty() }
-        assertEquals("Saved in the Music folder", said)
-        return MetadataRetriever.Builder(context, androidx.media3.common.MediaItem.fromUri(Uri.fromFile(copy))).build().use { reader ->
-            val groups = reader.retrieveTrackGroups()
-            waitFor("what is in ${copy.name}") { groups.isDone }
-            groups.get().let { list -> List(list.length) { list[it].getFormat(0).sampleMimeType } }
-        }
-    }
-
-    @Test fun `only the sound of a saved stream goes into the Music folder`() = assertEquals(listOf("audio/mp4a-latm"), soundOnly(saved(stream("hls.m3u8", "hls")), "hls"))
 
     @Test fun `the same video is saved once, and only its own size of room is needed`() {
         val video = Video("${site.one}/media/film-1080.mp4", "file", "video/mp4", 141_729, "Film", "${site.one}/film")
@@ -580,7 +561,9 @@ class SavingTest {
         assertEquals("id=7", site.asked.last().headers["cookie"])
         waitFor("the sign-in to be gone") { Video.from(Downloads.find(download.request.id)!!.request.data).sessions.isEmpty() }
         val kept = String(Downloads.find(download.request.id)!!.request.data)
-        for (secret in listOf("id=7", "Bearer", "/secret")) assertTrue(kept, secret !in kept)
+        for (secret in listOf("id=7", "Bearer")) assertTrue(kept, secret !in kept)
+        // A private tab's download is like any other: its page is kept to open again, the address it was asked from is not.
+        assertEquals("", Video.from(Downloads.find(download.request.id)!!.request.data).referer)
         assertTrue("/" !in download.request.id && "film" !in download.request.id)
     }
 
@@ -742,11 +725,11 @@ class SavingTest {
         assertTrue(placed != null)
         saveAt(4)
         assertEquals(null, placed)
-        assertEquals("Saved in the Download folder", save(10, 10))
+        assertEquals("Saved in Download/Oriel", save(10, 10))
         assertEquals("Kept to be gone on with", "The download stopped. You can resume it in Downloads.", save(10, 4))
         Unfinished.clear()
         // The length of a packed answer is that of the parcel, so it says nothing about the file.
-        assertEquals("Saved in the Download folder", save(10, 40, packed = true))
+        assertEquals("Saved in Download/Oriel", save(10, 40, packed = true))
     }
 
     /** The downloads of the phone, as far as a file that is gone on with needs them. */
@@ -784,7 +767,7 @@ class SavingTest {
             var said = ""
             Unfinished.resume("file 1") { said = it }
             waitFor("it to be whole") { said.isNotEmpty() }
-            assertEquals("Saved in the Download folder", said)
+            assertEquals("Saved in Download/Oriel", said)
             assertArrayEquals(whole, folder.file.readBytes())
             assertNull(Unfinished.of("file 1"))
             // Given up, what had arrived goes too.
@@ -827,106 +810,38 @@ class SavingTest {
         return Download(request, Download.STATE_COMPLETED, 0, 0, 10, 0, 0).also((Downloads.manager.downloadIndex as androidx.media3.exoplayer.offline.WritableDownloadIndex)::putDownload)
     }
 
-    private fun screenWithList(): Pair<androidx.activity.ComponentActivity, androidx.recyclerview.widget.RecyclerView> {
-        val activity = org.robolectric.Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).also { it.get().setTheme(R.style.Theme_Visor) }.setup().get()
-        return activity to androidx.recyclerview.widget.RecyclerView(activity).also(activity::setContentView)
+    /** What the list of downloads says, row by row. */
+    private fun rows(): List<String> {
+        main.idle()
+        val list = org.robolectric.shadows.ShadowDialog.getLatestDialog().findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.list)
+        return (list.adapter as Rows).currentList.map { "${it.title}: ${it.detail}" }
     }
 
-    /** What a screen reader would say about the cards and rows, from the top. */
-    private fun androidx.recyclerview.widget.RecyclerView.rows() = (0 until childCount).map { getChildAt(it) }.sortedBy { it.top }.mapNotNull {
-        it.contentDescription?.toString() ?: it.findViewById<android.widget.TextView>(R.id.title)?.let { title -> "${title.text}: ${it.findViewById<android.widget.TextView>(R.id.detail)?.text ?: ""}" }
-    }
+    private fun downloads() = org.robolectric.Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).also { it.get().setTheme(R.style.Theme_Visor) }.setup().get()
+        .let { showFiles(it) {} }
 
-    @Test fun `the list is read again only when something changed, and follows what is unfinished`() {
-        onPhone("first")
-        val (activity, list) = screenWithList()
-        val saved = Saved(list, activity, {}) { _, _, _ -> }
-        saved.start()
-        waitFor("the first video") { list.rows().any { it.startsWith("Play first") } }
-        // Nobody is told of this change, so a list that waits to be told does not notice it.
-        Memory.setName("first", "renamed")
-        main.idleFor(java.time.Duration.ofSeconds(10))
-        assertTrue(list.rows().toString(), list.rows().any { it.startsWith("Play first") })
-        // A new download is something it is told of.
+    @Test fun `the list of downloads follows what is being saved`() {
+        val screen = downloads()
+        assertEquals(listOf("You'll find your downloads here: Videos and files are saved to Download/Oriel."), rows())
         Downloads.manager.addDownload(DownloadRequest.Builder("second", Uri.parse("${site.one}/second.mp4")).setData(Video("${site.one}/second.mp4", "file", title = "second").toBytes()).build(), PAUSED_BY_USER)
-        waitFor("the new one and the new name") { list.rows().any { it.startsWith("second: Paused") } && list.rows().any { it.startsWith("Play renamed") } }
-        // While something is unfinished, its card is looked at every second.
-        Memory.setName("second", "waiting")
-        // The list works out what changed on a thread of its own, so it is waited for.
-        waitFor("the card to be looked at again") { list.rows().any { it.startsWith("waiting: Paused") } }
-        saved.stop()
+        waitFor("the new one") { rows().any { it.startsWith("second: Paused") } }
+        screen.sheet.close()
     }
 
-    @Test fun `a private tab and any other never take over each other's download`() {
+    @Test fun `one that could not be put on the phone is listed with the reason`() {
+        val download = saved(stream("hls.m3u8", "hls"))
+        Memory.setUnmoved(download.request.id, "There is not enough free space to finish this video.")
+        val screen = downloads()
+        waitFor("the reason") { rows().any { it == "Test film: There is not enough free space to finish this video." } }
+        screen.sheet.close()
+    }
+
+    @Test fun `what a private tab saves is a download like any other`() {
         site.answer = { if (it.path == "/film.mp4") Answer(body = noise(1)) else null }
         val secret = Video("${site.one}/film.mp4", "file", "video/mp4", 600_000, "Film", "${site.one}/film", isPrivate = true)
-        val open = secret.copy(isPrivate = false)
-        site.gate = CountDownLatch(1)
-        assertEquals(SAVING_PRIVATE, save(secret))
-        waitFor("a part of it") { Downloads.all().any { it.bytesDownloaded > 0 } }
-        val id = Downloads.all().single().request.id
-        Downloads.pause(id)
-        waitFor("the pause") { Downloads.manager.currentDownloads.any { it.stopReason == PAUSED_BY_USER } }
-        site.gate.countDown()
-        site.gate = CountDownLatch(0)
-        waitFor("it to stop") { Downloads.manager.isIdle }
-        // An ordinary tab sees nothing of it, and saving there leaves it as it is.
-        assertNull(Downloads.known(open))
-        assertFalse(Downloads.idOf(open, ORIGINAL) == id)
-        val other = saved(open)
-        assertFalse(other.request.id == id)
-        val kept = Downloads.all().first { it.request.id == id }
-        assertTrue(Video.from(kept.request.data).isPrivate)
-        assertEquals(PAUSED_BY_USER, kept.stopReason)
-        assertEquals(id, Downloads.known(secret)!!.request.id)
-    }
-
-    @Test fun `a private save of an earlier version keeps its name, and an ordinary one takes another`() {
-        site.answer = { if (it.path == "/film.mp4") Answer(body = noise(1)) else null }
-        val secret = Video("${site.one}/film.mp4", "file", "video/mp4", 600_000, "Film", "${site.one}/film", isPrivate = true)
-        // Under the name that the address alone makes, as it was done before.
-        val usual = Downloads.idOf(secret.copy(isPrivate = false), ORIGINAL)
-        Downloads.start(DownloadRequest.Builder(usual, Uri.parse(secret.url)).setCustomCacheKey(usual).setData(secret.toBytes()).build())
-        waitFor("it to be saved") { Downloads.all().singleOrNull()?.state == Download.STATE_COMPLETED }
-        assertEquals(usual, Downloads.idOf(secret, ORIGINAL))
-        val other = saved(secret.copy(isPrivate = false))
-        assertFalse(other.request.id == usual)
-        assertEquals(2, Downloads.all().size)
-    }
-
-    @Test fun `deleting a stream leaves the same stream of the other kind of tab whole`() {
-        val open = stream("hls.m3u8", "hls")
-        for (first in listOf(true, false)) {
-            val ordinary = saved(open)
-            val secret = saved(open.copy(isPrivate = true))
-            val (gone, left) = if (first) ordinary to secret else secret to ordinary
-            Downloads.remove(gone.request.id)
-            waitFor("it to be gone") { Downloads.all().size == 1 && Downloads.manager.isIdle }
-            val count = site.asked.size
-            check(Downloads.all().single(), 1080, setOf("en", "hi"))
-            assertEquals("It plays without the website", count, site.asked.size)
-            Downloads.remove(left.request.id)
-            waitFor("an empty list") { Downloads.all().isEmpty() && Downloads.manager.isIdle }
-        }
-    }
-
-    @Test fun `a video saved from a private tab is named so and stays off the start screen`() {
-        val ordinary = onPhone("ordinary")
-        onPhone("secret", isPrivate = true)
-        // As an earlier version left them.
-        for (name in listOf("secret", "ordinary")) Memory.watched(Memory.Film(name, name, true, 20_000, 60_000))
-        val (activity, list) = screenWithList()
-        val saved = Saved(list, activity, {}) { _, _, _ -> }
-        saved.start()
-        waitFor("both videos") { list.rows().size >= 2 && list.rows().any { it.startsWith("Play secret, Private · ") } }
-        assertTrue(list.rows().toString(), list.rows().none { it.startsWith("Play ordinary, Private") })
-        assertEquals(listOf("ordinary"), Memory.films.map { it.key })
-        // From the list, next and previous go through everything. From "Continue watching", which is on the start screen, not to private ones.
-        saved.play(ordinary)
-        assertEquals(setOf("ordinary", "secret"), PlayerActivity.last!!.list.map { it.key }.toSet())
-        saved.play(ordinary, continues = true)
-        assertEquals(listOf("ordinary"), PlayerActivity.last!!.list.map { it.key })
-        saved.stop()
+        val download = saved(secret)
+        assertFalse(Video.from(download.request.data).isPrivate)
+        assertEquals(download.request.id, Downloads.known(secret.copy(isPrivate = false))!!.request.id)
     }
 
     @Test fun `a saved private video keeps its place and stays off the start screen`() {
@@ -1069,40 +984,6 @@ class SavingTest {
         Downloads.manager.resumeDownloads()
     }
 
-    @Test fun `several saved films are deleted together, after one question`() {
-        // With a picture and a length each, so that nothing is read from the films, which are not really there.
-        val bright = android.graphics.Bitmap.createBitmap(32, 32, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.WHITE) }
-        listOf("one", "two", "three").forEach { onPhone(it); Memory.setLength(it, 60_000); Pictures.keep(it, bright) }
-        val (activity, list) = screenWithList()
-        var message = ""
-        var after = {}
-        val saved = Saved(list, activity, {}) { said, _, otherwise -> message = said; after = otherwise }
-        saved.start()
-        waitFor("the films") { saved.films.size == 3 }
-        saved.picked.set(listOf("one", "two"))
-        saved.deletePicked()
-        main.idle()
-        val question = org.robolectric.shadows.ShadowDialog.getLatestDialog()
-        assertTrue(question.isShowing)
-        assertEquals("Nothing goes before the answer", "", message)
-        question.window!!.decorView.findViewById<android.view.View>(R.id.delete).performClick()
-        assertEquals("Deleted 2 videos", message)
-        assertEquals(listOf("three"), saved.films.map { it.request.id })
-        assertEquals(0, saved.picked.size)
-        // The message goes without "Undo".
-        after()
-        waitFor("them to be gone") { Downloads.all().map { it.request.id } == listOf("three") }
-        saved.stop()
-    }
-
-    @Test fun `a copy for the phone leaves the room that saving keeps free`() {
-        room(300_000_000)
-        val request = DownloadRequest.Builder("copy", Uri.parse("${site.one}/film.mp4")).setData(Video("${site.one}/film.mp4", "file", title = "Film").toBytes()).build()
-        var said = ""
-        Export.toPhone(request, null, 150_000_000) { said = it }
-        assertEquals("There is not enough free space for a copy.", said)
-    }
-
     /** A gallery that keeps a list, unlike the one of this computer. [finishes] says whether it can make a file visible. */
     class Gallery : android.content.ContentProvider() {
         var finishes = true
@@ -1133,7 +1014,7 @@ class SavingTest {
 
     @Test fun `a file that the gallery cannot show is not called saved`() {
         val gallery = gallery()
-        assertEquals("Saved in the Download folder", take(10))
+        assertEquals("Saved in Download/Oriel", take(10))
         gallery.finishes = false
         assertEquals("The file could not be saved. Check the free space on your phone.", take(10))
         assertEquals("The unfinished file does not stay behind", 1, gallery.removed)
@@ -1143,29 +1024,14 @@ class SavingTest {
         val gallery = gallery()
         room(300_000_000)
         assertEquals("There is not enough free space for this file.", take(10, announced = 150_000_000))
-        assertEquals("Saved in the Download folder", take(10))
+        assertEquals("Saved in Download/Oriel", take(10))
         // A website that does not say how much it sends.
         room(100_000_000)
         assertEquals("There is not enough free space for this file.", take(10, announced = null))
         assertEquals(1, gallery.removed)
     }
 
-    @Test fun `a copy that cannot even start says so`() {
-        val folder = RuntimeEnvironment.getApplication().run { externalCacheDir ?: cacheDir }
-        val request = DownloadRequest.Builder("stream", Uri.parse("${site.one}/hls.m3u8")).setData(stream("hls.m3u8", "hls").toBytes()).build()
-        folder.deleteRecursively()
-        folder.writeText("in the way")
-        try {
-            var said = ""
-            Export.toPhone(request, null, 10) { said = it }
-            assertEquals("This video could not be copied. Check the free space on your phone.", said)
-        } finally {
-            folder.delete()
-            folder.mkdirs()
-        }
-    }
-
-    @Test fun `a copy that does not hold everything does not replace the saved video without a question`() {
+    @Test fun `a copy of an earlier version that does not hold everything is told apart from a whole one`() {
         gallery()
         /** Saved with the parts [kept], as the kind of part and the number in it. */
         fun film(id: String, languages: List<String>, vararg kept: Int): Download {
@@ -1184,28 +1050,6 @@ class SavingTest {
         Memory.setCopy("whole", null)
         assertFalse("It goes with the copy", Memory.isConverted("whole"))
         Memory.setCopy("whole", "content://media/external/video/media/1")
-
-        val (activity, list) = screenWithList()
-        var message = ""
-        val saved = Saved(list, activity, {}) { said, _, _ -> message = said }
-        // With a picture and a length each, so that nothing is read from the films, which are not really there.
-        val still = android.graphics.Bitmap.createBitmap(32, 32, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.WHITE) }
-        listOf("whole", "two", "titled").forEach { Memory.setLength(it, 60_000); Pictures.keep(it, still) }
-        saved.start()
-        waitFor("the films") { saved.films.size == 3 }
-        saved.picked.set(listOf("two", "titled"))
-        saved.deletePicked()
-        main.idle()
-        val question = org.robolectric.shadows.ShadowDialog.getLatestDialog()
-        assertTrue(question.isShowing)
-        assertEquals("", message)
-        assertEquals("The gallery copies of 2 do not hold everything. Once deleted, what is only in Oriel has to be saved from the website again.",
-            question.window!!.decorView.findViewById<android.widget.TextView>(R.id.note).text.toString())
-        question.dismiss()
-        saved.picked.set(listOf("whole"))
-        saved.deletePicked()
-        assertEquals("A whole copy needs no question", "Deleted 1 video", message)
-        saved.stop()
     }
 
     // Sign-ins

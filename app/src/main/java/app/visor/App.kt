@@ -12,7 +12,6 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         context = this
-        PrivateLock.watch(this)
         // What is added from now on is marked as new until it is played. What was there before is not.
         Memory.newSince
     }
@@ -88,11 +87,6 @@ object Memory {
     /** The name that the user gave a saved video, or null while it has its own. */
     fun name(of: String): String? = positions.getString("name $of", null)
     fun setName(of: String, name: String?) = positions.edit { if (name.isNullOrBlank()) remove("name $of") else putString("name $of", name) }
-
-    /** Whether saved private videos show only after the fingerprint or the screen lock. See [PrivateLock]. */
-    var locksPrivate: Boolean
-        get() = store.getBoolean("locks_private", false)
-        set(value) = store.edit { putBoolean("locks_private", value) }
 
     /** Whether a film that is started on a website goes on in Oriel's player. */
     var playsInOriel: Boolean
@@ -185,10 +179,8 @@ object Memory {
         get() = store.getBoolean("captions_off", false)
         set(value) = store.edit { putBoolean("captions_off", value) }
 
-    /** The quality for saving: a height in lines, or [ORIGINAL]. */
-    var downloadHeight: Int
-        get() = store.getInt("height", ORIGINAL)
-        set(value) = store.edit { putInt("height", value) }
+    /** What Save takes where no quality was picked on the card. */
+    var downloadHeight = ORIGINAL
 
     /** How large the text of websites is, in percent. */
     var textSize: Int
@@ -218,19 +210,10 @@ object Memory {
     var isReversed: Boolean
         get() = store.getBoolean("reversed", false)
         set(value) = store.edit { putBoolean("reversed", value) }
-    var isSavedReversed: Boolean
-        get() = store.getBoolean("saved_reversed", false)
-        set(value) = store.edit { putBoolean("saved_reversed", value) }
-
     /** The order of the videos on the phone. */
     var order: PhoneVideos.Order
         get() = PhoneVideos.Order.entries.getOrElse(store.getInt("order", 0)) { PhoneVideos.Order.NEWEST }
         set(value) = store.edit { putInt("order", value.ordinal) }
-
-    /** The order of the saved videos, chosen apart from the one for the videos on the phone. */
-    var savedOrder: PhoneVideos.Order
-        get() = PhoneVideos.Order.entries.getOrElse(store.getInt("saved_order", 0)) { PhoneVideos.Order.NEWEST }
-        set(value) = store.edit { putInt("saved_order", value.ordinal) }
 
     /** DuckDuckGo until another is chosen, as it does not keep who searched for what. */
     var searchEngine: SearchEngine
@@ -352,6 +335,9 @@ object Memory {
         if (kept.any { titles[it.key].let { title -> title != null && title != it.title } }) films = kept.map { film -> titles[film.key]?.let { film.copy(title = it) } ?: film }
     }
 
+    /** A saved video went on to the phone, where it goes by another address. */
+    fun moveFilm(from: String, to: String) { if (films.any { it.key == from }) films = films.map { if (it.key == from) it.copy(key = to, isSaved = false) else it } }
+
     fun forgetFilm(key: String) { if (films.any { it.key == key }) films = films.filter { it.key != key } }
 
     /** What the address field may offer. A private tab shows none of the history, as its start screen shows none. */
@@ -373,25 +359,13 @@ object Memory {
 
     // How saving goes
 
-    /** How many videos are saved at the same time. */
-    var parallelSaves: Int
-        get() = store.getInt("parallel", 3).coerceIn(1, 5)
-        set(value) = store.edit { putInt("parallel", value) }
-    /** Bytes a second for all saving together, or 0 for as fast as it goes. */
-    var savingSpeed: Long
-        get() = store.getInt("speed_limit", 0).coerceAtLeast(0).toLong()
-        set(value) = store.edit { putInt("speed_limit", value.toInt()) }
-    var savesOnlyCharging: Boolean
-        get() = store.getBoolean("charging", false)
-        set(value) = store.edit { putBoolean("charging", value) }
-
     // Files that websites handed over, the newest first. What was taken in a private tab is not listed.
 
     data class Kept(val name: String, val uri: String, val size: Long, val time: Long)
     val files: List<Kept> get() = store.getString("files", null).orEmpty().lines().mapNotNull { line ->
         line.split('\t').takeIf { it.size == 4 }?.let { Kept(it[0], it[1], it[2].toLongOrNull() ?: 0, it[3].toLongOrNull() ?: 0) }
     }
-    fun keepFiles(files: List<Kept>) = store.edit { putString("files", files.take(100).joinToString("\n") { "${it.name.replace('\t', ' ').replace('\n', ' ')}\t${it.uri}\t${it.size}\t${it.time}" }) }
+    fun keepFiles(files: List<Kept>) = store.edit { putString("files", files.take(200).joinToString("\n") { "${it.name.replace('\t', ' ').replace('\n', ' ')}\t${it.uri}\t${it.size}\t${it.time}" }) }
 
     // Videos that have not been played yet
 
@@ -437,6 +411,25 @@ object Memory {
     fun marks(of: String): List<Long> = positions.getString("marks $of", null)?.split(",")?.mapNotNull { it.toLongOrNull() }.orEmpty()
     fun setMarks(of: String, marks: List<Long>) = positions.edit { if (marks.isEmpty()) remove("marks $of") else putString("marks $of", marks.sorted().distinct().joinToString(",")) }
 
+    /** Where a saved video went on the phone, as its height, a tab and the address. Or null. */
+    fun savedAs(of: String): String? = positions.getString("saved $of", null)
+    fun setSavedAs(of: String, line: String?) = positions.edit { if (line == null) remove("saved $of") else putString("saved $of", line) }
+
+    /** The subtitle files that lie beside the video at [place], so that Oriel's player offers them. */
+    fun beside(place: String): List<Subtitle> = positions.getString("beside $place", null)?.lines().orEmpty().mapNotNull { line ->
+        line.split('\t').takeIf { it.size == 3 }?.let { Subtitle(it[0], it[1], kind = it[2]) }
+    }
+    fun setBeside(place: String, words: List<Subtitle>) = positions.edit { if (words.isEmpty()) remove("beside $place") else putString("beside $place", words.joinToString("\n") { "${it.url}\t${it.language}\t${it.kind}" }) }
+
+    /** The folder that the user chose for finished files, or null for Download/Oriel. See [Folder]. */
+    var saveFolder: String?
+        get() = store.getString("save_folder", null)
+        set(value) = store.edit { if (value == null) remove("save_folder") else putString("save_folder", value) }
+
+    /** Why a finished download is not on the phone yet, or null. */
+    fun unmoved(of: String): String? = positions.getString("unmoved $of", null)
+    fun setUnmoved(of: String, why: String?) = positions.edit { if (why == null) remove("unmoved $of") else putString("unmoved $of", why) }
+
     /** Why saving a video failed, so the list can still say it tomorrow. */
     fun trouble(of: String): Downloads.Trouble = Downloads.Trouble.entries.getOrElse(positions.getInt("trouble $of", 0)) { Downloads.Trouble.OTHER }
     fun setTrouble(of: String, trouble: Downloads.Trouble) = positions.edit { if (trouble == Downloads.Trouble.NONE) remove("trouble $of") else putInt("trouble $of", trouble.ordinal) }
@@ -448,15 +441,15 @@ object Memory {
         later = emptyList()
         store.edit { remove("desktop_others"); remove("protected"); remove("files") }
         Unfinished.clear()
-        positions.edit { positions.all.keys.filter { !it.startsWith("length ") && !it.startsWith("trouble ") && !it.startsWith("copy ") && !it.startsWith("converted ") && !it.startsWith("whole sound ") && !it.startsWith("words ") && !it.startsWith("name ") && !it.startsWith("fav ") && !it.startsWith("seen ") && !(it.startsWith("marks ") && !it.startsWith("marks http")) && !(it.startsWith("choices ") && !it.startsWith("choices http")) }.forEach(::remove) }
+        positions.edit { positions.all.keys.filter { !it.startsWith("length ") && !it.startsWith("trouble ") && !it.startsWith("copy ") && !it.startsWith("converted ") && !it.startsWith("whole sound ") && !it.startsWith("words ") && !it.startsWith("saved ") && !it.startsWith("beside ") && !it.startsWith("unmoved ") && !it.startsWith("name ") && !it.startsWith("fav ") && !it.startsWith("seen ") && !(it.startsWith("marks ") && !it.startsWith("marks http")) && !(it.startsWith("choices ") && !it.startsWith("choices http")) }.forEach(::remove) }
     }
 
     // What goes into a backup, and comes back from one. See [Backup].
 
-    /** The choices that travel to another phone. The lock for private videos is not one: it stays as each phone has it. */
-    private val numbers = listOf("theme", "start", "captions", "caption_look", "skip", "sound_style", "height", "text", "order", "saved_order", "search", "parallel", "speed_limit")
+    /** The choices that travel to another phone. */
+    private val numbers = listOf("theme", "start", "captions", "caption_look", "skip", "sound_style", "text", "order", "search")
     private val words = listOf("audio", "caption_language", "own_search")
-    private val switches get() = listOf("keeps_levels", "charging", "screen_off", "asks_on_data", "desktop", "suggests", "captions_off", "in_oriel", "grid", "reversed", "saved_reversed", "time_left") + HomePart.entries.map { "home_$it" } + Gesture.entries.map { "gesture_$it" } + Pin.entries.map { "pin_$it" } + Rule.entries.map { "rule_$it" }
+    private val switches get() = listOf("keeps_levels", "screen_off", "asks_on_data", "desktop", "suggests", "captions_off", "in_oriel", "grid", "reversed", "time_left") + HomePart.entries.map { "home_$it" } + Gesture.entries.map { "gesture_$it" } + Pin.entries.map { "pin_$it" } + Rule.entries.map { "rule_$it" }
 
     fun settings(): Map<String, Any> = store.all.entries.mapNotNull { (key, value) ->
         if (value != null && (key in numbers || key in words || key in switches || key == "desktop_others")) key to (if (value is Set<*>) org.json.JSONArray(value) else value) else null

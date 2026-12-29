@@ -188,67 +188,6 @@ class NewThingsTest {
             Download.FAILURE_REASON_NONE, DownloadProgress().apply { bytesDownloaded = bytes; percentDownloaded = 100f })
     }
 
-    @Test fun `saved videos are searched and put in order like the ones on the phone`() {
-        // Videos asks for things as it is made, which an activity allows only before it starts.
-        val activity = Robolectric.buildActivity(ComponentActivity::class.java).also { it.get().setTheme(R.style.Theme_Visor) }.create().get()
-        val view = VideosBinding.inflate(activity.layoutInflater)
-        val saved = Saved(view.saved, activity, {}) { _, _, _ -> }
-        Videos.isPhone = false
-        val screen = Videos(view, PickedRowBinding.inflate(activity.layoutInflater), activity, saved) {}
-        fun names() = saved.shown.map { it.request.id }
-        saved.fill(emptyList())
-        assertFalse("Nothing to search yet", view.find.isVisible || view.sort.isVisible)
-        // As the list of downloads gives them: the newest first.
-        saved.fill(listOf(ready("Part 10", 100, 30_000), ready("alpha", 300, 10_000), ready("Part 2", 200, 20_000)))
-        assertTrue(view.find.isVisible && view.sort.isVisible)
-        shadowOf(activity.mainLooper).idle()
-        assertEquals("Alone in the list, no heading repeats the tab", 3, view.saved.adapter!!.itemCount)
-        view.sort.performClick()
-        shadowOf(activity.mainLooper).idle()
-        ShadowDialog.getLatestDialog().let { sheet ->
-            val rows = (sheet.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.list).adapter as androidx.recyclerview.widget.ConcatAdapter).adapters.last() as Rows
-            assertFalse("Opening a file belongs to the phone's list", rows.currentList.any { it.title == "Open a file" })
-            sheet.dismiss()
-        }
-        assertEquals(listOf("Part 10", "alpha", "Part 2"), names())
-        val orders = mapOf(PhoneVideos.Order.NAME to listOf("alpha", "Part 2", "Part 10"), PhoneVideos.Order.LONGEST to listOf("Part 10", "Part 2", "alpha"), PhoneVideos.Order.LARGEST to listOf("alpha", "Part 2", "Part 10"))
-        for ((order, expected) in orders) {
-            Memory.savedOrder = order
-            saved.sortAgain()
-            assertEquals(order.name, expected, names())
-        }
-        assertEquals("The phone's list keeps its own order", PhoneVideos.Order.NEWEST, Memory.order)
-        Memory.savedOrder = PhoneVideos.Order.NEWEST
-        saved.sortAgain()
-
-        view.find.performClick()
-        view.search.text.setText(" part ")
-        assertEquals(listOf("Part 10", "Part 2"), names())
-        assertEquals("2 videos · ${readableSize(300)}", view.free.text.toString())
-        // "All" picks what is on the screen.
-        saved.picked.toggle("Part 2")
-        view.pickedAll.performClick()
-        assertEquals("All 2 selected", view.pickedCount.text.toString())
-        assertFalse("alpha" in saved.picked)
-        saved.picked.clear()
-        view.search.text.setText("nothing like it")
-        assertEquals("No videos found", view.free.text.toString())
-        assertFalse("The videos are still there", saved.isEmpty)
-        assertTrue("Back closes the search first", screen.goBack())
-        assertFalse(view.search.root.isVisible)
-        assertEquals(3, saved.shown.size)
-        assertTrue(view.free.text.toString().endsWith("free"))
-
-        // The other list starts with no search of its own.
-        view.find.performClick()
-        view.search.text.setText("alpha")
-        view.partPhone.performClick()
-        assertEquals("", saved.query)
-        assertFalse(view.search.root.isVisible)
-        Videos.isPhone = false
-        screen.stop()
-    }
-
     private fun watch(video: Video = film) = Robolectric.buildActivity(PlayerActivity::class.java).also {
         PlayerActivity.open(Robolectric.buildActivity(ComponentActivity::class.java).get(), PlayerActivity.Item(video, null))
     }.setup()

@@ -126,14 +126,10 @@ class PlayerActivity : ComponentActivity() {
         val isRemembered get() = !isPrivate || download != null || remembersAs != null
         /** Comes back from the bar, to go on as it was heard there. Taken once. */
         var carried: Carried? = null
-        /** A saved private video while the lock is closed. It is neither shown nor offered until the owner of the phone has been seen. */
-        val isShut get() = isPrivate && download != null && PrivateLock.isLocked
-        /** The next one along the list towards [step], passing over what is locked. */
+        /** The next one along the list towards [step]. */
         fun beside(step: Int): Item? {
-            var at = list.indexOf(this)
-            if (at < 0) return null
-            do at += step while (list.getOrNull(at)?.isShut == true)
-            return list.getOrNull(at)
+            val at = list.indexOf(this)
+            return if (at < 0) null else list.getOrNull(at + step)
         }
         /** Positions are kept per page, because the address of a video often changes with every visit. */
         val key get() = download?.id ?: video.page.ifEmpty { video.url }
@@ -159,6 +155,12 @@ class PlayerActivity : ComponentActivity() {
         /** The sleep timer's choice that is not a number of minutes. */
         private const val AT_END = -1
         private const val SAVED_VIDEO = "video"
+
+        private var live: PlayerActivity? = null
+        /** Whether the player has the working copy of the download [id] open. */
+        fun holds(id: String) = live?.let { !it.isFinishing && !it.isDestroyed && it.item.download?.id == id } == true
+        /** A download went on to the phone. What was kept of it in memory is gone with its working copy. */
+        fun moved(id: String) { if (last?.key == id) last = null }
 
         /** A video of this phone was renamed meanwhile. The list that is still in memory goes by the new name. */
         fun renamed(key: String, title: String) {
@@ -218,6 +220,7 @@ class PlayerActivity : ComponentActivity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         item = next ?: restored(state) ?: return finish()
+        live = this
         Listening.handBack(item)
         hidePrivate()
         expectShape()
@@ -346,7 +349,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private var order = PlayOrder()
-    private val isList get() = order.of(item).count { !it.isShut } > 1
+    private val isList get() = order.of(item).size > 1
     private fun beside(step: Int) = order.beside(item, step, repeating == Repeat.ALL)
 
     private fun showNeighbours() {
@@ -397,10 +400,10 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /** "Back" leaves the player, and Android does that itself, so that it shows where it leads while the finger is still moving. */
-    private fun updateBack() { backHandler?.isEnabled = !isHeld && isLocked }
+    private fun updateBack() { backHandler?.isEnabled = isLocked }
 
     private fun goBack() {
-        if (isLocked && !isHeld) showControls(true) else finish()
+        if (isLocked) showControls(true) else finish()
     }
 
     /** Turns the screen now. Once the phone itself is held that way, it follows the user's hand again. */
@@ -574,7 +577,7 @@ class PlayerActivity : ComponentActivity() {
     private val withdrawOffer = Runnable { offer = null; if (::view.isInitialized) view.restart.isVisible = false }
 
     private fun offerOtherStart(stopped: Long, hasResumed: Boolean) {
-        offer = if (hasResumed) Triple(getString(R.string.start_over_from), R.drawable.ic_reload) { isStartedOver = true; player.seekTo(0) }
+        offer = if (hasResumed) Triple(getString(R.string.start_over), R.drawable.ic_reload) { isStartedOver = true; player.seekTo(0) }
             else Triple(getString(R.string.resume_from, clock(stopped)), R.drawable.ic_play) { isStartedOver = false; player.seekTo(stopped) }
         main.postDelayed(withdrawOffer, offerTime())
         showOffer()
@@ -625,7 +628,6 @@ class PlayerActivity : ComponentActivity() {
         keepControls()
         val asked = item
         val sheet = Sheet(this, "Start where you left off?", item.video.title, isDark = true).also { asking = it }
-        sheet.isPrivate = item.isPrivate
         // Closing the question without an answer goes on where the video was.
         sheet.onClose {
             // A private question closes by itself when Oriel is left. Nothing starts to play behind the user's back.
@@ -700,7 +702,6 @@ class PlayerActivity : ComponentActivity() {
     private fun change(to: Item) {
         stayHere()
         // The countdown to the next part runs on while Oriel is away, and the lock may have closed meanwhile.
-        if (to.isShut) return
         remember()
         view.root.removeCallbacks(tick)
         // A question about the video that is being left.
@@ -712,7 +713,9 @@ class PlayerActivity : ComponentActivity() {
         player.release()
         // Another file of subtitles has another lag. The lag of the sound is mostly the headphones', and stays.
         timing.subtitlesMs = 0
+        val before = item.download?.id
         item = to
+        before?.takeIf { it != to.download?.id }?.let(Moving::letGo)
         next = to
         keep(to)
         hidePrivate()
@@ -808,7 +811,7 @@ class PlayerActivity : ComponentActivity() {
             if (isDestroyed) return@add
             hint(message, 3500)
             if (item !== asked) return@add
-            if (message != SAVING && message != SAVING_PRIVATE && message != SAVING_LATER) isPreparing = false
+            if (message != SAVING && message != SAVING_LATER) isPreparing = false
             showSaving()
         }
     }
@@ -840,7 +843,7 @@ class PlayerActivity : ComponentActivity() {
         fun name(of: Item) = of.file ?: of.video.title
         // A mixed or repeated list is meant to be played through, so it goes on by itself.
         val isRun = order.isShuffled || repeating == Repeat.ALL
-        val part = if (isRun) null else PhoneVideos.nextPart(item, item.list.filterNot { it.isShut }, ::name)
+        val part = if (isRun) null else PhoneVideos.nextPart(item, item.list, ::name)
         // Never an earlier part of the same series.
         val next = part ?: beside(1)?.takeUnless { !isRun && PhoneVideos.isSeries(name(item), name(it)) } ?: return
         upcoming = next
@@ -1108,10 +1111,10 @@ class PlayerActivity : ComponentActivity() {
 
     private fun showQueue() {
         if (!isList) return
-        val list = order.of(item).filterNot { it.isShut }
+        val list = order.of(item)
         choose("Up next", if (order.isShuffled) "Shuffled" else "") { close ->
             list.map { one -> Row(one.video.title, if (one === item) "Playing now" else "", isChosen = one === item, onClick = { close(); if (one !== item) change(one) }) }
-        }.apply { isPrivate = list.any { it.isPrivate } }.reveal(list.indexOf(item))
+        }.reveal(list.indexOf(item))
     }
 
     // The sleep timer
@@ -1289,36 +1292,7 @@ class PlayerActivity : ComponentActivity() {
         if (!::player.isInitialized) return
         hearOnly(false)
         levels.restore()?.let(::tellSound)
-        guard()
-    }
-
-    // The private lock
-
-    /** A saved private video, and the lock closed while Oriel was away: nothing of it shows until its owner is back. */
-    private var isHeld = false
-    private var isPlayOwed = false
-
-    private fun hold(on: Boolean) {
-        isHeld = on
-        view.root.isInvisible = on
-        updateBack()
-    }
-
-    /** Back on the screen. What the lock covers is asked for again, and the list passes over the rest. */
-    private fun guard() {
-        if (upcoming?.isShut == true) stayHere()
         showNeighbours()
-        // In the small window it was never gone from the screen. Its owner is asked when it is made large again.
-        hold(item.isShut && !isInPictureInPictureMode)
-        if (!isHeld) return
-        if (player.playWhenReady) { isPlayOwed = true; player.pause() }
-        PrivateLock.unlock(this, refused = ::finish) {
-            if (isDestroyed) return@unlock
-            hold(false)
-            showNeighbours()
-            if (session == null) session = runCatching { PlaybackService.open(this, player) }.getOrNull()
-            if (isPlayOwed) { isPlayOwed = false; player.play() }
-        }
     }
 
     override fun onPause() {
@@ -1340,11 +1314,7 @@ class PlayerActivity : ComponentActivity() {
         remember()
         // A second decoder is not kept while nobody can slide.
         closeFrames()
-        // Covered already now, so that it is not seen for a moment on the way back.
-        if (item.isShut && !isInPictureInPictureMode) hold(true)
         if (!playsOn) {
-            // Paused and locked, the controls among the notifications would still play its sound.
-            if (item.isShut) closeSession()
             return player.pause()
         }
         // Only the sound is needed now. A picture that nobody sees would empty the battery, and on the internet use data.
@@ -1378,6 +1348,11 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        if (live === this) {
+            live = null
+            // A video that was saved to the phone while it played can let go of its working copy now.
+            if (isFinishing) item.download?.id?.let(Moving::letGo)
+        }
         if (!::player.isInitialized) return
         view.root.removeCallbacks(tick)
         main.removeCallbacks(withdrawOffer)
@@ -1406,7 +1381,7 @@ class PlayerActivity : ComponentActivity() {
         if (!isSmall && lifecycle.currentState == Lifecycle.State.CREATED) return finish()
         applyZoom()
         showControls(!isSmall)
-        if (!isSmall) guard()
+        if (!isSmall) showNeighbours()
     }
 
     // Controls
@@ -2037,7 +2012,6 @@ class PlayerActivity : ComponentActivity() {
     private fun playerSheet(title: String, note: String = ""): Sheet {
         keepControls()
         val sheet = Sheet(this, title, note, isDark = true, isSide = isSideways)
-        sheet.isPrivate = item.isPrivate
         panel = sheet
         // Where one panel leads to the next, the controls stay as they are.
         return sheet.onClose { if (panel?.isOpen != true) { showBars(false); hideSoon() } }
@@ -2378,7 +2352,7 @@ fun playingSource(context: Context, item: PlayerActivity.Item): DataSource.Facto
 
 /** The video as the player is handed it, with the name and the still for the lock screen. What was found in private keeps both to itself. */
 fun mediaItemOf(context: Context, item: PlayerActivity.Item, quality: Int): MediaItem {
-    val name = MediaMetadata.Builder().setTitle(item.video.publicTitle?.takeIf { !item.isPrivate } ?: context.getString(R.string.private_video))
+    val name = MediaMetadata.Builder().setTitle(item.video.title.takeUnless { item.isPrivate } ?: context.getString(R.string.private_video))
         .apply { cover(item)?.let { setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER) } }.build()
     val saved = item.download?.let { it.toMediaItem().withSound(item.video, it.customCacheKey ?: it.uri.toString()) }
     return (saved ?: Downloads.mediaItem(item.video.inQuality(quality))).buildUpon().setMediaMetadata(name).build()

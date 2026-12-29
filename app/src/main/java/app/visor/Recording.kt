@@ -105,7 +105,12 @@ object Recording {
                 val done = CountDownLatch(1)
                 var isSaved = false
                 val type = when (file.extension) { "mp4" -> "video/mp4"; "aac" -> "audio/aac"; else -> "video/mp2t" }
-                Export.keepFile(file, Export.fileName(name, file.extension), type, type.startsWith("audio/"), { isSaved = true }) { done.countDown() }
+                Export.keepFile(file, Export.fileName(name, file.extension), type, { place ->
+                    isSaved = true
+                    val size = file.length()
+                    val saved = Export.nameAt(place, Export.fileName(name, file.extension))
+                    main.post { Memory.keepFiles(listOf(Memory.Kept(saved, place.toString(), size, System.currentTimeMillis())) + Memory.files) }
+                }) { done.countDown() }
                 done.await(1, TimeUnit.HOURS)
                 if (isSaved) saved++ else isAllSaved = false
             }

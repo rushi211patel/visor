@@ -6,9 +6,12 @@
  * section as one or more files side by side (picture, and each sound language).
  */
 #include <errno.h>
+#include <fcntl.h>
 #include <jni.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <libavformat/avformat.h>
 
 #define MAX_INPUTS 16
@@ -27,6 +30,95 @@ typedef struct {
     jmethodID moved;
     int64_t bytes, next;
 } Progress;
+
+/*
+ * A file that Android hands over comes as "/proc/self/fd/N". Opening that path again is refused for files of the phone's folders, so the
+ * descriptor itself is read and written. Each user keeps its own place in it, and the descriptor stays with whoever opened it.
+ */
+typedef struct {
+    int fd;
+    int64_t at;
+} Handed;
+
+static int handed_read(void *opaque, uint8_t *buffer, int size) {
+    Handed *file = opaque;
+    ssize_t count = pread64(file->fd, buffer, size, file->at);
+    if (count < 0) return AVERROR(errno);
+    if (!count) return AVERROR_EOF;
+    file->at += count;
+    return (int) count;
+}
+
+static int handed_write(void *opaque, const uint8_t *buffer, int size) {
+    Handed *file = opaque;
+    for (int done = 0; done < size;) {
+        ssize_t count = pwrite64(file->fd, buffer + done, size - done, file->at);
+        if (count < 0) return AVERROR(errno);
+        done += count;
+        file->at += count;
+    }
+    return size;
+}
+
+static int64_t handed_seek(void *opaque, int64_t offset, int whence) {
+    Handed *file = opaque;
+    struct stat64 about;
+    if (whence == AVSEEK_SIZE || (whence & ~AVSEEK_FORCE) == SEEK_END) {
+        if (fstat64(file->fd, &about) < 0) return AVERROR(errno);
+        if (whence == AVSEEK_SIZE) return about.st_size;
+        offset += about.st_size;
+    } else if ((whence & ~AVSEEK_FORCE) == SEEK_CUR) offset += file->at;
+    return offset < 0 ? AVERROR(EINVAL) : (file->at = offset);
+}
+
+static int descriptor(const char *path) {
+    return strncmp(path, "/proc/self/fd/", 14) ? -1 : atoi(path + 14);
+}
+
+/* Reads or writes [path], whichever way it was handed over. */
+static int open_io(AVIOContext **io, const char *path, int writes) {
+    int fd = descriptor(path);
+    if (fd < 0) return avio_open(io, path, writes ? AVIO_FLAG_WRITE : AVIO_FLAG_READ);
+    if (writes && ftruncate64(fd, 0) < 0) return AVERROR(errno);
+    Handed *file = av_mallocz(sizeof *file);
+    uint8_t *buffer = av_malloc(1 << 16);
+    if (file) file->fd = fd;
+    *io = file && buffer ? avio_alloc_context(buffer, 1 << 16, writes, file, handed_read, writes ? handed_write : NULL, handed_seek) : NULL;
+    if (*io) return 0;
+    av_free(buffer);
+    av_free(file);
+    return AVERROR(ENOMEM);
+}
+
+/* Writes what is still held, and says whether all of it went in. */
+static int close_io(AVIOContext **io, const char *path) {
+    if (!*io) return 0;
+    if (descriptor(path) < 0) return avio_closep(io);
+    if ((*io)->write_flag) avio_flush(*io);
+    int err = (*io)->error;
+    av_free((*io)->opaque);
+    av_freep(&(*io)->buffer);
+    avio_context_free(io);
+    return err;
+}
+
+static int open_input(AVFormatContext **file, const char *path, const AVInputFormat *format) {
+    if (descriptor(path) < 0) return avformat_open_input(file, path, format, NULL);
+    AVIOContext *io = NULL;
+    int err = open_io(&io, path, 0);
+    if (err < 0) return err;
+    if (!(*file = avformat_alloc_context())) { close_io(&io, path); return AVERROR(ENOMEM); }
+    (*file)->pb = io;
+    (*file)->flags |= AVFMT_FLAG_CUSTOM_IO;
+    if ((err = avformat_open_input(file, "", format, NULL)) < 0) close_io(&io, path);
+    return err;
+}
+
+static void close_input(AVFormatContext **file, const char *path) {
+    AVIOContext *io = *file && (*file)->flags & AVFMT_FLAG_CUSTOM_IO ? (*file)->pb : NULL;
+    avformat_close_input(file);
+    if (io) close_io(&io, path);
+}
 
 /* What a section that follows must match, as one track of a file has one description. */
 static int fits(const AVCodecParameters *a, const AVCodecParameters *b) {
@@ -51,10 +143,10 @@ static int tell(Progress *progress, int size) {
 static int check(const char *path, const char *format, const int64_t *written, unsigned tracks) {
     AVFormatContext *file = NULL;
     int64_t found[MAX_INPUTS * MAX_STREAMS] = {0};
-    int err = avformat_open_input(&file, path, av_find_input_format(format), NULL);
+    int err = open_input(&file, path, av_find_input_format(format));
     if (err < 0) return err;
     AVPacket *packet = av_packet_alloc();
-    if (!packet) { avformat_close_input(&file); return AVERROR(ENOMEM); }
+    if (!packet) { close_input(&file, path); return AVERROR(ENOMEM); }
     while ((err = av_read_frame(file, packet)) >= 0) {
         if (packet->stream_index < (int) tracks) found[packet->stream_index]++;
         av_packet_unref(packet);
@@ -62,7 +154,7 @@ static int check(const char *path, const char *format, const int64_t *written, u
     if (err == AVERROR_EOF) err = file->nb_streams == tracks ? 0 : AVERROR_INVALIDDATA;
     for (unsigned s = 0; !err && s < tracks; s++) if (found[s] != written[s]) err = AVERROR_INVALIDDATA;
     av_packet_free(&packet);
-    avformat_close_input(&file);
+    close_input(&file, path);
     return err;
 }
 
@@ -87,8 +179,8 @@ static int remux(const Input *in, int sections, int count, const char *out_path,
         int64_t origin = INT64_MAX, end = 0;
         unsigned made_so_far = 0;
         for (int i = 0; i < count; i++) {
-            avformat_close_input(&input[i]);
-            if ((err = avformat_open_input(&input[i], here[i].path, NULL, NULL)) < 0) goto done;
+            if (section) close_input(&input[i], here[i - count].path);
+            if ((err = open_input(&input[i], here[i].path, NULL)) < 0) goto done;
             if ((err = avformat_find_stream_info(input[i], NULL)) < 0) goto done;
             /* The earliest moment of all files, so that each keeps its distance to the others. */
             if (input[i]->start_time != AV_NOPTS_VALUE && input[i]->start_time < origin) origin = input[i]->start_time;
@@ -120,7 +212,8 @@ static int remux(const Input *in, int sections, int count, const char *out_path,
             if (!tracks) { err = AVERROR_INVALIDDATA; goto done; }
             /* Kinds that MP4 takes only with this said, such as FLAC and DTS. */
             out->strict_std_compliance = FF_COMPLIANCE_EXPERIMENTAL;
-            if ((err = avio_open(&out->pb, out_path, AVIO_FLAG_WRITE)) < 0) goto done;
+            if ((err = open_io(&out->pb, out_path, 1)) < 0) goto done;
+            if (descriptor(out_path) >= 0) out->flags |= AVFMT_FLAG_CUSTOM_IO;
             if ((err = avformat_write_header(out, NULL)) < 0) goto done;
         } else if (made_so_far != tracks) { err = AVERROR_INPUT_CHANGED; goto done; }
 
@@ -168,13 +261,13 @@ static int remux(const Input *in, int sections, int count, const char *out_path,
         before = end;
     }
     if ((err = av_write_trailer(out)) < 0) goto done;
-    if ((err = avio_closep(&out->pb)) < 0) goto done;
+    if ((err = close_io(&out->pb, out_path)) < 0) goto done;
     err = check(out_path, format, written, tracks);
 
 done:
-    for (int i = 0; i < count; i++) { av_packet_free(&next[i]); avformat_close_input(&input[i]); }
+        for (int i = 0; i < count; i++) { av_packet_free(&next[i]); close_input(&input[i], in[i].path); }
     if (out) {
-        avio_closep(&out->pb);
+        close_io(&out->pb, out_path);
         avformat_free_context(out);
     }
     return err < 0 ? err : 0;

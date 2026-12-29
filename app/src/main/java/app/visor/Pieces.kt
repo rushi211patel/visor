@@ -2,6 +2,7 @@ package app.visor
 
 import android.net.Uri
 import androidx.media3.common.C
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.StreamKey
 import androidx.media3.common.util.UriUtil
 import androidx.media3.datasource.DataSource
@@ -188,8 +189,11 @@ object Pieces {
                 fun join(out: OutputStream) {
                     val index = representation.index
                     if (index == null) {
-                        // One file that holds its own list of pieces.
-                        reader.copy(DataSpec.Builder().setUri(base).setKey(representation.cacheKey ?: base).build(), out)
+                        // One file that holds its own list of pieces. Its length is that of what was saved: without it, reading
+                        // goes on past the end and asks the website for more.
+                        val key = representation.cacheKey ?: base
+                        val saved = Downloads.savedLength(key) ?: throw Unfit("a part of a file is missing")
+                        reader.copy(DataSpec.Builder().setUri(base).setKey(key).setLength(saved).build(), out)
                         return
                     }
                     representation.initializationUri?.let { copy(it, out) }
@@ -199,9 +203,23 @@ object Pieces {
                 }
                 if (set.type == C.TRACK_TYPE_TEXT) {
                     val type = representation.format.sampleMimeType ?: representation.format.containerMimeType
-                    val ending = when (type) { "text/vtt" -> "vtt"; "application/ttml+xml" -> "ttml"; else -> null }
-                    if (ending == null || representation.index != null) isLeftOut = true
-                    else written += Words(language, ending, listOf(ByteArrayOutputStream().also(::join).toString("UTF-8")))
+                    // Words may be cut into as many pieces as the picture.
+                    val count = representation.index?.getSegmentCount(manifest.getPeriodDurationUs(period)) ?: 1L
+                    fun whole() = ByteArrayOutputStream().also(::join).toByteArray()
+                    when {
+                        type == MimeTypes.APPLICATION_MP4VTT -> {
+                            val start = manifest.getPeriod(period).startMs * 1000
+                            val length = manifest.getPeriodDurationUs(period)
+                            val text = Mp4Words.vtt(whole(), start - representation.presentationTimeOffsetUs, if (length == C.TIME_UNSET) 0 else start + length)
+                            if (text == null) isLeftOut = true else written += Words(language, "vtt", listOf(text))
+                        }
+                        type == MimeTypes.TEXT_VTT && count > 1 -> written += Words(language, "vtt", representation.index!!.let { index ->
+                            (index.firstSegmentNum until index.firstSegmentNum + count).map { number -> ByteArrayOutputStream().also { copy(index.getSegmentUrl(number), it) }.toString("UTF-8") }
+                        })
+                        type == MimeTypes.TEXT_VTT -> written += Words(language, "vtt", listOf(whole().decodeToString()))
+                        type == MimeTypes.APPLICATION_TTML && count == 1L -> written += Words(language, "ttml", listOf(whole().decodeToString()))
+                        else -> isLeftOut = true
+                    }
                 } else {
                     val file = File(folder, "$period-${sources.size}")
                     file.outputStream().buffered().use(::join)

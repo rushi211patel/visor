@@ -91,7 +91,6 @@ class BrowserActivity : ComponentActivity() {
 
     private lateinit var view: BrowserBinding
     private lateinit var home: Home
-    private lateinit var saved: Saved
     private lateinit var videos: Videos
     private lateinit var openTabs: TabsScreen
     private lateinit var history: History
@@ -101,6 +100,7 @@ class BrowserActivity : ComponentActivity() {
     private val pageLoading by lazy { PageLoading(view.loading) }
     private lateinit var controls: PageControls
     private val hideMessage: Runnable = Runnable { notices.expire() }
+    private var messageStays = 0L
     /** What was announced and not taken back happens when its message goes. */
     private val notices: Notices by lazy { Notices(::showNotice) { view.root.removeCallbacks(hideMessage); view.message.isVisible = false } }
     private val counts by lazy { List(2) { TabCount(this) } }
@@ -112,7 +112,7 @@ class BrowserActivity : ComponentActivity() {
     private val allowedWindows = mutableSetOf<String>()
     private val tab get() = Tabs.current
     private val isTyping get() = view.address.hasFocus()
-    private val settings by lazy { Settings(this, { qualityName(Memory.downloadHeight) }, ::chooseQuality, ::chooseTextSize, ::chooseBackup, { if (view.home.root.isVisible) fillHome() }) }
+    private val settings by lazy { Settings(this, ::chooseTextSize, ::chooseBackup, { if (view.home.root.isVisible) fillHome() }) }
     private val saveBackup = registerForActivityResult(ActivityResultContracts.CreateDocument(Backup.TYPE)) { it?.let(::writeBackup) }
     private val pickBackup = registerForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(::readBackup) }
 
@@ -138,18 +138,14 @@ class BrowserActivity : ComponentActivity() {
         prompts = Prompts(this)
         home = Home(view.home, homeActions)
         history = History(this, historyActions)
-        saved = Saved(view.videos.saved, this, { tell(it) }, ::offerUndo)
-        saved.copied = ::tellSaved
-        saved.openPage = { url, isPrivate -> load(homeTab(isPrivate), url) }
-        videos = Videos(view.videos, view.pickedRow, this, saved) { tell(it) }
+        videos = Videos(view.videos, view.pickedRow, this) { tell(it) }
         videos.onPicking = ::layBar
-        videos.findVideo = { goHome() }
         SiteIcons.keepOnly(Memory.sites)
         SiteIcons.onChange = { if (!isDestroyed) refresh() }
         openTabs = TabsScreen(view.openTabs, view.tabsEmpty, tabActions)
         view.typingEmpty.copied.setOnClickListener { pasteLink() }
         view.typingEmpty.root.stayAtEnd()
-        protection = Protection(view.protection, ::offerReload, ::allowAds, history::chooseClear, ::switchPrivate, ::showBlockerSettings, ::showAccess, ::switchLock)
+        protection = Protection(view.protection, ::offerReload, ::allowAds, ::switchPrivate, ::showBlockerSettings, ::showAccess)
         suggestions = view.suggestions.showRows(fromBottom = true, asCards = true)
         connectButtons()
         placeBar()
@@ -207,8 +203,7 @@ class BrowserActivity : ComponentActivity() {
             intent.action = Intent.ACTION_MAIN
             stopTyping()
             if (wish != SHOW_SAVED) return goHome(wish == PRIVATE_TAB || Memory.has(Memory.Rule.PRIVATE))
-            Videos.isPhone = false
-            return go(Screen.VIDEOS)
+            return openFiles()
         }
         val text = if (intent.action == Intent.ACTION_SEND) intent.getStringExtra(Intent.EXTRA_TEXT) else intent.dataString
         val link = Regex("""https?://\S+""").find(text.orEmpty())?.value ?: return
@@ -288,6 +283,7 @@ class BrowserActivity : ComponentActivity() {
         navVideos.setOnClickListener { go(Screen.VIDEOS) }
         back.setOnLongClickListener { showWay(); true }
         connectPlace()
+        view.message.swipeAway(held = { view.root.removeCallbacks(hideMessage) }, left = { view.root.postDelayed(hideMessage, messageStays) }, gone = notices::expire)
         findText.doAfterTextChanged { if (isFinding) findInPage(it.toString()) }
         findText.setOnEditorActionListener { _, _, _ -> findAgain(isBack = false); true }
         findUp.setOnClickListener { findAgain(isBack = true) }
@@ -305,7 +301,7 @@ class BrowserActivity : ComponentActivity() {
     private fun padLists() = view.run {
         val top = if (listening.root.isVisible) listening.root.top else if (tabsRow.isVisible) tabsRow.top else if (pickedRow.root.isVisible) pickedRow.root.top else bar.top
         val space = stack.height - top + (14 * resources.displayMetrics.density).toInt()
-        listOf(home.root, openTabs, tabsEmpty.root, videos.saved, videos.savedEmpty.root, videos.phone, videos.ask, protection.root, suggestions, typingEmpty.root).forEach { list -> if (list.paddingBottom != space) list.post { list.updatePadding(bottom = space) } }
+        listOf(home.root, openTabs, tabsEmpty.root, videos.phone, videos.ask, protection.root, suggestions, typingEmpty.root).forEach { list -> if (list.paddingBottom != space) list.post { list.updatePadding(bottom = space) } }
     }
 
     /** On a wide screen the bar stays as wide as two thumbs reach. */
@@ -667,7 +663,8 @@ class BrowserActivity : ComponentActivity() {
                 tab.progress = 100
                 // It opened, so a later failure must not lead to the page without encryption.
                 if (success) tab.guessed = null
-                if (success && !tab.isPrivate) Memory.visited(tab.url, tab.title)
+                // The list of open tabs is kept up as well: an update closes Oriel while it is in front, with no time to write it down.
+                if (success && !tab.isPrivate) { Memory.visited(tab.url, tab.title); Tabs.remember() }
                 changed(tab)
                 // For the screen with all tabs, once the page has drawn itself.
                 if (tab === this@BrowserActivity.tab) view.root.postDelayed({ if (tab === this@BrowserActivity.tab && tab.progress == 100) takePicture { } }, 1200)
@@ -809,7 +806,7 @@ class BrowserActivity : ComponentActivity() {
         }
         val host = Uri.parse(url).host.orEmpty().removePrefix("www.").replace(Regex("[^A-Za-z0-9.:-]"), "")
         val (title, detail) = when {
-            error.code == WebRequestError.ERROR_OFFLINE -> "You are offline" to "Check your connection, then try again. Your saved videos still play."
+            error.code == WebRequestError.ERROR_OFFLINE -> "You are offline" to "Check your connection, then try again. Your downloaded videos still play."
             error.code == WebRequestError.ERROR_UNKNOWN_HOST -> "$host was not found" to "Check the address for a typing mistake. Your internet provider may also block this website."
             error.category == WebRequestError.ERROR_CATEGORY_SAFEBROWSING -> "$host is reported as dangerous" to "This website may try to steal passwords or install harmful software."
             error.code == WebRequestError.ERROR_SECURITY_SSL -> "No secure connection to $host" to "An encrypted connection could not be made, so nothing was sent. If you know that the website has none, type http:// in front of its address."
@@ -879,7 +876,7 @@ class BrowserActivity : ComponentActivity() {
         if (screen == Screen.TABS) fillTabs() else view.tabsEmpty.root.isVisible = false
         if (!isTyping) view.typingEmpty.root.isVisible = false
         // The list of open apps shows a picture of each. Private pages and their names stay out of it.
-        val canBeSeen = !tab.isPrivate && (screen != Screen.TABS || Tabs.all.none { it.isPrivate }) && !(screen == Screen.VIDEOS && PrivateLock.isOn)
+        val canBeSeen = !tab.isPrivate && (screen != Screen.TABS || Tabs.all.none { it.isPrivate })
         if (canBeSeen != isInRecents) { isInRecents = canBeSeen; keepOutOfRecents(!canBeSeen) }
         if (screen == Screen.PROTECTION) protection.show(Engine.shield, tab.host, blocked, isAllowed, isUnprotected)
 
@@ -1020,7 +1017,7 @@ class BrowserActivity : ComponentActivity() {
         isActivated = isKept
         setImageResource(if (isKept) R.drawable.ic_later_on else R.drawable.ic_later)
         imageTintList = ColorStateList.valueOf(context.getColor(if (isKept) R.color.white else R.color.on_accent))
-        contentDescription = context.getString(if (isKept) R.string.later_remove else R.string.later_add)
+        contentDescription = context.getString(if (isKept) R.string.later_remove else R.string.later_title)
         tooltipText = contentDescription
     }
 
@@ -1105,9 +1102,9 @@ class BrowserActivity : ComponentActivity() {
         // A film of a website keeps its place by itself, beside those of the other videos of that page.
         if (!startsOver && (film.isSaved || film.isOnPhone) && Memory.position(film.key) == 0L && film.position > 0) Memory.setPosition(film.key, film.position)
         when {
-            download != null -> saved.play(download, continues = true, startsOver = startsOver)
+            download != null -> PlayerActivity.open(this, PlayerActivity.Item(Downloads.video(download.request), download.request).apply { continues = true; this.startsOver = startsOver })
             known != null -> PlayerActivity.open(this, known.apply { continues = true; this.startsOver = startsOver })
-            film.isOnPhone -> PlayerActivity.open(this, PlayerActivity.Item(Video(film.key, ON_PHONE, title = film.title), null).apply { continues = true; this.startsOver = startsOver })
+            film.isOnPhone -> PlayerActivity.open(this, PlayerActivity.Item(Video(film.key, ON_PHONE, title = film.title, subtitles = Memory.beside(film.key)), null).apply { continues = true; this.startsOver = startsOver })
             film.isSaved -> { Memory.forgetFilm(film.key); refresh() }
             else -> { openInNewTab(film.key); tell("Opening its page. Play appears as soon as the video is ready.") }
         }
@@ -1260,10 +1257,12 @@ class BrowserActivity : ComponentActivity() {
         view.messageAction.text = action
         view.messageAction.isVisible = action.isNotEmpty()
         view.messageAction.setOnClickListener { notices.take() }
+        view.message.settle()
         view.message.isVisible = true
         // Whoever needs more time to read or to reach the button has set that in Android.
-        val time = getSystemService(AccessibilityManager::class.java).getRecommendedTimeoutMillis(if (action.isEmpty()) 4000 else 7000, AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS)
-        view.root.postDelayed(hideMessage, time.toLong())
+        val time = getSystemService(AccessibilityManager::class.java).getRecommendedTimeoutMillis(messageTime(notice), AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS)
+        messageStays = time.toLong()
+        view.root.postDelayed(hideMessage, messageStays)
     }
 
     private fun offerUndo(text: String, undo: () -> Unit, otherwise: () -> Unit = {}) = notices.say(Notice(text, "Undo", isUndo = true, otherwise = otherwise, onAction = undo))
@@ -1336,7 +1335,7 @@ class BrowserActivity : ComponentActivity() {
         if (Downloads.isHeld(video, wish.heightForSaving)) start(false) else askAboutData(this, video.sizeIn(wish.heightForSaving), save = ::start)
     }
 
-    private fun showSavedList() { videos.reveal(); go(Screen.VIDEOS) }
+    private fun showSavedList() = openFiles()
 
     /** Starts recording a live stream, or stops the recording of it. */
     private fun switchRecording(video: Video) {
@@ -1385,11 +1384,19 @@ class BrowserActivity : ComponentActivity() {
         }
     }
 
-    private var filesSheet: Sheet? = null
+    private var filesSheet: FilesSheet? = null
+    private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        if (tree == null) return@registerForActivityResult
+        // Without this, the folder could not be written to after the phone was restarted.
+        val isKept = runCatching { contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }.isSuccess
+        if (!isKept) return@registerForActivityResult tell("Oriel can't write to that folder. Pick another.")
+        Memory.saveFolder = tree.toString()
+        filesSheet?.refresh()
+    }
 
     private fun openFiles() {
-        filesSheet?.close()
-        filesSheet = showFiles(this, tab.isPrivate, ::showSavedList) { tell(it) }
+        filesSheet?.sheet?.close()
+        filesSheet = showFiles(this, { url -> load(homeTab(false), url) }, { pickFolder.launch(null) }) { tell(it) }
     }
 
     /** Saves a file that a website handed over, and then offers to open it. */
@@ -1499,7 +1506,6 @@ class BrowserActivity : ComponentActivity() {
         val address = if (tab.url.startsWith("http://")) "http://${tab.host}" else tab.host.removePrefix("www.")
         val sheet = Sheet(this, if (isPage) tab.name else "More", if (isPage) listOfNotNull(address, Services.note(tab.host) ?: videoNote()).filter { it.isNotEmpty() }.joinToString("\n") else "")
         fun choose(action: () -> Unit) = { sheet.close(); action() }
-        val textSize = Row("Website text size", "${Memory.textSize}%", R.drawable.ic_text, onClick = choose(::chooseTextSize))
         val pages = Row("History", icon = R.drawable.ic_clock, onClick = choose(history::show))
         val bookmarks = Row("Bookmarks", "Pages you kept", R.drawable.ic_star, onClick = choose(::showBookmarks))
         if (isPage) {
@@ -1507,7 +1513,7 @@ class BrowserActivity : ComponentActivity() {
             sheet.setTools(
                 Sheet.Tool("Forward", R.drawable.ic_forward, isOn = tab.canGoForward) { tab.session.goForward() },
                 if (tab.progress < 100) Sheet.Tool("Stop", R.drawable.ic_close) { tab.session.stop() } else Sheet.Tool("Reload", R.drawable.ic_reload) { tab.prepare(tab.url); tab.session.reload() },
-                Sheet.Tool(if (kept == null) "Add to Home" else "On Home", if (kept == null) R.drawable.ic_add else R.drawable.ic_check) {
+                Sheet.Tool(if (kept == null) "Add site" else "On Home", if (kept == null) R.drawable.ic_add else R.drawable.ic_check) {
                     if (kept != null) return@Tool removeSite(kept)
                     val sites = Memory.sites
                     keepSites(sites + Memory.Visit(tab.url, Home.siteName(tab.url)))
@@ -1529,15 +1535,12 @@ class BrowserActivity : ComponentActivity() {
                 Row("New tab", "Start fresh", R.drawable.ic_add, onClick = choose { goHome(false) }),
                 Row("Private tab", "Keeps no history", R.drawable.ic_private, onClick = choose { goHome(true) }),
             )),
-            // What was saved, then where one has been. Each keeps its place, whatever is going on.
-            Row("saved", kind = Row.Kind.PAIR, pair = listOf(
-                Row("Videos", "Saved and on phone", R.drawable.ic_film, onClick = choose { go(Screen.VIDEOS) }),
-                Row("Downloads", "Files from websites", R.drawable.ic_download, onClick = choose(::openFiles)),
-            )),
+            // Where one has been, what was downloaded, and what was kept. Each keeps its place, whatever is going on.
             Row("places", kind = Row.Kind.PAIR, pair = listOf(
                 Row("History", "Pages you visited", R.drawable.ic_clock, onClick = choose(history::show)),
-                Row("Bookmarks", "Pages you kept", R.drawable.ic_star, onClick = choose(::showBookmarks)),
+                Row("Downloads", "Videos and files", R.drawable.ic_download, onClick = choose(::openFiles)),
             )),
+            Row("Bookmarks", "Pages you kept", R.drawable.ic_star, onClick = choose(::showBookmarks)),
         )
         fun fill() { sheet.show(if (isPage) tiles + listOfNotNull(
             if (Engine.shield != Engine.Shield.ON) null
@@ -1566,20 +1569,18 @@ class BrowserActivity : ComponentActivity() {
             else Row(getString(R.string.look_harder), "No video found here yet. Try what may bring it out", R.drawable.ic_search, onClick = choose(::lookHarder)),
             if (!tab.url.startsWith("http")) null
             else Row("This site does not work?", if (tab.isUnprotected) "Tracking protection is off here" else "Switch off what may break it, for this site only", R.drawable.ic_shield_off, onClick = choose(::helpWithSite)),
-            Row("Home", "Where you search", R.drawable.ic_home, onClick = choose(::goHome)),
             // Also by holding Back, which nothing on the screen says.
             if ((tab.state?.size ?: 0) < 2) null else Row("Pages in this tab", "Go back several pages at once", R.drawable.ic_back, onClick = choose(::showWay)),
-            textSize,
-            Row("Settings", "Theme, playback, saving and text size", R.drawable.ic_settings, onClick = choose(settings::show)),
+            Row("Settings", "Theme, playback and text size", R.drawable.ic_settings, onClick = choose(settings::show)),
         ) else listOfNotNull(
             Updates.next?.let { Row("Update to Oriel ${it.name}", readableSize(it.toGet), R.drawable.ic_download, onClick = choose { showUpdate(it) }) },
             pages,
             bookmarks,
-            Row("Downloads", "Files from websites", R.drawable.ic_download, onClick = choose(::openFiles)),
+            Row("Downloads", "Videos and files", R.drawable.ic_download, onClick = choose(::openFiles)),
             Row("Clear history", icon = R.drawable.ic_delete, onClick = choose(history::chooseClear)),
             Row("Protection", "Ads, trackers, pop-ups and private tabs", R.drawable.ic_shield, onClick = choose { go(Screen.PROTECTION) }),
             Row("Your websites", "Change what is on the start screen", R.drawable.ic_globe, onClick = choose(::addSite)),
-            Row("Settings", "Theme, playback, saving and text size", R.drawable.ic_settings, onClick = choose(settings::show)),
+            Row("Settings", "Theme, playback and text size", R.drawable.ic_settings, onClick = choose(settings::show)),
             if (Updates.isPossible && Updates.next == null) Row("Check for updates", "This is Oriel ${BuildConfig.VERSION_NAME}", R.drawable.ic_reload, onClick = choose(::checkForUpdate)) else null,
         )) }
         fill()
@@ -1613,7 +1614,7 @@ class BrowserActivity : ComponentActivity() {
     // Backup
 
     private fun chooseBackup() {
-        val sheet = Sheet(this, "Back up and restore", "Bookmarks, history, websites, open tabs, watch later and settings, in one file. Nothing of private tabs or private videos is in it, and saved videos stay on this phone.")
+        val sheet = Sheet(this, "Back up and restore", "Bookmarks, history, websites, open tabs, watch later and settings, in one file. Nothing of private tabs is in it, and your videos and files are not.")
         sheet.show(listOf(
             Row("Export", "Writes the file where you choose. Anyone who has it can read your history.", R.drawable.ic_share, onClick = {
                 sheet.close()
@@ -1629,9 +1630,7 @@ class BrowserActivity : ComponentActivity() {
 
     private fun writeBackup(place: Uri) {
         Tabs.remember()
-        val saved = Downloads.whole() ?: return tell("Your saved videos could not be read, so no backup was made. Try again.")
-        val hidden = saved.filter { Downloads.video(it.request).isPrivate }.map { it.request.id }.toSet()
-        val text = Backup.write(hidden)
+        val text = Backup.write()
         kotlin.concurrent.thread {
             val isDone = runCatching { contentResolver.openOutputStream(place, "wt")!!.use { it.write(text.toByteArray()) } }.isSuccess
             runOnUiThread { if (!isDestroyed) tell(if (isDone) "Backup saved" else "The file could not be written.") }
@@ -1672,8 +1671,6 @@ class BrowserActivity : ComponentActivity() {
         Tabs.remember()
         SiteIcons.gather()
         Downloads.followNetwork()
-        Downloads.parallelChanged()
-        Downloads.chargingChanged()
         Engine.applyRules()
         Engine.applyTextSize()
         tell("Restored")
@@ -1728,7 +1725,7 @@ class BrowserActivity : ComponentActivity() {
                 is Extractor.Answer.Film -> { asked.isFoundSmall = false; asked.harder = null; Found.offer(asked.number, page, answer.video) }
                 is Extractor.Answer.Several -> if (asked === tab) showList(answer)
                 // A newer yt-dlp often helps, except where the video is protected.
-                is Extractor.Answer.Problem -> if (asked === tab) tell(answer.text, if ("protected" in answer.text) "" else "Update yt-dlp") { tell("Looking for a newer yt-dlp…"); Extractor.update { if (!isDestroyed) tell(it) } }
+                is Extractor.Answer.Problem -> if (asked === tab) tell(answer.text, if ("protected" in answer.text) "" else "Update video finder") { tell("Looking for a newer video finder…"); Extractor.update { if (!isDestroyed) tell(it) } }
             }
             showFound(isMoving = true)
         }
@@ -1757,7 +1754,7 @@ class BrowserActivity : ComponentActivity() {
             }
             fun next(index: Int) {
                 if (isDestroyed) return
-                val entry = entries.getOrNull(index) ?: return end("$saving of ${entries.size} videos are on your saved list.")
+                val entry = entries.getOrNull(index) ?: return end("$saving of ${entries.size} videos are in Downloads.")
                 listProgress = "Video ${index + 1} of ${entries.size}"
                 showFound()
                 listJob = Extractor.ask(entry.page, null, GeckoSession.getDefaultUserAgent()) { answer ->
@@ -1785,7 +1782,7 @@ class BrowserActivity : ComponentActivity() {
     /** The videos of a playlist: each opens its page, where it can be got. */
     private fun showList(list: Extractor.Answer.Several) {
         val sheet = Sheet(this, list.title.ifBlank { "Playlist" }, "${list.entries.size} videos. Tap one to open it.")
-        val all = Row("Save all ${list.entries.size}", "One after the other, in your quality for saving", R.drawable.ic_download, onClick = { sheet.close(); saveList(list.entries) })
+        val all = Row("Save all ${list.entries.size}", "One after the other, in original quality", R.drawable.ic_download, onClick = { sheet.close(); saveList(list.entries) })
         sheet.show(listOf(all) + list.entries.map { entry ->
             Row(entry.title.ifBlank { entry.page }, if (entry.duration > 0) readableLength(entry.duration) else "", R.drawable.ic_film, onClick = { sheet.close(); load(tab, entry.page) })
         })
@@ -1866,13 +1863,6 @@ class BrowserActivity : ComponentActivity() {
 
     private fun qualityName(height: Int) = if (height == ORIGINAL) "Original" else "Up to ${height}p"
 
-    private fun chooseQuality(done: () -> Unit = {}) {
-        val sheet = Sheet(this, "Quality for saving", "Used when you tap Save. Original keeps the full picture and sound. The others save space and data.").onClose(done)
-        sheet.show(listOf(ORIGINAL, 1080, 720, 480).map { height ->
-            Row(qualityName(height), isChosen = height == Memory.downloadHeight, onClick = { Memory.downloadHeight = height; sheet.close() })
-        })
-    }
-
     private fun clearEverything() {
         notices.leave()
         Memory.clear()
@@ -1940,20 +1930,6 @@ class BrowserActivity : ComponentActivity() {
         tell(if (isOn) "New tabs are private now. They keep no history, cookies or sign-ins." else "New tabs keep your history and sign-ins again.")
     }
 
-    /** Switching the lock on or off takes the fingerprint or the screen lock, or it would protect nothing. */
-    private fun switchLock(on: Boolean) {
-        // The switch stays where it was until Android has answered.
-        refresh()
-        fun set() {
-            Memory.locksPrivate = on
-            PrivateLock.lock()
-            refresh()
-            tell(if (on) "Private videos are locked now" else "Private videos are no longer locked")
-        }
-        if (!PrivateLock.canAsk(this)) return if (on) tell("Set a screen lock on your phone first.", "Settings") { runCatching { startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) } } else set()
-        PrivateLock.ask(this, if (on) getString(R.string.rule_lock) else "Stop locking private videos") { isOwner -> if (isOwner && !isDestroyed) set() }
-    }
-
     private fun showAccess() {
         val sheet = Sheet(this, "What Oriel can see", Privacy.closed())
         sheet.show(listOfNotNull(
@@ -1963,7 +1939,6 @@ class BrowserActivity : ComponentActivity() {
                 if (checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED) "Yes, for addresses like your router's that you open" else "No. Oriel asks when you open an address at home.", R.drawable.ic_globe),
             Row("Notifications", "Only to show how saving goes, and new versions of Oriel", R.drawable.ic_download),
             Row("Its own updates", "Android checks that each one comes from the same maker", R.drawable.ic_reload),
-            if (!Memory.locksPrivate) null else Row("Fingerprint or screen lock", "Only to unlock private videos. Android tells Oriel yes or no.", R.drawable.ic_fingerprint),
             Row("Check it in Android's settings", icon = R.drawable.ic_settings, onClick = { sheet.close(); showAppSettings() }),
         ))
     }

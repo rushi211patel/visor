@@ -25,7 +25,7 @@ data class Clip(val uri: Uri, val title: String, val folder: String, val length:
     /** Where it lies, such as "Movies/Trips/". */ val path: String = "",
     /** Taller than wide, as it is shown. */ val isTall: Boolean = false) {
     val key get() = uri.toString()
-    fun toVideo() = Video(key, ON_PHONE, type, size, title)
+    fun toVideo() = Video(key, ON_PHONE, type, size, title, subtitles = Memory.beside(key))
     fun describe() = listOfNotNull(if (height > 0) "${height}p" else null, if (size > 0) readableSize(size) else null, folder.ifEmpty { null }).joinToString(" · ")
 }
 
@@ -33,6 +33,22 @@ data class Clip(val uri: Uri, val title: String, val folder: String, val length:
 object PhoneVideos {
     /** With [SOME], the user picked single videos in Android's own question. */
     enum class Access { NONE, SOME, ALL }
+    /** Where a video lies, as far as the list is told apart by it. */
+    enum class Place(val title: String) { CAMERA("Camera"), ORIEL("Oriel"), DOWNLOAD("Download"), OTHER("Other") }
+
+    /** [path] is such as "Movies/Trips/". Oriel's own are those of its folder, also of earlier names, and of the folder that was chosen. */
+    fun placeOf(path: String, chosen: String? = Memory.saveFolder?.let { Folder.name }): Place {
+        val folders = path.lowercase(Locale.ROOT).trim('/')
+        fun isIn(of: String) = folders == of || folders.startsWith("$of/")
+        return when {
+            folders.split('/').any { it == "oriel" || it == "visor" } || chosen != null && isIn(chosen.lowercase(Locale.ROOT)) -> Place.ORIEL
+            // Screen recordings lie beside the camera's on some phones.
+            isIn("dcim") && "screen" !in folders -> Place.CAMERA
+            isIn("download") -> Place.DOWNLOAD
+            else -> Place.OTHER
+        }
+    }
+
     enum class Order(val title: String) { NEWEST("Newest first"), NAME("Name"), LONGEST("Longest first"), LARGEST("Largest first") }
 
     private val worker = Executors.newSingleThreadExecutor()
@@ -145,11 +161,8 @@ object PhoneVideos {
     /** The file's name without its ending, letter for letter, as the Rename box and other apps show it. */
     fun title(name: String) = name.replace(Regex("""\.\w{2,4}$"""), "").trim().ifEmpty { "Video" }
 
-    /** The folders with the most videos first. */
-    fun folders(clips: List<Clip>): List<String> = clips.filter { it.folder.isNotEmpty() }.groupingBy { it.folder }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
-
-    fun pick(clips: List<Clip>, folder: String?, typed: String, order: Order): List<Clip> {
-        val found = clips.filter { (folder == null || it.folder == folder) && (typed.isBlank() || it.title.contains(typed.trim(), true)) }
+    fun pick(clips: List<Clip>, place: Place?, typed: String, order: Order): List<Clip> {
+        val found = clips.filter { (place == null || placeOf(it.path) == place) && (typed.isBlank() || it.title.contains(typed.trim(), true)) }
         return when (order) {
             Order.NEWEST -> found.sortedByDescending { it.added }
             // Worked out once for each, not at every comparison.

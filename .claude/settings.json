@@ -1,0 +1,30 @@
+{
+  "permissions": {
+    "ask": [
+      "Bash(git commit:*)",
+      "Bash(git push:*)",
+      "Bash(git tag:*)",
+      "Bash(gh release:*)",
+      "PowerShell(git commit:*)",
+      "PowerShell(git push:*)",
+      "PowerShell(git tag:*)",
+      "PowerShell(gh release:*)"
+    ],
+    "deny": [
+      "Read(//e/Android/user/*.jks)",
+      "Read(//e/Android/user/*.password)",
+      "Read(//e/Android/user/*.keystore)",
+      "Read(**/*.jks)",
+      "Read(**/*.password)",
+      "Read(**/*.keystore)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell|Read|Grep|Glob",
+        "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard.mjs\"", "timeout": 20 }]
+      }
+    ]
+  }
+}

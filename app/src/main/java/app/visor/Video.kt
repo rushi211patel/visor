@@ -75,8 +75,6 @@ data class Video(
     val host get() = Uri.parse(url).host.orEmpty()
     /** The last part of the address, without what follows the question mark. */
     val fileName get() = url.toUri().lastPathSegment.orEmpty()
-    /** The name for places that others can see, such as notifications. */
-    val publicTitle get() = if (isPrivate) null else title
     /** All qualities to choose from, from high to low. */
     val offered: List<Int> get() = versions.map { it.height }.ifEmpty { heights }
 

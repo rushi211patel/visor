@@ -165,7 +165,7 @@ object Listening {
         val item = now.item
         fun name(of: PlayerActivity.Item) = of.file ?: of.video.title
         val isRun = kept.order.isShuffled || kept.repeating == Repeat.ALL
-        val part = if (isRun) null else PhoneVideos.nextPart(item, item.list.filterNot { it.isShut }, ::name)
+        val part = if (isRun) null else PhoneVideos.nextPart(item, item.list, ::name)
         val next = (part ?: kept.order.beside(item, 1, kept.repeating == Repeat.ALL).takeIf { isRun })?.takeUnless { it.isPrivate || kept.stopsAtEnd }
             // What has ended has no place to go back to.
             ?: return stop(keepsPlace = false)

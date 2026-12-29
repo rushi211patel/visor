@@ -28,7 +28,7 @@ class PlayOrder {
         for (far in 1 until list.size) {
             val at = from + step * far
             val next = if (wraps) list[at.mod(list.size)] else list.getOrNull(at) ?: return null
-            if (!next.isShut) return next
+            return next
         }
         return null
     }

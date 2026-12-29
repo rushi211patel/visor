@@ -16,7 +16,7 @@ A live stream can be recorded. Where a website has subtitles in files of their o
 
 Scrolling down folds the orange card into a small button. Tap that to open it again.
 
-The large card on the start screen continues the film watched last, and "Continue watching" has up to nine more. The cross removes one, and "Clear" removes all of them, with the one at the top. Undo brings them back. With nothing to continue, a card in its place leads into the search. The shield beside the question opens Protection, and turns orange when protection is off. "Add site" puts a website on the start screen. Hold one there and drag it to another place. Let go without moving it to rename it or change its address. Before anything is typed or visited, the open address field offers these websites and the link that was copied. Settings, under "Home screen", leaves out any of the four parts: Continue watching, Watch later, the websites and Visited lately. Holding a film there also offers "Start over".
+The large card on the start screen continues the film watched last, and "Continue watching" has up to nine more. The cross removes one, and "Clear" removes all of them, with the one at the top. Undo brings them back. The shield beside the question opens Protection, and turns orange when protection is off. "Add site" puts a website on the start screen. Hold one there and drag it to another place. Let go without moving it to rename it or change its address. Before anything is typed or visited, the open address field offers these websites and the link that was copied. Settings, under "Home screen", leaves out any of the four parts: Continue watching, Watch later, the websites and Visited lately. Holding a film there also offers "Start over".
 
 ### Watch later
 
@@ -45,15 +45,15 @@ The "Bookmark" switch under More keeps the page. "Bookmarks" under More lists th
 
 ### Videos
 
-Both buttons show how many videos they have. Hold a video to pick several, or tick "All". The button at the bottom says how many it will delete, and those on the phone can also be shared. The three dots have "Details": length, size, quality, format and where it is from. From Android 11, a video on the phone can also be renamed there: Android asks once, the file itself gets the new name, and other apps show it too.
+"Your videos" shows every video on the phone, what Oriel saved and what was there before, in one list. The chips at the top narrow it to a folder: Camera, Oriel, Download or Other. Android asks before it shows Oriel the videos of other apps. Hold a video to pick several, or tick "All". The button at the bottom says how many it will delete, and they can also be shared. The three dots share it, make it a favourite or add it to a playlist, and rename, move or copy it to a folder, save only its sound, show its details or delete it.
 
-"Saved" has the videos from websites. They play without internet and keep every audio language that was chosen. Their three dots have "Copy to phone", which puts one in the gallery, and "Delete". A copy runs in the background, with its progress in a notification, where it can be cancelled. A stream with several sound languages can be copied with all of them in one file, and subtitle files are put beside it where the phone allows. Until the first one is saved, the screen shows how a video gets there, with a button to find one. A video with a copy in the gallery goes at once, with Undo. Before one that is only in Oriel goes, it asks, and offers to copy it first.
+Saved videos are ordinary files in Download/Oriel, or in a folder chosen under Downloads. They play without internet, other apps find them, and they stay when Oriel is removed. They are written as the website has them, without converting: the same picture and sound, every chosen language, and subtitle files beside them where the phone allows.
 
 On mobile data, Oriel asks before it saves a video over 50 MB: now, or once there is Wi-Fi. What began on Wi-Fi waits too when the phone moves to mobile data. A switch in Settings turns the question off.
 
-Unfinished saving goes on by itself after the phone was restarted, when there is a connection. Settings has how many videos are saved at once, a speed limit, and saving only while charging. The notification can pause everything.
+Unfinished saving goes on by itself after the phone was restarted, when there is a connection. The notification can pause everything.
 
-Files that websites hand over (documents, archives and such) download in the background too, with a notification, Pause and Cancel. One that stops partway, also because Oriel was closed, can be resumed where the website allows it. "Downloads", always in the same place in the ⋮ menu, lists them with size, speed and time left. A finished file can be opened, shared, renamed or deleted there, one or several at once, and Oriel says so before it downloads one you already have. Those taken in a private tab are not listed.
+Files that websites hand over (documents, archives and such) download in the background too, with a notification, Pause and Cancel. One that stops partway, also because Oriel was closed, can be resumed where the website allows it. "Downloads" in the ⋮ menu has both, videos and files, in one list, newest first, with size, speed and time left. A finished one opens with a tap; its three dots share, rename or delete it. Its gear has where to save, and asking before saving on mobile data.
 
 While a video is being saved, its card shows the speed and the time that is left. It can be paused, and it goes on by itself after a lost connection or a restart. When something stops it, the card says what:
 
@@ -61,9 +61,7 @@ While a video is being saved, its card shows the speed and the time that is left
 - **The phone is almost full.** Oriel stops while 200 MB are still free, and goes on once there is room.
 - **The website does not hand over this quality.** A tap on the card offers the next lower one. Oriel never takes a lower one by itself.
 
-Both lists have a search, and "Sort and view" with four ways to sort (a second tap turns the order round), a list or a grid, and only the unfinished, watched or favourite videos. A video's three dots make it a favourite or add it to a playlist. "On this phone" has the videos from the camera, chats and downloads, by folder, and from Android 11 can move or copy one to another folder. Android asks before it shows them to Oriel. "Open a file", under "Sort and view", plays a single video, sound or playlist file (M3U, M3U8 or MPD) without that, and other apps can open a video with Oriel. A saved or phone video that has come since and has not been played is marked "New". A video there goes by the name of its file, without the ending, so it is the same here as in other apps and is found by it.
-
-"Lock private videos", under Protection, keeps the saved videos from private tabs out of sight until the fingerprint or the screen lock is used. While locked, their names, pictures, number and size are not shown, and the search does not find them. Oriel locks again when it is left, and when the screen goes off. A video in the small window does not keep it open. Switching the lock on or off asks for the fingerprint too. It needs a screen lock on the phone; without one, nothing is locked. The videos are hidden inside Oriel, not encrypted, and a copy made to the phone's gallery is visible there.
+The list has a search, and "Sort and view" with four ways to sort (a second tap turns the order round), a list or a grid, and only the unfinished, watched or favourite videos. "Open a file", under "Sort and view", plays a single video, sound or playlist file (M3U, M3U8 or MPD), and other apps can open a video with Oriel. A video that has come since and has not been played is marked "New". A video goes by the name of its file, without the ending, so it is the same here as in other apps and is found by it.
 
 ### Player
 
@@ -105,15 +103,15 @@ Some videos only play on their own page. Put one in full screen with the website
 - **Appearance:** the theme (the phone's, light or dark) and the parts of the home screen.
 - **Videos:** what happens when a video opens, gestures and skipping, playing with the screen off, and remembering brightness and volume.
 - **Websites:** the search engine (also one of your own), search suggestions (off unless switched on), the website text size and the desktop site.
-- **Saving:** the quality for saving, how many at once, a speed limit, only while charging, and asking before saving on mobile data.
-- **Your data:** "Back up and restore" puts bookmarks, history, websites, open tabs, watch later and settings in one file, and takes them back without removing anything. Private tabs and private videos are never in it.
+- **Downloads** (the gear on that screen): the folder to save to, and asking before saving on mobile data.
+- **Your data:** "Back up and restore" puts bookmarks, history, websites, open tabs, watch later and settings in one file, and takes them back without removing anything. Private tabs are never in it, and videos and files are not either.
 - **About:** updating yt-dlp.
 
 ### Quality
 
-Videos play and save in the original quality: the best picture and sound that the website has and the phone can play. It never drops by itself. For a slow connection, choose Auto or a lower quality for that video under Quality. "Quality for saving" in Settings changes what the Save button takes.
+Videos play and save in the original quality: the best picture and sound that the website has and the phone can play. It never drops by itself. For a slow connection, choose Auto or a lower quality for that video under Quality. The card asks for the quality before it saves.
 
-"Copy to phone" does not convert anything either. It only puts the picture and the sound, in one language or in all of them, into a normal video file.
+Saving does not convert anything either. It only puts the picture and the sound into a normal video file.
 
 Some websites play a small copy and link the original beside it, or name better qualities that they do not play. Oriel finds those and offers them too. Sizes with "about" are worked out from the bits a second that a stream names.
 
@@ -121,11 +119,11 @@ Files are saved over six connections at once, or over as many as the website all
 
 ### Privacy
 
-Oriel has no account and sends nothing about its user to anyone. Android gives it no access to contacts, messages, location, camera, microphone or other apps, and a test fails if a permission is ever added. Photos and documents stay closed too: a website gets a file only when it is picked in Android's file chooser. One exception: up to Android 12, allowing the videos also lets Oriel read photos and music, because Android has one permission for all of them. Oriel opens the videos only. "What Oriel can see" under Protection lists what is left: internet, notifications, its own updates, the videos on the phone if the user allows that, and, for the lock of private videos, only Android's yes or no.
+Oriel has no account and sends nothing about its user to anyone. Android gives it no access to contacts, messages, location, camera, microphone or other apps, and a test fails if a permission is ever added. Photos and documents stay closed too: a website gets a file only when it is picked in Android's file chooser. One exception: up to Android 12, allowing the videos also lets Oriel read photos and music, because Android has one permission for all of them. Oriel opens the videos only. "What Oriel can see" under Protection lists what is left: internet, notifications, its own updates, the videos on the phone if the user allows that.
 
 - Oriel asks for the videos only after a tap on "Show my videos". It lists and plays them on the phone itself. Websites cannot see them, and nothing about them is sent anywhere. Android's settings take the permission back at any time.
 - Searches go to DuckDuckGo, or to Google, Bing, Brave, Startpage or your own search if chosen in Settings. With suggestions switched on, what is typed goes to that search to propose words, never from a private tab. Pages with search results never appear in the history.
-- A private tab, under Tabs, has its own cookies, stays out of the history and forgets which film was watched. "Make every tab private" under Protection does that always. Videos saved from a private tab stay on the phone after the tab is closed, and Oriel says so when it saves one. Their notifications do not show the title. Under Videos they are marked "Private": they keep the place where you stopped, but never show on the start screen and do not move to the small window by themselves.
+- A private tab, under Tabs, has its own cookies, stays out of the history and forgets which film was watched. "Make every tab private" under Protection does that always. Videos and files saved from a private tab are ordinary ones: they are listed under Downloads and seen by other apps like any other.
 - To play or save a video, Oriel asks for it with the sign-in that the page used. A sign-in goes only to the website that it came from, also when that website leads on to another one, and is forgotten once the video is saved.
 - uBlock Origin blocks ads and trackers. On top of that the engine blocks known trackers, keeps the cookies of every website apart, makes the phone harder to recognise, removes tracking marks from links and asks websites not to share data. "Stop sites following you" switches this second part off, for a website that does not work with it.
 - Pages open encrypted wherever the website can. An address typed without "https://" that nothing answers is tried without encryption, and Oriel says so; after a failed encrypted connection it is not. Their addresses are looked up encrypted at Cloudflare, or in the usual way when that does not answer. Playing, saving and updates use the same way, so a video can be reached wherever its page can.
@@ -176,7 +174,7 @@ The build needs two secrets in the settings of the repository, under Secrets and
 | `VISOR_KEY` | The signing key `visor.jks` as base64 |
 | `VISOR_KEY_PASSWORD` | Its password |
 
-**Keep a copy of `E:\Android\user\visor.jks` and `visor.password` in a safe place, and never put them in this project.** A phone accepts an update only with the same signature. If the key is lost, Oriel has to be removed and installed again, and its saved videos are gone. If someone else gets it, they could sign an app that the phone takes for Oriel.
+**Keep a copy of `E:\Android\user\visor.jks` and `visor.password` in a safe place, and never put them in this project.** A phone accepts an update only with the same signature. If the key is lost, Oriel has to be removed and installed again, and what it remembers is gone. If someone else gets it, they could sign an app that the phone takes for Oriel.
 
 Oriel checks each update against the published SHA-256, takes it only over an encrypted connection, and Android checks the signature again.
 
@@ -188,6 +186,12 @@ The tools are on drive E in `E:\Android`, and building needs Python 3.14 on the 
 
     node --test tests/*.mjs
     sh /e/Android/build.sh testDebugUnitTest lintDebug
+
+Saving can only be proved on a phone, so one command saves a film of each kind there and compares every file with the film it came from, packet for packet. The films come from the phone itself, so it uses no data. It runs in an app of its own, which it removes again:
+
+    GRADLE="sh /e/Android/build.sh" ADB=/e/Android/sdk/platform-tools/adb.exe sh tests/phone.sh
+
+`tests/make-media.py` makes those films that are cut from the others.
     sh /e/Android/build.sh assembleRelease
 
 The app is written to `app/build/outputs/apk/release/app-release.apk`. The tests also draw the screens, dark, light and on a small phone with large text, to `app/build/screens`.
@@ -212,7 +216,6 @@ The finder is also tested in the real engine, against a small website with test 
 | `PageControls.kt`, `assets/finder/full.js` | Brightness, volume, zoom, lock and speed over a website's video in full screen |
 | `Home.kt` | The start screen |
 | `Later.kt` | What is kept to watch later |
-| `PrivateLock.kt` | The lock of private videos |
 | `Look.kt` | The colour of each website, two-weight headlines and other small drawing |
 | `SaveMotion.kt`, `PageLoading.kt`, `Loading.kt` | The water that shows how far saving, updating and loading are, and the waiting dots |
 | `TabsScreen.kt`, `History.kt` | All tabs with their pictures, the history and clearing it |
@@ -227,11 +230,12 @@ The finder is also tested in the real engine, against a small website with test 
 | `Queue.kt`, `Timing.kt`, `SoundStyle.kt` | Lists and chapters, sound and subtitle timing, sound styles |
 | `Extractor.kt`, `python/visor_ytdlp.py` | yt-dlp, run inside the app |
 | `Videos.kt`, `PhoneVideos.kt` | The screen with all videos, and the ones that are on the phone |
-| `Work.kt`, `Files.kt`, `Resume.kt`, `Brake.kt` | Copies and file downloads in the background, their list, going on after a restart, the speed limit |
+| `Work.kt`, `Files.kt`, `Resume.kt` | Work and file downloads in the background, going on after a restart |
 | `Jump.kt` | The panel for jumping to a typed time |
 | `Library.kt`, `OpenFiles.kt` | Favourites, playlists and filters, and opening sound and playlist files |
 | `Pictures.kt` | One still per film |
-| `Downloads.kt`, `Parts.kt`, `Saved.kt`, `Export.kt` | Saving, saving in parts, the saved videos, copying to the phone |
+| `Downloads.kt`, `Parts.kt`, `Moving.kt`, `Folder.kt`, `Export.kt` | Saving, saving in parts, putting it into the folder on the phone, files from websites |
+| `FilesSheet.kt` | The Downloads screen |
 | `Updates.kt`, `UpdateSheet.kt`, `release/` | Finding, building and installing a new version |
 | `Rows.kt` | The one list and sheet design used everywhere |
 | `Settings.kt` | The settings page, and light or dark |

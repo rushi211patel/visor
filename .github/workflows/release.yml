@@ -6,7 +6,7 @@ on:
   push:
     branches: [main]
     # What is not in the app makes no new version.
-    paths-ignore: ['**.md', 'licenses/**', 'tests/**', 'app/src/test/**', 'app/src/androidTest/**', '.github/**', '.gitignore', '.gitattributes']
+    paths-ignore: ['**.md', '.claude/**', 'licenses/**', 'tests/**', 'app/src/test/**', 'app/src/androidTest/**', '.github/**', '.gitignore', '.gitattributes']
   workflow_dispatch:
 permissions:
   contents: write

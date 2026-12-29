@@ -6,5 +6,5 @@
         <TextView android:id="@+id/letters" tools:ignore="SpUsage" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:textSize="17dp" android:textFontWeight="800" android:fontFamily="@font/urbanist" android:textAllCaps="true" android:textColor="@color/white" android:includeFontPadding="false" android:maxLines="1" />
         <ImageView android:id="@+id/icon" android:layout_width="24dp" android:layout_height="24dp" android:layout_gravity="center" android:src="@drawable/ic_add" android:tint="@color/text" android:importantForAccessibility="no" />
     </FrameLayout>
-    <TextView android:id="@+id/name" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:paddingHorizontal="3dp" android:gravity="center" android:textSize="13sp" android:textFontWeight="600" android:textColor="@color/text" android:maxLines="1" android:ellipsize="end" />
+    <TextView android:id="@+id/name" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:paddingHorizontal="3dp" android:gravity="center" android:textSize="14sp" android:textFontWeight="600" android:textColor="@color/text" android:maxLines="1" android:ellipsize="end" />
 </LinearLayout>

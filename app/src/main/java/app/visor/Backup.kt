@@ -43,10 +43,9 @@ object Backup {
 
     fun name(now: Long = System.currentTimeMillis()) = "Oriel backup ${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(now))}.json"
 
-    /** [hidden] are the numbers of the saved private videos, about which nothing goes into the file. */
-    fun write(hidden: Set<String>, now: Long = System.currentTimeMillis()): String {
+    fun write(now: Long = System.currentTimeMillis()): String {
         fun pages(list: List<Memory.Visit>) = JSONArray(list.map { JSONObject().put("url", it.url).put("title", it.title).put("time", it.time) })
-        val videos = Memory.videoMemory().filterKeys { key -> aboutVideo(key) != null && aboutVideo(key) !in hidden }
+        val videos = Memory.videoMemory().filterKeys { key -> aboutVideo(key) != null }
         return JSONObject()
             .put("app", "Oriel").put("format", FORMAT).put("made", now)
             .put("settings", JSONObject(Memory.settings()))
@@ -55,9 +54,9 @@ object Backup {
             .put("websites", pages(Memory.sites))
             .put("later", pages(Memory.later))
             .put("tabs", pages(Memory.openTabs))
-            .put("films", JSONArray(Memory.films.filter { it.key !in hidden }.map { JSONObject().put("title", it.title).put("key", it.key).put("saved", it.isSaved).put("position", it.position).put("length", it.length) }))
+            .put("films", JSONArray(Memory.films.map { JSONObject().put("title", it.title).put("key", it.key).put("saved", it.isSaved).put("position", it.position).put("length", it.length) }))
             .put("videos", JSONObject(videos))
-            .put("playlists", JSONArray(Memory.playlists.map { list -> JSONObject().put("name", list.name).put("keys", JSONArray(list.keys - hidden)) }))
+            .put("playlists", JSONArray(Memory.playlists.map { list -> JSONObject().put("name", list.name).put("keys", JSONArray(list.keys)) }))
             .toString(1)
     }
 
