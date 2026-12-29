@@ -139,6 +139,17 @@ class PlayerFeaturesTest {
         assertTrue(order.beside(all[3], 1, wraps = false) === all[4])
     }
 
+    @Test fun `a mix ends where a video of another list is opened`() {
+        val first = items(*(1..4).map { video("V$it") }.toTypedArray())
+        val order = PlayOrder()
+        order.shuffle(first[0], Random(1))
+        order.leave(first[2])
+        assertTrue("Still the same list", order.isShuffled)
+        val other = items(*(5..7).map { video("V$it") }.toTypedArray())
+        order.leave(other[0])
+        assertTrue(!order.isShuffled)
+    }
+
     private fun tap(on: View, x: Float, y: Float) {
         val time = SystemClock.uptimeMillis()
         on.dispatchTouchEvent(MotionEvent.obtain(time, time, MotionEvent.ACTION_DOWN, x, y, 0))

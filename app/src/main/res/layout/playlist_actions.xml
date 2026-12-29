@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What a playlist is opened for, above its videos. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingHorizontal="@dimen/gutter" android:paddingVertical="8dp" android:baselineAligned="false">
+    <!-- The frame is the button, so that the sign and the word stand together in its middle. -->
+    <FrameLayout android:id="@+id/play_all" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:minHeight="52dp" android:background="@drawable/pill_accent" android:stateListAnimator="@animator/press" android:clickable="true" android:focusable="true">
+        <TextView style="@style/Label" android:paddingHorizontal="12dp" android:paddingVertical="12dp" android:drawableStart="@drawable/ic_play" android:drawableTint="@color/on_accent" android:textColor="@color/on_accent" android:text="@string/play_all" android:duplicateParentState="true" />
+    </FrameLayout>
+    <!-- The frame is the button, so that the sign and the word stand together in its middle. -->
+    <FrameLayout android:id="@+id/shuffle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:minHeight="52dp" android:background="@drawable/pill_well" android:stateListAnimator="@animator/press" android:clickable="true" android:focusable="true">
+        <TextView style="@style/Label" android:paddingHorizontal="12dp" android:paddingVertical="12dp" android:drawableStart="@drawable/ic_shuffle" android:drawableTint="@color/text" android:textColor="@color/text" android:text="@string/shuffle" android:duplicateParentState="true" />
+    </FrameLayout>
+</LinearLayout>

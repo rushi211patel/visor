@@ -30,7 +30,6 @@
     <string name="save_paused">Paused at %1$d%% · Continue</string>
     <string name="stop_picking">Stop selecting</string>
     <string name="select_all">Select all</string>
-    <string name="unselect_all">Unselect all</string>
     <string name="all">All</string>
     <string name="share">Share</string>
     <string name="favourite">Favourite</string>
@@ -150,8 +149,11 @@
     <string name="search_bookmarks">Search bookmarks</string>
     <string name="folder_hint">Folder, or leave empty</string>
     <string name="find_tabs">Find a tab</string>
+    <string name="videos_tab">Videos</string>
+    <string name="playlists_tab">Playlists</string>
+    <string name="play_all">Play all</string>
+    <string name="shuffle">Shuffle</string>
     <string name="playlist_name">Name of the playlist</string>
-    <string name="show_which">Show</string>
     <string name="view_as">View</string>
     <string name="up_next">Up next</string>
     <string name="start_over">Start over</string>

@@ -140,6 +140,7 @@ class BrowserActivity : ComponentActivity() {
         history = History(this, historyActions)
         videos = Videos(view.videos, view.pickedRow, this) { tell(it) }
         videos.onPicking = ::layBar
+        videos.offerUndo = { text, undo -> offerUndo(text, undo) }
         SiteIcons.keepOnly(Memory.sites)
         SiteIcons.onChange = { if (!isDestroyed) refresh() }
         openTabs = TabsScreen(view.openTabs, view.tabsEmpty, tabActions)
@@ -300,7 +301,7 @@ class BrowserActivity : ComponentActivity() {
     private fun padLists() = view.run {
         val top = if (listening.root.isVisible) listening.root.top else if (tabsRow.isVisible) tabsRow.top else if (pickedRow.root.isVisible) pickedRow.root.top else bar.top
         val space = stack.height - top + (14 * resources.displayMetrics.density).toInt()
-        listOf(home.root, openTabs, tabsEmpty.root, videos.phone, videos.ask, protection.root, suggestions, typingEmpty.root).forEach { list -> if (list.paddingBottom != space) list.post { list.updatePadding(bottom = space) } }
+        listOf(home.root, openTabs, tabsEmpty.root, videos.phone, videos.lists, videos.ask, protection.root, suggestions, typingEmpty.root).forEach { list -> if (list.paddingBottom != space) list.post { list.updatePadding(bottom = space) } }
     }
 
     /** On a wide screen the bar stays as wide as two thumbs reach. */

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Videos or playlists: two tabs in one pill. The one in sight is filled, so that it does not go by colour of the words alone. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:background="@drawable/pill_card" android:baselineAligned="false">
+    <TextView android:id="@+id/videos" style="@style/Segment" android:text="@string/videos_tab" />
+    <TextView android:id="@+id/playlists" style="@style/Segment" android:text="@string/playlists_tab" />
+</LinearLayout>

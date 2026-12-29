@@ -17,6 +17,9 @@ class PlayOrder {
     fun shuffle(current: PlayerActivity.Item, random: Random = Random) { mixed = listOf(current) + current.list.filter { it !== current }.shuffled(random) }
     fun straight() { mixed = null }
 
+    /** A mix ends where a video of another list is opened. */
+    fun leave(current: PlayerActivity.Item) { if (mixed?.contains(current) == false) mixed = null }
+
     /** A video that was opened from another list is not held to the old mix. */
     fun of(current: PlayerActivity.Item): List<PlayerActivity.Item> = mixed?.takeIf { current in it } ?: current.list
 

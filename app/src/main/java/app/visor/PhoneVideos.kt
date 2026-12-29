@@ -36,6 +36,19 @@ object PhoneVideos {
     /** Where a video lies, as far as the list is told apart by it. */
     enum class Place(val title: String) { CAMERA("Camera"), /** Has the folder's own name, see [titleOf]. */ CHOSEN("Your folder"), ORIEL("Oriel"), DOWNLOAD("Download"), OTHER("Other") }
 
+    /** The folder that was chosen for saving, or null. To learn it, Android is asked, so for a list it is asked once. */
+    fun chosenFolder(): String? = Memory.saveFolder?.let { Folder.name }
+
+    /** What the button over the list calls the folder of [clip]: a known place by its name, any other by the folder's own. */
+    fun folderName(clip: Clip, chosen: String? = chosenFolder()): String {
+        val place = placeOf(clip.path, chosen)
+        return if (place == Place.OTHER) clip.folder.ifEmpty { place.title } else titleOf(place, chosen.orEmpty())
+    }
+
+    /** The folders that [clips] lie in: the known places first, in a fixed order, then the others by name. */
+    fun folders(clips: List<Clip>, chosen: String? = chosenFolder()): List<String> = clips.map { placeOf(it.path, chosen) to folderName(it, chosen) }
+        .sortedWith(compareBy({ it.first }, { it.second.lowercase(Locale.getDefault()) })).map { it.second }.distinct()
+
     /** What the button over the list says for [place]. */
     fun titleOf(place: Place, chosen: String = Folder.name) = if (place == Place.CHOSEN) chosen.substringAfterLast('/') else place.title
 
@@ -43,7 +56,7 @@ object PhoneVideos {
      * [path] is such as "Movies/Trips/". The folder that was chosen goes by its own name, so that nobody has to guess where
      * a video went. Oriel's are those of its usual folder, also of earlier names.
      */
-    fun placeOf(path: String, chosen: String? = Memory.saveFolder?.let { Folder.name }): Place {
+    fun placeOf(path: String, chosen: String? = chosenFolder()): Place {
         val folders = path.lowercase(Locale.ROOT).trim('/')
         fun isIn(of: String) = folders == of || folders.startsWith("$of/")
         val own = chosen?.lowercase(Locale.ROOT)?.takeIf { it != Folder.USUAL.lowercase(Locale.ROOT) }
@@ -57,7 +70,10 @@ object PhoneVideos {
         }
     }
 
-    enum class Order(val title: String) { NEWEST("Newest first"), NAME("Name"), LONGEST("Longest first"), LARGEST("Largest first") }
+    /** [turned] is what the order is called the other way round. */
+    enum class Order(val title: String, val turned: String) {
+        NEWEST("Newest first", "Oldest first"), NAME("Name, A to Z", "Name, Z to A"), LONGEST("Longest first", "Shortest first"), LARGEST("Largest first", "Smallest first")
+    }
 
     private val worker = Executors.newSingleThreadExecutor()
     private val painters = Executors.newFixedThreadPool(3)
@@ -169,8 +185,9 @@ object PhoneVideos {
     /** The file's name without its ending, letter for letter, as the Rename box and other apps show it. */
     fun title(name: String) = name.replace(Regex("""\.\w{2,4}$"""), "").trim().ifEmpty { "Video" }
 
-    fun pick(clips: List<Clip>, place: Place?, typed: String, order: Order): List<Clip> {
-        val found = clips.filter { (place == null || placeOf(it.path) == place) && (typed.isBlank() || it.title.contains(typed.trim(), true)) }
+    fun pick(clips: List<Clip>, folder: String?, typed: String, order: Order): List<Clip> {
+        val chosen = if (folder != null) chosenFolder() else null
+        val found = clips.filter { (folder == null || folderName(it, chosen) == folder) && (typed.isBlank() || it.title.contains(typed.trim(), true)) }
         return when (order) {
             Order.NEWEST -> found.sortedByDescending { it.added }
             // Worked out once for each, not at every comparison.

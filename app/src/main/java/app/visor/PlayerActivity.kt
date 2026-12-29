@@ -107,6 +107,8 @@ import kotlin.math.roundToInt
 /** Upright, the film is on top and its controls are below it. Sideways, the film fills the screen. One player runs on while the two layouts change places. */
 class PlayerActivity : ComponentActivity() {
     class Item(var video: Video, val download: DownloadRequest?, val wish: Wish = Wish(), /** From a private tab. Nothing about it is kept, except the place in one that was saved. */ val isPrivate: Boolean = video.isPrivate) {
+        /** Set for the one that is played first after "Shuffle". */
+        var startsMixed = false
         /** The list that this one was opened from, with itself in it. */
         var list: List<Item> = emptyList()
         /** Opened to go on where it was, whatever is chosen for other videos. */
@@ -472,6 +474,9 @@ class PlayerActivity : ComponentActivity() {
             stopAt = it.stopAt
             isTimerAtEnd = it.stopsAtEnd
         }
+        order.leave(item)
+        // "Shuffle" on a playlist: it is mixed from the first video on, as if the button had been tapped here.
+        if (item.startsMixed) { item.startsMixed = false; order.shuffle(item) }
         val own = choices
         // Another video that is carried on from the bar keeps the speed that it had there.
         if (carried == null) own.speed?.let { chosenSpeed = it }

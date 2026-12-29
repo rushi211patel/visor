@@ -59,6 +59,8 @@ class Row(
     val isChosen: Boolean = false,
     /** Puts a switch at the end of the row. A tap anywhere on the row turns it. */
     val isOn: Boolean? = null,
+    /** Puts a round mark at the end of the row, for one of several that can be picked: filled and ticked, or empty. */
+    val isTicked: Boolean? = null,
     val action: Int = 0,
     val actionLabel: String = "",
     val onAction: () -> Unit = {},
@@ -177,8 +179,10 @@ fun RowBinding.fill(row: Row) {
     letter.isActivated = row.isChosen
     val hasAction = row.action != 0
     // Colour alone would not show everyone which choice is in use, so it also gets a check mark.
-    action.isVisible = hasAction || row.isChosen
-    action.setImageResource(if (hasAction) row.action else R.drawable.ic_check)
+    action.isVisible = hasAction || row.isChosen || row.isTicked != null
+    action.setImageResource(if (hasAction) row.action else if (row.isTicked == false) 0 else R.drawable.ic_check)
+    // The same mark as a picked video has.
+    row.isTicked?.let { action.setBackgroundResource(if (it) R.drawable.round_picked else R.drawable.round_unpicked) }
     action.isActivated = row.isChosen && !hasAction
     action.imageTintList = ColorStateList.valueOf(root.context.getColor(if (hasAction) R.color.soft else R.color.on_accent))
     action.contentDescription = row.actionLabel
@@ -192,7 +196,7 @@ fun RowBinding.fill(row: Row) {
     toggle.isVisible = row.isOn != null
     toggle.isChecked = row.isOn == true
     // A screen reader reads the row as one thing, and this with it.
-    ViewCompat.setStateDescription(root, row.isOn?.let { if (it) "On" else "Off" })
+    ViewCompat.setStateDescription(root, row.isOn?.let { if (it) "On" else "Off" } ?: row.isTicked?.let { if (it) "Checked" else "Not checked" })
     root.isSelected = row.isChosen
     root.setOnClickListener(row.onClick?.let { click -> View.OnClickListener { click() } })
     root.isClickable = row.onClick != null
@@ -325,6 +329,8 @@ class Sheet(private val activity: Activity, title: String, note: String = "", /*
         header.addView(view.close, 0, (view.close.layoutParams as LinearLayout.LayoutParams).apply { gravity = Gravity.CENTER_VERTICAL; marginEnd = (12 * density).toInt() })
         view.close.setImageResource(R.drawable.ic_back)
         view.close.setBackgroundResource(R.drawable.round_card)
+        // A button of the page's own stands level with the way back.
+        (view.sign.layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER_VERTICAL
         view.close.contentDescription = activity.getString(R.string.back)
     }
 

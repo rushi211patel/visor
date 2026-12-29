@@ -176,6 +176,19 @@
         <item name="android:textColor">@color/text</item>
         <item name="android:drawableTint">@color/text</item>
     </style>
+    <!-- One half of a switch between two pages. -->
+    <style name="Segment">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:background">@drawable/segment</item>
+        <item name="android:fontFamily">@font/urbanist</item>
+        <item name="android:textFontWeight">700</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textColor">@color/choice_text</item>
+    </style>
     <!-- A small word to tap, beside a heading. -->
     <style name="Word" parent="Label">
         <item name="android:layout_height">48dp</item>

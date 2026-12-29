@@ -61,7 +61,7 @@ While a video is being saved, its card shows the speed and the time that is left
 - **The phone is almost full.** Oriel stops while 200 MB are still free, and goes on once there is room.
 - **The website does not hand over this quality.** A tap on the card offers the next lower one. Oriel never takes a lower one by itself.
 
-The list has a search, and "Sort and view" with four ways to sort (a second tap turns the order round), a list or a grid, and only the unfinished, watched or favourite videos. "Open a file", under "Sort and view", plays a single video, sound or playlist file (M3U, M3U8 or MPD), and other apps can open a video with Oriel. A video that has come since and has not been played is marked "New". A video goes by the name of its file, without the ending, so it is the same here as in other apps and is found by it.
+The list has a search, and "Sort and view" with four ways to sort (a second tap turns the order round), and a list or a grid. The line above the videos shows all of them, one folder or the favourites. "Playlists", the second tab, has each playlist with a picture, its number of videos and its length, and plays one in order or shuffled. "Open a file", under "Sort and view", plays a single video, sound or playlist file (M3U, M3U8 or MPD), and other apps can open a video with Oriel. A video that has come since and has not been played is marked "New". A video goes by the name of its file, without the ending, so it is the same here as in other apps and is found by it.
 
 ### Player
 
@@ -232,7 +232,7 @@ The finder is also tested in the real engine, against a small website with test 
 | `Videos.kt`, `PhoneVideos.kt` | The screen with all videos, and the ones that are on the phone |
 | `Work.kt`, `Files.kt`, `Resume.kt` | Work and file downloads in the background, going on after a restart |
 | `Jump.kt` | The panel for jumping to a typed time |
-| `Library.kt`, `OpenFiles.kt` | Favourites, playlists and filters, and opening sound and playlist files |
+| `Library.kt`, `OpenFiles.kt` | Favourites and playlists, and opening sound and playlist files |
 | `Pictures.kt` | One still per film |
 | `Downloads.kt`, `Parts.kt`, `Moving.kt`, `Folder.kt`, `Export.kt` | Saving, saving in parts, putting it into the folder on the phone, files from websites |
 | `FilesSheet.kt` | The Downloads screen |

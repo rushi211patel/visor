@@ -7,23 +7,15 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
+import app.visor.databinding.PlaylistActionsBinding
 import app.visor.databinding.RenameBinding
+import androidx.core.view.isVisible
 
 /** A list of videos that the user put together. Each is known by the number of its download or by its place on the phone. */
 data class Playlist(val name: String, val keys: List<String>)
 
-/** What the user makes of their videos: favourites, playlists, and which of them a list shows. */
+/** What the user makes of their videos: favourites and playlists. */
 object Library {
-    enum class Show(val title: String) { ALL("All"), UNFINISHED("Partly watched"), WATCHED("Watched"), FAVOURITES("Favourites") }
-
-    /** Watched means to the end. One that is being watched again is unfinished until it is at the end once more. */
-    fun shows(show: Show, key: String) = when (show) {
-        Show.ALL -> true
-        Show.UNFINISHED -> Memory.position(key) > 0
-        Show.WATCHED -> Memory.isDone(key) && Memory.position(key) == 0L
-        Show.FAVOURITES -> Memory.isFavourite(key)
-    }
-
     /** A video that is gone for good is on no list. */
     fun forget(key: String) {
         Memory.setFavourite(key, false)
@@ -74,7 +66,7 @@ object Library {
         val sheet = Sheet(activity, "Add to playlist")
         fun fill() {
             sheet.show(Memory.playlists.map { list ->
-                Row(list.name, videosWord(list.keys.size), R.drawable.ic_list, isOn = key in list.keys, onClick = { toggle(list.name, key); changed(); fill() })
+                Row(list.name, videosWord(list.keys.size), R.drawable.ic_list, isTicked = key in list.keys, onClick = { toggle(list.name, key); changed(); fill() })
             } + Row("New playlist", icon = R.drawable.ic_add, onClick = { name(activity, "New playlist", "") { typed -> create(typed)?.also { toggle(it, key); changed(); fill() } != null } }))
         }
         fill()
@@ -97,62 +89,85 @@ object Library {
         view.name.post { activity.getSystemService(InputMethodManager::class.java).showSoftInput(view.name, 0) }
     }
 
-    /** All playlists. [found] gives the videos of one that are there now, and [play] plays them from the one with a key. */
-    /** [gone] is a playlist that was just deleted, with where it stood, for the way back. */
-    fun showPlaylists(activity: Activity, found: (List<String>) -> List<Pair<String, String>>, play: (keys: List<String>, from: String) -> Unit, changed: () -> Unit, gone: Pair<Int, Playlist>? = null) {
-        val sheet = Sheet(activity, "Playlists", "Add videos from their menu.")
-        fun fill() {
-            sheet.show(Memory.playlists.map { list ->
-                Row(list.name, videosWord(found(list.keys).size), R.drawable.ic_list, onClick = { sheet.close(); showPlaylist(activity, list.name, found, play, changed) })
-            }.ifEmpty { listOf(Row("No playlists yet", "Open a video's menu and tap Add to playlist.", kind = Row.Kind.WELCOME)) })
-        }
-        fill()
-        gone?.let { (at, list) ->
-            sheet.offerUndo("Deleted ${list.name}") {
-                Memory.playlists = Memory.playlists.toMutableList().apply { add(at.coerceAtMost(size), list) }
-                changed()
-                fill()
+    /** Takes a playlist away and gives back the way to have it again, where it stood. */
+    fun delete(name: String): () -> Unit {
+        val at = Memory.playlists.indexOfFirst { it.name == name }
+        val gone = Memory.playlists.getOrNull(at) ?: return {}
+        Memory.playlists = Memory.playlists - gone
+        var isBack = false
+        return {
+            if (!isBack) {
+                isBack = true
+                // Another list may have taken the name meanwhile. This one comes back all the same, with a number behind it.
+                var back = gone.name
+                var number = 2
+                while (Memory.playlists.any { it.name.equals(back, ignoreCase = true) }) back = "${gone.name} ${number++}"
+                Memory.playlists = Memory.playlists.toMutableList().apply { add(at.coerceAtMost(size), gone.copy(name = back)) }
             }
         }
     }
 
-    private fun showPlaylist(activity: Activity, name: String, found: (List<String>) -> List<Pair<String, String>>, play: (List<String>, String) -> Unit, changed: () -> Unit) {
+    fun newPlaylist(activity: Activity, made: () -> Unit) = name(activity, "New playlist", "") { typed -> create(typed)?.also { made() } != null }
+
+    fun renamePlaylist(activity: Activity, now: String, renamed: (String) -> Unit) = name(activity, "Rename playlist", now) { typed -> rename(now, typed)?.also(renamed) != null }
+
+    /** How many videos, and how long they are together. */
+    fun summary(videos: List<Clip>) = videosWord(videos.size) + videos.sumOf { it.length }.let { if (it > 0) " · ${clockTime(it)}" else "" }
+
+    /**
+     * One playlist on a page of its own: play it all or mixed, and its videos with their pictures. It stays open behind the player.
+     * [found] gives the videos that are there now. Returns what fills the page again, for when something has changed meanwhile.
+     */
+    fun showPlaylist(activity: Activity, name: String, found: (List<String>) -> List<Clip>, play: (videos: List<Clip>, from: Clip, isMixed: Boolean) -> Unit,
+        changed: () -> Unit, delete: (String) -> Unit): () -> Unit {
         var title = name
-        val sheet = Sheet(activity, title)
-        fun list() = Memory.playlists.firstOrNull { it.name == title }
+        val sheet = Sheet(activity, title, isWhole = true)
+        val actions = PlaylistActionsBinding.inflate(activity.layoutInflater)
+        fun now() = Memory.playlists.firstOrNull { it.name == title }
+        fun videos() = now()?.let { found(it.keys) }.orEmpty()
         fun fill() {
-            val keys = list()?.keys ?: return sheet.close()
-            val videos = found(keys)
-            val all = videos.map { it.first }
-            sheet.show(listOfNotNull(videos.firstOrNull()?.let { first -> Row("Play all", videosWord(videos.size), R.drawable.ic_play, onClick = { sheet.close(); play(all, first.first) }) }) +
-                videos.mapIndexed { at, (key, video) ->
-                    val more = {
-                        val menu = Sheet(activity, video)
-                        menu.show(listOfNotNull(
-                            if (at > 0) Row("Move up", icon = R.drawable.ic_up, onClick = { menu.close(); move(title, key, keys.indexOf(all[at - 1]) - keys.indexOf(key)); fill() }) else null,
-                            if (at < videos.lastIndex) Row("Move down", icon = R.drawable.ic_down, onClick = { menu.close(); move(title, key, keys.indexOf(all[at + 1]) - keys.indexOf(key)); fill() }) else null,
-                            Row("Remove from this playlist", "The video stays", R.drawable.ic_close, onClick = { menu.close(); toggle(title, key); changed(); fill() }),
-                        ))
-                        Unit
-                    }
-                    Row(video, icon = R.drawable.ic_film, action = R.drawable.ic_more, actionLabel = "More for $video", onAction = more, onHold = more, onClick = { sheet.close(); play(all, key) })
-                } +
-                (if (videos.isEmpty()) listOf(Row("Nothing in it yet", "Open a video's menu and tap Add to playlist.", kind = Row.Kind.WELCOME)) else emptyList()) +
-                listOf(
-                    Row("Rename playlist", icon = R.drawable.ic_text, onClick = { name(activity, "Rename playlist", title) { typed -> rename(title, typed)?.also { title = it; sheet.close(); showPlaylist(activity, it, found, play, changed) } != null } }),
-                    Row("Delete playlist", "The videos stay", R.drawable.ic_delete, onClick = {
-                        val before = Memory.playlists
-                        val at = before.indexOfFirst { it.name == title }
-                        Memory.playlists = before.filter { it.name != title }
-                        sheet.close()
-                        changed()
-                        showPlaylists(activity, found, play, changed, before.getOrNull(at)?.let { at to it })
-                    }),
-                ))
+            val keys = now()?.keys ?: return sheet.close()
+            val videos = videos()
+            sheet.setTitle(title)
+            sheet.setNote(summary(videos))
+            actions.root.isVisible = videos.isNotEmpty()
+            actions.shuffle.isVisible = videos.size > 1
+            sheet.show(videos.mapIndexed { at, video ->
+                val more = {
+                    val menu = Sheet(activity, video.title)
+                    fun move(by: Int) { menu.close(); move(title, video.key, keys.indexOf(videos[at + by].key) - keys.indexOf(video.key)); fill(); changed() }
+                    menu.show(listOfNotNull(
+                        if (at > 0) Row("Move up", icon = R.drawable.ic_up, onClick = { move(-1) }) else null,
+                        if (at < videos.lastIndex) Row("Move down", icon = R.drawable.ic_down, onClick = { move(1) }) else null,
+                        Row("Remove from this playlist", "The video stays", R.drawable.ic_close, onClick = { menu.close(); toggle(title, video.key); changed(); fill() }),
+                    ))
+                    Unit
+                }
+                Row(video.title, if (video.length > 0) clockTime(video.length) else "", R.drawable.ic_film, hasPicture = true, thumbnail = video.key,
+                    percent = watchedPercent(video.key, video.length).takeIf { it > 0 },
+                    action = R.drawable.ic_more, actionLabel = "More for ${video.title}", onAction = more, onHold = more, onClick = { play(videos, video, false) })
+            }.ifEmpty { listOf(Row("Nothing in it yet", "Open a video's menu and tap Add to playlist.", kind = Row.Kind.WELCOME)) })
+        }
+        actions.playAll.setOnClickListener { videos().let { list -> list.firstOrNull()?.let { play(list, it, false) } } }
+        actions.shuffle.setOnClickListener { videos().let { list -> if (list.isNotEmpty()) play(list, list.random(), true) } }
+        sheet.add(actions.root)
+        sheet.setSign(R.drawable.ic_more, "More for this playlist") {
+            val menu = Sheet(activity, title)
+            menu.show(listOf(
+                Row("Rename playlist", icon = R.drawable.ic_text, onClick = { menu.close(); renamePlaylist(activity, title) { title = it; fill(); changed() } }),
+                Row("Delete playlist", "The videos stay", R.drawable.ic_delete, onClick = { menu.close(); sheet.close(); delete(title) }),
+            ))
         }
         fill()
+        return { if (sheet.isOpen) fill() }
     }
 }
+
+/** A length as it stands on a picture, such as "1:26" or "3:00:22". */
+fun clockTime(time: Long): String = android.text.format.DateUtils.formatElapsedTime(time / 1000).removePrefix("0")
+
+/** How far a video was watched, of 100. One that was watched to its end is full. */
+fun watchedPercent(key: String, length: Long): Int = Memory.position(key).let { at -> if (at == 0L && Memory.isDone(key)) 100 else if (length > 0) (at * 100 / length).toInt() else 0 }
 
 /** A video in a list, whether it lies there as a row or as a card with a large picture. */
 class VideoCard(val root: View) {

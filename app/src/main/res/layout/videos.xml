@@ -5,11 +5,11 @@
     <LinearLayout android:id="@+id/picked_bar" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="64dp" android:gravity="center_vertical" android:paddingHorizontal="16dp" android:paddingTop="12dp" android:visibility="gone">
         <ImageButton android:id="@+id/picked_close" style="@style/Round" android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/ic_close" android:contentDescription="@string/stop_picking" />
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingHorizontal="12dp">
-            <TextView android:id="@+id/picked_count" style="@style/Text.Item" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="18sp" android:maxLines="1" android:ellipsize="end" android:accessibilityLiveRegion="polite" />
+            <TextView android:id="@+id/picked_count" style="@style/Text.Item" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="18sp" android:maxLines="2" android:ellipsize="end" android:accessibilityLiveRegion="polite" />
             <TextView android:id="@+id/picked_size" style="@style/Text.Detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" />
         </LinearLayout>
         <!-- Looks like the rings on the rows: empty, and ticked once everything is picked. -->
-        <TextView android:id="@+id/picked_all" style="@style/Button.Well" android:layout_width="wrap_content" android:layout_height="48dp" android:paddingStart="14dp" android:paddingEnd="18dp" android:drawableStart="@drawable/check_all" android:drawableTint="@null" android:drawablePadding="8dp" android:text="@string/all" />
+        <TextView android:id="@+id/picked_all" style="@style/Button.Well" android:layout_width="wrap_content" android:layout_height="48dp" android:paddingStart="14dp" android:paddingEnd="18dp" android:drawableStart="@drawable/check_all" android:drawableTint="@null" android:drawablePadding="8dp" android:text="@string/select_all" />
     </LinearLayout>
     <LinearLayout android:id="@+id/top" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="64dp" android:gravity="center_vertical" android:paddingStart="@dimen/gutter" android:paddingEnd="16dp" android:paddingTop="12dp">
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingEnd="6dp">
@@ -20,11 +20,13 @@
         <ImageButton android:id="@+id/sort" style="@style/Round" android:layout_width="48dp" android:layout_height="48dp" android:layout_marginStart="6dp" android:src="@drawable/ic_sort" android:contentDescription="@string/sort" />
     </LinearLayout>
     <include android:id="@+id/search" layout="@layout/search" android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginHorizontal="@dimen/gutter" android:layout_marginTop="10dp" android:visibility="gone" />
-    <HorizontalScrollView android:id="@+id/folders_line" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="10dp" android:scrollbars="none" android:clipToPadding="false" android:paddingHorizontal="17dp" android:visibility="gone">
+    <include android:id="@+id/pages" layout="@layout/video_pages" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="@dimen/gutter" android:layout_marginTop="10dp" android:visibility="gone" />
+    <HorizontalScrollView android:id="@+id/folders_line" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="6dp" android:scrollbars="none" android:clipToPadding="false" android:paddingHorizontal="17dp" android:visibility="gone">
         <LinearLayout android:id="@+id/folders" android:orientation="horizontal" android:layout_width="wrap_content" android:layout_height="match_parent" />
     </HorizontalScrollView>
     <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
         <androidx.recyclerview.widget.RecyclerView android:id="@+id/phone" android:layout_width="match_parent" android:layout_height="match_parent" android:paddingHorizontal="14dp" android:paddingTop="8dp" android:clipToPadding="false" android:visibility="gone" />
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/lists" android:layout_width="match_parent" android:layout_height="match_parent" android:paddingTop="14dp" android:clipToPadding="false" android:visibility="gone" />
         <!-- It scrolls, so that its last button can be brought above the bar at the bottom, also with large text. -->
         <ScrollView android:id="@+id/ask" android:layout_width="match_parent" android:layout_height="match_parent" android:paddingTop="14dp" android:clipToPadding="false" android:visibility="gone">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginHorizontal="@dimen/gutter" android:padding="22dp" android:background="@drawable/card_dim">

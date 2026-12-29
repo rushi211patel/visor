@@ -330,11 +330,6 @@ class BrowserFeaturesTest {
         Memory.setPosition("a", 10_000)
         Memory.setDone("b", true)
         Memory.setFavourite("c", true)
-        fun shown(show: Library.Show) = listOf("a", "b", "c").filter { Library.shows(show, it) }
-        assertEquals(listOf("a"), shown(Library.Show.UNFINISHED))
-        assertEquals(listOf("b"), shown(Library.Show.WATCHED))
-        assertEquals(listOf("c"), shown(Library.Show.FAVOURITES))
-        assertEquals(3, shown(Library.Show.ALL).size)
 
         assertEquals("Trip", Library.create("  Trip "))
         assertNull(Library.create("trip"))

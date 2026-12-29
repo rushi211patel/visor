@@ -667,10 +667,10 @@ abstract class ScreensTest(private val theme: String) {
         drawSheet("ask-file")
         // A deleted playlist can be had back, where it stood.
         val lists = listOf(Playlist("Travel", emptyList()), Playlist("Music", listOf("a")), Playlist("Later", emptyList()))
-        Memory.playlists = lists.filter { it.name != "Music" }
-        Library.showPlaylists(activity, { emptyList() }, { _, _ -> }, {}, 1 to lists[1])
-        drawSheet("playlist-deleted")
-        dialog().findViewById<View>(R.id.removed_undo).performClick()
+        Memory.playlists = lists
+        val bringBack = Library.delete("Music")
+        assertEquals(listOf("Travel", "Later"), Memory.playlists.map { it.name })
+        bringBack()
         assertEquals(lists, Memory.playlists)
         Memory.playlists = emptyList()
         // A file whose size is not told has no percentage.
@@ -888,6 +888,7 @@ abstract class ScreensTest(private val theme: String) {
                 // The activity puts the row of picked videos in the place of the bar at the bottom.
                 view.nav.isVisible = false
                 view.pickedRow.root.isVisible = true
+                view.videos.pickedBar.alpha = 1f
                 draw(view.root, "phone-picked")
                 assertEquals("1 selected", view.videos.pickedCount.text.toString())
                 assertEquals("Delete 1 video", view.pickedRow.deleteLabel.text.toString())
@@ -896,8 +897,11 @@ abstract class ScreensTest(private val theme: String) {
                 assertEquals("All 6 selected", view.videos.pickedCount.text.toString())
                 assertEquals("Delete 6 videos", view.pickedRow.deleteLabel.text.toString())
                 assertTrue(view.videos.pickedAll.isActivated)
-                assertEquals("Unselect all", view.videos.pickedAll.contentDescription.toString())
+                assertEquals("Select all", view.videos.pickedAll.contentDescription.toString())
+                assertEquals("Checked", androidx.core.view.ViewCompat.getStateDescription(view.videos.pickedAll).toString())
+                view.videos.pickedBar.alpha = 1f
                 draw(view.root, "phone-all")
+                view.videos.pickedCount.layout.let { words -> assertTrue("The number of selected videos is cut off", (0 until words.lineCount).all { words.getEllipsisCount(it) == 0 } && words.lineCount <= 2) }
                 // Again, it lets all of them go.
                 view.videos.pickedAll.performClick()
                 assertTrue(!screen.isPicking && !view.videos.pickedBar.isVisible)
@@ -1079,6 +1083,171 @@ abstract class ScreensTest(private val theme: String) {
         drawSheet("subtitles")
     }
 
+    /** "Delete" may never reach a video that cannot be seen. */
+    @Test fun `moving to another page ends the selection`() {
+        Memory.clear()
+        Memory.playlists = emptyList()
+        Memory.isGrid = false
+        shadowOf(activity.application).grantPermissions(PhoneVideos.permissions[0])
+        val view = browser()
+        view.videos.root.isVisible = true
+        val screen = Videos(view.videos, view.pickedRow, notStarted()) {}
+        val clips = listOf("DCIM/Camera/", "Download/", "Download/").mapIndexed { index, path ->
+            Clip(android.net.Uri.parse("content://media/external/video/media/$index"), "Film $index", "Folder", 60_000, 1_000_000, index.toLong(), 1080, "video/mp4", path) }
+        screen.reveal()
+        screen.show(clips)
+        fun chips() = (0 until view.videos.folders.childCount).map { view.videos.folders.getChildAt(it) as android.widget.TextView }
+        fun chip(name: String) = chips().first { it.text.toString() == name }
+        fun select() {
+            draw(view.root, "phone-selecting")
+            view.videos.phone.findViewHolderForAdapterPosition(0)!!.itemView.performLongClick()
+            draw(view.root, "phone-selecting")
+            assertEquals("1 selected", view.videos.pickedCount.text.toString())
+        }
+
+        select()
+        assertTrue("The tabs and folders are gone", view.videos.pages.root.isVisible && view.videos.foldersLine.isVisible)
+        chip("All").performClick()
+        assertTrue("A tap on the page already open ends the selection", screen.isPicking)
+        chip("Download").performClick()
+        assertTrue("The selection went along to another folder", !screen.isPicking)
+
+        select()
+        view.videos.pages.videos.performClick()
+        assertTrue(screen.isPicking)
+        view.videos.pages.playlists.performClick()
+        assertTrue("The selection went along to the playlists", !screen.isPicking)
+        view.videos.pages.videos.performClick()
+
+        // Tapping the folder that is open goes back to all videos, which is another page too.
+        select()
+        chip("Download").performClick()
+        assertTrue(!screen.isPicking)
+        chip("Download").performClick()
+
+        // Whatever takes a video off the list, also takes it out of the selection.
+        select()
+        // The newest is first in the list: it goes to another folder, and one stays behind.
+        screen.show(listOf(clips[0], clips[1], clips[2].copy(path = "Movies/")))
+        assertTrue("A video that cannot be seen is still selected", !screen.isPicking)
+        screen.reveal()
+    }
+
+    @Test fun `a video is ticked into playlists`() {
+        Memory.clear()
+        Memory.playlists = emptyList()
+        Library.create("Travel")
+        Library.create("Music")
+        val key = "content://media/external/video/media/0"
+        Library.toggle("Travel", key)
+        Library.rows(activity, key, Sheet(activity, "Video")) {}.first { it.title == "Add to playlist" }.onClick!!()
+        fun sheet() = ShadowDialog.getLatestDialog().window!!.decorView
+        fun settle() { shadowOf(activity.mainLooper).idle(); draw(sheet(), "library-playlist-choice", height = 0); shadowOf(activity.mainLooper).idle() }
+        fun row(name: String): View { var at: View = words(sheet(), name)!!; while (!at.hasOnClickListeners()) at = at.parent as View; return at }
+        fun state(name: String) = androidx.core.view.ViewCompat.getStateDescription(row(name)).toString()
+
+        settle()
+        assertEquals("Checked", state("Travel"))
+        assertEquals("Not checked", state("Music"))
+        row("Music").performClick()
+        settle()
+        // The sheet stays, so several can be ticked one after the other.
+        assertEquals("Checked", state("Music"))
+        row("Travel").performClick()
+        settle()
+        assertEquals("Not checked", state("Travel"))
+        assertEquals(listOf(emptyList(), listOf(key)), Memory.playlists.map { it.keys })
+        ShadowDialog.getLatestDialog().dismiss()
+        Memory.playlists = emptyList()
+    }
+
+    @Test fun `the number of selected videos is whole on a small phone`() {
+        org.robolectric.RuntimeEnvironment.setQualifiers("+w360dp-h640dp")
+        Memory.clear()
+        Memory.isGrid = false
+        shadowOf(activity.application).grantPermissions(PhoneVideos.permissions[0])
+        val view = browser()
+        view.videos.root.isVisible = true
+        val screen = Videos(view.videos, view.pickedRow, notStarted()) {}
+        screen.reveal()
+        screen.show((0 until 24).map { Clip(android.net.Uri.parse("content://media/external/video/media/$it"), "Film $it", "Folder", 60_000, 1_000_000, it.toLong(), 1080, "video/mp4", "Download/") })
+        draw(view.root, "phone-narrow")
+        view.videos.phone.findViewHolderForAdapterPosition(0)!!.itemView.performLongClick()
+        view.videos.pickedAll.performClick()
+        view.videos.pickedBar.alpha = 1f
+        draw(view.root, "phone-narrow")
+        val words = view.videos.pickedCount.layout
+        assertTrue("Cut off", (0 until words.lineCount).all { words.getEllipsisCount(it) == 0 })
+        assertTrue("A word is broken in two", (0 until words.lineCount - 1).all { words.text[words.getLineEnd(it) - 1] == ' ' })
+    }
+
+    @Test fun `a deleted playlist comes back also when its name is taken`() {
+        Memory.clear()
+        Memory.playlists = emptyList()
+        Library.create("Trip")
+        Library.toggle("Trip", "content://media/external/video/media/0")
+        val bringBack = Library.delete("Trip")
+        Library.create("trip")
+        bringBack()
+        bringBack()
+        assertEquals(listOf("Trip 2", "trip"), Memory.playlists.map { it.name })
+        assertEquals(listOf("content://media/external/video/media/0"), Memory.playlists[0].keys)
+        Memory.playlists = emptyList()
+    }
+
+    /** The line over the videos is one choice, never two that leave nothing to see. */
+    @Test fun `one choice of videos at a time`() {
+        Memory.clear()
+        Memory.playlists = emptyList()
+        Memory.isGrid = false
+        Memory.isReversed = false
+        Memory.order = PhoneVideos.Order.NEWEST
+        shadowOf(activity.application).grantPermissions(PhoneVideos.permissions[0])
+        val view = browser()
+        view.videos.root.isVisible = true
+        val screen = Videos(view.videos, view.pickedRow, notStarted()) {}
+        val clips = listOf("DCIM/Camera/", "Download/", "Movies/").mapIndexed { index, path ->
+            Clip(android.net.Uri.parse("content://media/external/video/media/$index"), "Film $index", "Folder", 60_000, 1_000_000, index.toLong(), 1080, "video/mp4", path) }
+        Memory.setFavourite(clips[0].key, true)
+        screen.reveal()
+        screen.show(clips)
+        fun chips() = (0 until view.videos.folders.childCount).map { view.videos.folders.getChildAt(it) as android.widget.TextView }
+        fun chip(name: String) = chips().first { it.text.toString() == name }
+        fun lit() = chips().filter { it.isActivated }.map { it.text.toString() }
+        fun sheet() = ShadowDialog.getLatestDialog().window!!.decorView
+        fun openSheet() { view.videos.sort.performClick(); shadowOf(activity.mainLooper).idle(); draw(sheet(), "library-sort-choice", height = 0) }
+        fun tap(word: String) { var at: View = words(sheet(), word)!!; while (!at.hasOnClickListeners()) at = at.parent as View; at.performClick(); shadowOf(activity.mainLooper).idle(); draw(sheet(), "library-sort-choice", height = 0) }
+
+        chip("Download").performClick()
+        chip("Favourites").performClick()
+        assertEquals(listOf("Favourites"), lit())
+        assertTrue(view.videos.free.text.toString(), view.videos.free.text.startsWith("1 video · "))
+        chip("Download").performClick()
+        assertEquals(listOf("Download"), lit())
+
+        openSheet()
+        // The sheet is about order and view. What is shown is chosen in the line above the videos.
+        assertTrue(listOf("Show", "Watched", "Partly watched").none { words(sheet(), it) != null })
+
+        // The row of the order in use names what is first now.
+        tap("Newest first")
+        assertTrue(words(sheet(), "Oldest first") != null)
+        assertTrue(words(sheet(), "Newest first") == null)
+        tap("Name, A to Z")
+        assertTrue(words(sheet(), "Name, A to Z") != null)
+        tap("Name, A to Z")
+        assertTrue(words(sheet(), "Name, Z to A") != null)
+        ShadowDialog.getLatestDialog().dismiss()
+
+        chip("Favourites").performClick()
+        Memory.setFavourite(clips[0].key, false)
+        screen.show(clips)
+        assertEquals("No favourites yet", view.videos.free.text.toString())
+        Memory.isReversed = false
+        Memory.order = PhoneVideos.Order.NEWEST
+        screen.reveal()
+    }
+
     /** What the player offers beyond playing: More, the timing of sound, the gestures, and a skip of thirty seconds. */
     @Test fun `bookmarks, backup and the library's own choices`() {
         Memory.clear()
@@ -1129,11 +1298,24 @@ abstract class ScreensTest(private val theme: String) {
         draw(view.root, "library-favourites")
         assertEquals("1 video · 410\u00a0MB", view.videos.free.text.toString())
         chip("All").performClick()
-        chip("Playlists").performClick()
-        drawSheet("playlists")
-        ShadowDialog.getLatestDialog().findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.list).findViewHolderForAdapterPosition(0)!!.itemView.performClick()
-        drawSheet("playlist")
+        // The playlists have a tab of their own, with only its own things above them.
+        view.videos.pages.playlists.performClick()
+        assertEquals("1 playlist", view.videos.free.text.toString())
+        assertTrue(!view.videos.sort.isVisible && !view.videos.find.isVisible && !view.videos.foldersLine.isVisible && !view.videos.phone.isVisible)
+        assertTrue(view.videos.pages.playlists.isSelected && !view.videos.pages.videos.isSelected)
+        // It fades in, which does not happen in a drawing that is on no screen.
+        view.videos.lists.alpha = 1f
+        draw(view.root, "playlists")
+        val cover = view.videos.lists.findViewHolderForAdapterPosition(0)!!.itemView
+        assertTrue(words(cover, "2 videos · 22:22") != null)
+        cover.performClick()
+        drawPage("playlist")
+        val playlist = ShadowDialog.getLatestDialog().window!!.decorView
+        assertTrue(words(playlist, "Play all") != null && words(playlist, "Shuffle") != null)
         ShadowDialog.getLatestDialog().dismiss()
+        assertTrue(screen.goBack())
+        assertTrue(view.videos.phone.isVisible && view.videos.pages.videos.isSelected)
+        assertTrue((0 until view.videos.folders.childCount).none { (view.videos.folders.getChildAt(it) as android.widget.TextView).text.toString() == "Playlists" })
         Memory.isGrid = false
         Memory.playlists = emptyList()
         Memory.setFavourite(clips[1].key, false)

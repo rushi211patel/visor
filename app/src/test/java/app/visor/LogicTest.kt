@@ -200,11 +200,14 @@ class LogicTest {
 
     @Test fun `videos on the phone are found and sorted as people expect`() {
         val clips = listOf(clip("Show 10", "Movies", added = 1), clip("Show 2", "Movies", added = 2), clip("Birthday", length = 90_000, added = 3), clip("birds", size = 9_000_000, added = 4), clip("Show 1", "Movies", added = 5))
-        fun pick(place: PhoneVideos.Place? = null, typed: String = "", order: PhoneVideos.Order) = PhoneVideos.pick(clips, place, typed, order).map { it.title }
+        fun pick(folder: String? = null, typed: String = "", order: PhoneVideos.Order) = PhoneVideos.pick(clips, folder, typed, order).map { it.title }
         assertEquals(listOf("Show 1", "Show 2", "Show 10"), pick(typed = "show", order = PhoneVideos.Order.NAME))
         assertEquals(listOf("birds", "Birthday"), pick(typed = " bir", order = PhoneVideos.Order.NEWEST))
         assertEquals("Birthday", pick(order = PhoneVideos.Order.LONGEST).first())
         assertEquals("birds", pick(order = PhoneVideos.Order.LARGEST).first())
+        // A folder that Oriel has no name for keeps its own.
+        val filmed = listOf("DCIM/Camera/", "Pictures/Photography/", "Download/").map { Clip(android.net.Uri.EMPTY, "a", it.trimEnd('/').substringAfterLast('/'), 0, 0, 0, 0, "", it) }
+        assertEquals(listOf("Camera", "Download", "Photography"), PhoneVideos.folders(filmed, null))
         fun placeOf(path: String, chosen: String? = null) = PhoneVideos.placeOf(path, chosen)
         assertEquals(PhoneVideos.Place.CAMERA, placeOf("DCIM/Camera/"))
         assertEquals("A screen recording is not the camera's", PhoneVideos.Place.OTHER, placeOf("DCIM/Screen recordings/"))
