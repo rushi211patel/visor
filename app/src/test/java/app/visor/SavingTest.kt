@@ -344,6 +344,39 @@ class SavingTest {
         override fun openFile(uri: Uri, mode: String): android.os.ParcelFileDescriptor = android.os.ParcelFileDescriptor.open(file(uri), android.os.ParcelFileDescriptor.MODE_READ_WRITE)
     }
 
+    /** The phone's list of videos, which shows a file from a chosen folder only once Oriel may see videos. */
+    class Listed : android.content.ContentProvider() {
+        var isSeen = false
+        override fun onCreate() = true
+        override fun call(method: String, arg: String?, extras: android.os.Bundle?) = android.os.Bundle().apply { putParcelable("uri", Uri.parse("content://media/external/file/7")) }
+        override fun query(uri: Uri, columns: Array<out String>?, selection: String?, args: Array<out String>?, order: String?) =
+            android.database.MatrixCursor(columns).apply { if (isSeen) addRow(columns!!.map { 7 }) }
+        override fun getType(uri: Uri): String? = null
+        override fun insert(uri: Uri, values: android.content.ContentValues?): Uri? = null
+        override fun update(uri: Uri, values: android.content.ContentValues?, where: String?, args: Array<out String>?) = 0
+        override fun delete(uri: Uri, where: String?, args: Array<out String>?) = 0
+    }
+
+    /** A folder that the user chose. */
+    class Chosen : android.content.ContentProvider() {
+        override fun onCreate() = true
+        override fun getType(uri: Uri) = "video/mp4"
+        override fun query(uri: Uri, columns: Array<out String>?, selection: String?, args: Array<out String>?, order: String?): android.database.Cursor? = null
+        override fun insert(uri: Uri, values: android.content.ContentValues?): Uri? = null
+        override fun update(uri: Uri, values: android.content.ContentValues?, where: String?, args: Array<out String>?) = 0
+        override fun delete(uri: Uri, where: String?, args: Array<out String>?) = 0
+    }
+
+    @Test fun `a video in a chosen folder keeps the folder's address until the phone's list shows it to Oriel`() {
+        val list = org.robolectric.Robolectric.setupContentProvider(Listed::class.java, "media")
+        org.robolectric.Robolectric.setupContentProvider(Chosen::class.java, "tree")
+        val file = Uri.parse("content://tree/document/film")
+        // Oriel would take a file at an address it cannot read for gone, and write it once more each time.
+        assertEquals(file, app.visor.Folder.media(file))
+        list.isSeen = true
+        assertEquals(Uri.parse("content://media/external/video/media/7"), app.visor.Folder.media(file))
+    }
+
     /** Stands in for the native side, which a computer cannot run: it notes what it was asked and writes [answers] in turn, null as a refusal. */
     private fun <T> repacking(phone: Phone, vararg answers: Boolean, then: (asked: MutableList<String>) -> T): T {
         val usualRun = Remux.run

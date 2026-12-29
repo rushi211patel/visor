@@ -62,6 +62,11 @@ object Folder {
     fun media(place: Uri): Uri {
         val found = if (isDocument(place)) runCatching { MediaStore.getMediaUri(App.context, place) }.getOrNull() ?: return place else place
         val isVideo = runCatching { resolver.getType(place) }.getOrNull().orEmpty().startsWith("video/")
-        return if (!isVideo) found else android.content.ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, android.content.ContentUris.parseId(found))
+        val listed = if (!isVideo) found else android.content.ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, android.content.ContentUris.parseId(found))
+        // Without leave to see videos, Android refuses that address for a file from a chosen folder. Oriel would take the file for
+        // gone and write it once more each time.
+        return if (listed == place || isShown(listed)) listed else place
     }
+
+    private fun isShown(listed: Uri) = runCatching { resolver.query(listed, arrayOf(MediaStore.MediaColumns._ID), null, null, null)?.use { it.moveToFirst() } == true }.getOrDefault(false)
 }

@@ -18,6 +18,7 @@ import androidx.media3.exoplayer.offline.DownloadRequest
 import app.visor.databinding.BrowserBinding
 import app.visor.databinding.PageControlsBinding
 import app.visor.databinding.PlayerBinding
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -444,6 +445,20 @@ abstract class ScreensTest(private val theme: String) {
             sheet.add(jumpPanel(sheet.inflater, length) {}).show(emptyList())
             drawSheet(name)
             sheet.close()
+        }
+    }
+
+    @Test fun `a video that Android makes no picture of gets one from the file itself`() {
+        val usual = FileStills.fromAndroid
+        val video = FileStills.fromVideo
+        val frame = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)
+        try {
+            FileStills.fromAndroid = { throw java.io.FileNotFoundException() }
+            FileStills.fromVideo = { frame }
+            assertSame(frame, FileStills.load(android.net.Uri.parse("content://tree/document/film")))
+        } finally {
+            FileStills.fromAndroid = usual
+            FileStills.fromVideo = video
         }
     }
 

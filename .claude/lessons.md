@@ -56,3 +56,8 @@ At most 30. One proven bug or correction each.
 - **Cause:** they are kept by their media-list address, through which Android refuses changes; only the folder's address may.
 - **Rule:** what is written through a chosen folder must also be changed through it; test with a chosen folder, not only Download/Oriel.
 - **Test:** none on the laptop; on the phone, choose a folder, save a video, rename and delete it.
+
+## A video saved to a chosen folder was written again and again
+- **Cause:** it was kept by its media-list address, which Android does not let an app read without leave to see videos, so it counted as gone.
+- **Rule:** keep an address only after checking Oriel can read it; test on a phone without the video permission too.
+- **Test:** `SavingTest` "a video in a chosen folder keeps the folder's address until the phone's list shows it to Oriel".

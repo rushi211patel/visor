@@ -1,13 +1,15 @@
 package app.visor
 
 import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.LruCache
 import android.util.Size
 import java.util.concurrent.Executors
 
 /**
- * The small picture of a saved file, as Android makes it: a frame of a video, a picture itself, the cover of a song.
+ * The small picture of a saved file: a frame of a video, a picture itself, the cover of a song. Android makes it, and where it
+ * makes none for a video, as for one in a folder the person chose, the frame is taken from the file.
  * Made away from the screen's thread, only for rows that are shown, and kept in memory only.
  */
 object FileStills {
@@ -17,8 +19,21 @@ object FileStills {
     private val waiting = HashMap<String, MutableList<(Bitmap) -> Unit>>()
     private val worker = Executors.newFixedThreadPool(2)
 
-    /** Replaced in tests. */
-    var load: (Uri) -> Bitmap? = { App.context.contentResolver.loadThumbnail(it, Size(216, 144), null) }
+    /** These three are replaced in tests. */
+    var fromAndroid: (Uri) -> Bitmap? = { App.context.contentResolver.loadThumbnail(it, Size(216, 144), null) }
+    var fromVideo: (Uri) -> Bitmap? = ::frameOf
+    var load: (Uri) -> Bitmap? = { runCatching { fromAndroid(it) }.getOrNull() ?: fromVideo(it) }
+
+    private fun frameOf(place: Uri): Bitmap? {
+        if (App.context.contentResolver.getType(place)?.startsWith("video/") != true) return null
+        val video = MediaMetadataRetriever()
+        return try {
+            video.setDataSource(App.context, place)
+            video.getScaledFrameAtTime(-1, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 216, 144)
+        } finally {
+            video.release()
+        }
+    }
 
     /** The picture if it is here. Otherwise null, and [arrived] hears of it on the screen's thread, if there is one. */
     fun of(place: String, arrived: (Bitmap) -> Unit): Bitmap? {
