@@ -76,6 +76,29 @@ class BrowserFeaturesTest {
         Work.end(task)
     }
 
+    @Test
+    fun `a file on its way says how much of it is there`() {
+        Memory.clear()
+        val task = Work.begin("file news", "map.zip", isCopy = false, isPrivate = false)!!
+        assertEquals("Starting", task.how())
+        task.length = 200_000_000
+        Work.moved(task, 24, 48_000_000)
+        assertEquals("48\u00a0MB of 200\u00a0MB", task.how())
+        // Where the website says no size.
+        task.length = 0
+        assertEquals("48\u00a0MB so far", task.how())
+        Work.end(task)
+    }
+
+    @Test
+    fun `a renamed file keeps its ending`() {
+        assertEquals("Holiday.pdf", renamed("scan 12.pdf", "  Holiday "))
+        assertEquals("Holiday.pdf", renamed("scan 12.pdf", "Holiday.pdf"))
+        assertEquals("a b.zip", renamed("x.zip", "a/b"))
+        assertEquals("notes", renamed("README", "notes"))
+        assertEquals(null, renamed("scan 12.pdf", " .pdf "))
+    }
+
     @Before
     fun empty() {
         Memory.bookmarks = emptyList()

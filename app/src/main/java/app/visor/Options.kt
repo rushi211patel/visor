@@ -81,7 +81,9 @@ class Options(private val activity: Activity, private val videos: List<Video>, p
         }
 
         val isShort = activity.resources.configuration.run { orientation == Configuration.ORIENTATION_LANDSCAPE && screenHeightDp < 600 }
-        val sheet = Sheet(activity, video.title, video.describe())
+        // Its length is what most often tells one video of a page from another, such as a trailer from its film.
+        fun words(of: Video) = listOfNotNull(of.duration.takeIf { it > 0 && !of.live }?.let(::readableLength), of.describe()).joinToString(" · ")
+        val sheet = Sheet(activity, video.title, words(video))
         // Held sideways, a phone is short. There Play and Save stand first and stay, and no number of choices pushes them away.
         if (!isShort) sheet.setPicture(Posters.of(video))
         if (isShort) {
@@ -106,8 +108,8 @@ class Options(private val activity: Activity, private val videos: List<Video>, p
         // For listening only, where the website has the sound apart: nothing of the picture is loaded.
         val soundRow = video.soundAlone()?.let { alone -> Row("Save only the sound", "For listening, " + readableSize(alone.size).takeIf { alone.size > 0 }.orEmpty().ifEmpty { "a small file" }, R.drawable.ic_audio, onClick = { sheet.close(); save(alone, Wish()) }) }
         return sheet.show(listOfNotNull(soundRow) + others.mapIndexed { index, other ->
-            Row(if (index == 0) "Also on this page" else "Video ${index + 2}", other.describe(), if (other.isAudio) R.drawable.ic_audio else R.drawable.ic_play,
-                action = if (!other.live) R.drawable.ic_download else if (other.kind == "hls") R.drawable.ic_record else 0, actionLabel = (if (other.live) "Record " else "Save ") + other.describe(),
+            Row(if (index == 0) "Also on this page" else "Video ${index + 2}", words(other), if (other.isAudio) R.drawable.ic_audio else R.drawable.ic_play,
+                action = if (!other.live) R.drawable.ic_download else if (other.kind == "hls") R.drawable.ic_record else 0, actionLabel = (if (other.live) "Record " else "Save ") + words(other),
                 onAction = { sheet.close(); save(other, Wish()) }, onClick = { sheet.close(); play(other, Wish()) })
         })
     }

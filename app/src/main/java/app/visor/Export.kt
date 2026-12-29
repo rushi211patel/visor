@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.provider.MediaStore
 import androidx.media3.common.MediaItem
@@ -185,7 +186,8 @@ object Export {
         store(file.inputStream(), name, type, isAudio, done, file.length(), kept = kept)
 
     /** Saves a file, such as a document, that a website offered for download. */
-    fun save(response: WebResponse, /** Learns where the file is, before [done] hears that it is there. */ placed: (Uri) -> Unit = {}, /** From a private tab, so it is not listed. */ isPrivate: Boolean = false, done: (String) -> Unit) {
+    fun save(response: WebResponse, /** Learns where the file is, before [done] hears that it is there. */ placed: (Uri) -> Unit = {}, /** From a private tab, so it is not listed. */ isPrivate: Boolean = false,
+        /** The page that offered it, which some websites want to see again when the download goes on. */ referrer: String = "", done: (String) -> Unit) {
         val body = response.body ?: return done("The website sent an empty file.")
         val type = header(response, "content-type").substringBefore(';').trim()
         // The length of a packed answer is that of the parcel, so it says nothing about the file.
@@ -195,18 +197,61 @@ object Export {
             return done("There is not enough free space for this file.")
         }
         val name = nameOf(header(response, "content-disposition"), response.uri)
-        var number = 0
-        while (Work.of("file $name $number") != null) number++
-        val task = Work.begin("file $name $number", name, isCopy = false, isPrivate = isPrivate)
-        // Also while nothing arrives, a tap on Cancel is heard.
+        // A weak name for a version does not say that the bytes are the same, so the date does then.
+        val tag = header(response, "etag").takeUnless { it.startsWith("W/") }.orEmpty().ifEmpty { header(response, "last-modified") }
+        receive(Part("file ${System.nanoTime()}", name, response.uri, referrer, type, length, tag, isPrivate), body, 0, placed, done)
+    }
+
+    /** Writes what [body] holds into the file of [part], from [from] on. What stops partway is kept, to be gone on with. */
+    fun receive(part: Part, body: InputStream, from: Long, placed: (Uri) -> Unit = {}, done: (String) -> Unit) {
+        val task = Work.of(part.id) ?: Work.begin(part.id, part.name, isCopy = false, isPrivate = part.isPrivate)
+        // What can be asked for again, and has a known end to reach.
+        val canContinue = part.url.startsWith("http") && part.total > 0
+        task?.length = part.total
+        task?.canPause = canContinue
+        task?.bytes = from
+        val begun = SystemClock.elapsedRealtime()
+        // Also while nothing arrives, a tap on Pause or Cancel is heard.
         task?.stop = { thread { runCatching { body.close() } } }
+        var now = part
         var total = 0L
-        store(body, name, type, null, { said -> task?.let(Work::end); done(said) }, length, fromWeb = true, task = task, expected = length) { place ->
-            total = task?.bytes ?: length
-            if (!isPrivate) main.post { Memory.keepFiles(listOf(Memory.Kept(name, place.toString(), maxOf(total, length), System.currentTimeMillis())) + Memory.files) }
+        val ended = { said: String ->
+            task?.let(Work::end)
+            // A quick one has been said on the screen already, and a pause was asked for.
+            if (said != CANCELLED && said != Unfinished.PAUSED && SystemClock.elapsedRealtime() - begun >= 3000) announceFile(part.name, said, part.isPrivate)
+            done(said)
+        }
+        store(body, part.name, part.type, null, ended, part.total, fromWeb = true, task = task, expected = part.total,
+            into = part.place.takeIf { it.isNotEmpty() }?.let(Uri::parse), from = from,
+            began = { place -> now = part.copy(place = place.toString()); if (canContinue) Unfinished.keep(now) },
+            stood = { written, isCutShort, isFull ->
+                val why = when {
+                    task?.isCancelled == true || !canContinue -> null
+                    task?.isPaused == true -> Unfinished.PAUSED
+                    isFull -> "Your phone is almost full"
+                    isCutShort -> ""
+                    else -> null
+                }
+                if (why == null) { Unfinished.forget(part.id); null } else {
+                    Unfinished.keep(now.copy(done = written, why = why))
+                    when { why == Unfinished.PAUSED -> Unfinished.PAUSED; isFull -> "Your phone is almost full. Free some space, then resume."; else -> "The download stopped. You can resume it in Downloads." }
+                }
+            }) { place ->
+            total = task?.bytes ?: part.total
+            Unfinished.forget(part.id)
+            // A second file of one name is given a number by the phone, and the list says the same.
+            val name = nameAt(place, part.name)
+            if (!part.isPrivate) main.post {
+                Memory.keepFiles(listOf(Memory.Kept(name, place.toString(), maxOf(total, part.total), System.currentTimeMillis())) + Memory.files)
+            }
             placed(place)
         }
     }
+
+    /** What the phone calls the file at [place], or [usual] where it does not say. */
+    fun nameAt(place: Uri, usual: String): String = runCatching {
+        App.context.contentResolver.query(place, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+    }.getOrNull()?.takeIf { it.substringAfterLast('.') == usual.substringAfterLast('.') } ?: usual
 
     fun header(response: WebResponse, name: String) = response.headers.entries.firstOrNull { it.key.equals(name, true) }?.value.orEmpty()
 
@@ -257,7 +302,10 @@ object Export {
 
     /** [isAudio] is null for a file that is neither video nor music. [kept] learns where the file is, once it is there. */
     private fun store(input: InputStream, name: String, type: String, isAudio: Boolean?, done: (String) -> Unit, /** How long the file has to be, or 0. */ length: Long = 0, fromWeb: Boolean = false,
-        task: Work.Task? = null, /** How long it is likely to be, for the progress. */ expected: Long = 0, kept: (Uri) -> Unit = {}) { thread {
+        task: Work.Task? = null, /** How long it is likely to be, for the progress. */ expected: Long = 0,
+        /** The unfinished file to go on with, which holds [from] bytes already. */ into: Uri? = null, from: Long = 0,
+        began: (Uri) -> Unit = {}, /** What to say where the unfinished file is kept, or null to remove it. */ stood: (written: Long, isCutShort: Boolean, isFull: Boolean) -> String? = { _, _, _ -> null },
+        kept: (Uri) -> Unit = {}) { thread {
         val (collection, folder) = when (isAudio) {
             null -> MediaStore.Downloads.EXTERNAL_CONTENT_URI to Environment.DIRECTORY_DOWNLOADS
             true -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI to "${Environment.DIRECTORY_MUSIC}/Oriel"
@@ -273,16 +321,19 @@ object Export {
         var place: Uri? = null
         var isCutShort = false
         var isFull = false
+        var reached = from
         val message = runCatching {
-            place = files.insert(collection, values)
-            val written = input.use { from ->
-                files.openOutputStream(place!!)!!.use { to ->
+            place = into ?: files.insert(collection, values)
+            if (into == null) began(place!!)
+            val written = input.use { source ->
+                val out = if (into == null) files.openOutputStream(place!!)!! else ParcelFileDescriptor.AutoCloseOutputStream(files.openFileDescriptor(into, if (from > 0) "wa" else "wt")!!)
+                out.use { to ->
                     val buffer = ByteArray(1 shl 18)
-                    var total = 0L
+                    var total = from
                     var measureAt = 0L
                     var told = 0L
                     while (true) {
-                        check(task?.isCancelled != true)
+                        check(task?.isCancelled != true && task?.isPaused != true)
                         // A few times a second at most, so that the screen is not flooded.
                         if (task != null && SystemClock.elapsedRealtime() - told >= 400) {
                             told = SystemClock.elapsedRealtime()
@@ -296,16 +347,17 @@ object Export {
                             measureAt = total + MEASURE_EVERY
                         }
                         // Whatever breaks while reading from a website is the website's end of it, not the phone's room.
-                        val count = try { from.read(buffer) } catch (problem: IOException) { isCutShort = fromWeb; throw problem }
+                        val count = try { source.read(buffer) } catch (problem: IOException) { isCutShort = fromWeb; throw problem }
                         if (count < 0) break
                         to.write(buffer, 0, count)
                         total += count
+                        reached = total
                     }
                     if (task != null) task.bytes = total
                     total
                 }
             }
-            check(task?.isCancelled != true)
+            check(task?.isCancelled != true && task?.isPaused != true)
             isCutShort = written < length
             check(!isCutShort)
             // Until this has worked, the file stays unseen, and Android throws it away after some days.
@@ -313,8 +365,10 @@ object Export {
             kept(place!!)
             "Saved in the ${folder.substringBefore('/')} folder"
         }.getOrElse {
+            place?.let { stood(reached, isCutShort, isFull) } ?: run {
             place?.let { unfinished -> runCatching { files.delete(unfinished, null, null) } }
             if (task?.isCancelled == true) CANCELLED else if (isFull) "There is not enough free space for this file." else if (isCutShort) "The website did not send all of the file. Try again." else "The file could not be saved. Check the free space on your phone."
+            }
         }
         main.post { done(message) }
     } }

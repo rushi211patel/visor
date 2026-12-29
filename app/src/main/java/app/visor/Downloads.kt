@@ -379,6 +379,7 @@ object Downloads {
         if (!onData || !Memory.asksOnData) list.filter { it.state == Download.STATE_STOPPED && it.stopReason == NO_WIFI }.forEach { runCatching { goOn(it.request.id) } }
         else list.filter { it.state in listOf(Download.STATE_DOWNLOADING, Download.STATE_QUEUED, Download.STATE_RESTARTING) && !Memory.mayUseData(it.request.id) }
             .forEach { runCatching { stop(it.request.id, NO_WIFI) } }
+        Unfinished.follow(onData)
     }
 
     /** The next lower quality that the website offers for a download that did not work out, or 0. */
@@ -432,7 +433,7 @@ object Downloads {
                 // Said many times over while nothing changes, so only the step from without to with counts.
                 val before = hasInternet
                 hasInternet = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-                if (hasInternet && !before) retryAfterConnection()
+                if (hasInternet && !before) { retryAfterConnection(); Unfinished.follow(!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)) }
                 val isCounted = !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
                 if (isCounted != onData) { onData = isCounted; followNetwork(isCounted); if (!isCounted) retryAfterConnection() }
             }
@@ -455,6 +456,7 @@ object Downloads {
         val saved = all().filter { it.state == Download.STATE_COMPLETED }
         whole()?.let { list -> SubtitleFiles.clearUnused(list.map { it.request.id }) }
         Recording.recover()
+        Unfinished.sweep()
         // Android may have closed Oriel between finishing a download and forgetting its sign-in.
         val leftOver = saved.filter { Video.from(it.request.data).run { this != withoutSecrets() } }
         // Both write to the list of downloads, which is never done while the screen waits.

@@ -186,6 +186,66 @@ abstract class ScreensTest(private val theme: String) {
         assertEquals(listOf(false, false), listOf(view.visor, view.invite).map { it.isVisible })
     }
 
+    @Test fun `a website on the start screen is held, then dragged or let go`() {
+        Memory.clear()
+        val done = mutableListOf<String>()
+        val view = browser()
+        view.home.root.isVisible = true
+        lateinit var home: Home
+        home = Home(view.home, object : Home.Actions {
+            override fun open(url: String) { done += "open $url" }
+            override fun hold(title: String, url: String) { done += "menu $title" }
+            override fun arrange(sites: List<Memory.Visit>) { Memory.sites = sites; done += sites.joinToString { it.title } }
+        })
+        val before = Memory.sites
+        val sites = listOf("One", "Two", "Three").map { Memory.Visit("https://${it.lowercase()}.example", it) }
+        Memory.sites = sites
+        home.show(emptyList(), sites, emptyList())
+        activity.setContentView(view.root)
+        val list = view.home.sites
+        // Drawn as on a phone: a tile that was let go settles only while the list is drawn.
+        val canvas = Canvas(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888))
+        fun wait(millis: Long) = repeat(5) { shadowOf(activity.mainLooper).idleFor(java.time.Duration.ofMillis(millis / 5)); list.draw(canvas) }
+        fun middle(place: Int) = list.getChildAt(place).let { (it.left + it.width / 2f) to (it.top + it.height / 2f) }
+        fun touch(action: Int, at: Pair<Float, Float>) = android.view.MotionEvent.obtain(0, android.os.SystemClock.uptimeMillis(), action, at.first, at.second, 0)
+            .let { list.dispatchTouchEvent(it); it.recycle(); wait(20) }
+        fun holdAt(place: Int) { wait(1000); touch(android.view.MotionEvent.ACTION_DOWN, middle(place)); wait(1000) }
+        fun dragTo(from: Int, to: Int) {
+            val start = middle(from)
+            // Just past the middle of that place, as a finger does.
+            val end = middle(to).let { (x, y) -> x + list.getChildAt(to).width / 8f to y }
+            holdAt(from)
+            for (step in 1..10) touch(android.view.MotionEvent.ACTION_MOVE, (start.first + (end.first - start.first) * step / 10) to start.second)
+            touch(android.view.MotionEvent.ACTION_UP, end)
+            wait(1000)
+        }
+
+        holdAt(1)
+        touch(android.view.MotionEvent.ACTION_UP, middle(1))
+        wait(1000)
+        assertEquals("Held and let go: what else can be done, and nothing moves or opens", listOf("menu Two"), done)
+
+        done.clear()
+        dragTo(0, 2)
+        assertEquals(listOf("Two, Three, One"), done)
+
+        // "Add site" stays last, also when a website is dragged onto it.
+        done.clear()
+        dragTo(0, 3)
+        assertEquals("Add site", (list.getChildAt(3).findViewById<android.widget.TextView>(R.id.name)).text.toString())
+        assertEquals("Two", Memory.sites.last().title)
+
+        // A screen reader holds without a finger.
+        done.clear()
+        list.getChildAt(0).findViewById<View>(R.id.tile).performLongClick()
+        assertEquals(listOf("menu ${Memory.sites.first().title}"), done)
+        Memory.sites = before
+    }
+
+    /** Whether words that are on the screen have [text] in them, also in rows of a list. */
+    private fun holds(view: View, text: String): Boolean = view is android.widget.TextView && text in view.text ||
+        view is android.view.ViewGroup && (0 until view.childCount).any { holds(view.getChildAt(it), text) }
+
     @Test fun page() {
         for (isSmall in listOf(false, true)) {
             val view = browser()
@@ -383,9 +443,16 @@ abstract class ScreensTest(private val theme: String) {
         Memory.clear()
         Memory.keepFiles(listOf(Memory.Kept("Annual report 2025 with a long name.pdf", "content://downloads/1", 4_200_000, 1_766_000_000_000), Memory.Kept("map.zip", "content://downloads/2", 380_000_000, 1_765_000_000_000)))
         val task = Work.begin("file big", "Lecture notes.pdf", isCopy = false, isPrivate = false)!!
-        Work.moved(task, 42, 10_000_000)
+        task.length = 2_100_000_000
+        task.canPause = true
+        Work.moved(task, 42, 880_000_000)
+        Unfinished.keep(Part("file paused", "Holiday photos.zip", "https://a.example/p.zip", "", "application/zip", 640_000_000, "", false, "content://downloads/3", 210_000_000, Unfinished.PAUSED))
         showFiles(activity) {}
         drawSheet("files")
+        val list = ShadowDialog.getLatestDialog()
+        list.findViewById<android.widget.TextView>(R.id.word).performClick()
+        list.findViewById<android.widget.TextView>(R.id.word).performClick()
+        drawSheet("files-select")
         ShadowDialog.getLatestDialog().dismiss()
         Work.end(task)
         Memory.clear()
@@ -665,8 +732,10 @@ abstract class ScreensTest(private val theme: String) {
 
     @Test fun sheets() {
         val video = Video("https://media.example/x.m3u8", "hls", title = "Night of the Living Dead", heights = listOf(1080, 720, 480), languages = listOf("en", "hi", "ta"), rates = listOf(5_200_000, 2_800_000, 1_100_000), duration = 5_760_000)
-        Options(activity, listOf(video, Video("https://media.example/trailer.mp4", "file", "video/mp4", 24_000_000)), { _, _ -> }, { _, _ -> }).show()
+        Options(activity, listOf(video, Video("https://media.example/trailer.mp4", "file", "video/mp4", 24_000_000, duration = 134_000)), { _, _ -> }, { _, _ -> }).show()
         drawSheet("options")
+        // Each video of the page says how long it is.
+        for (said in listOf("1 h 36 min · Up to 1080p", "2 min 14 s · MP4")) assertTrue(said, holds(ShadowDialog.getLatestDialog().window!!.decorView, said))
         Options(activity, listOf(Video("https://media.example/x.mp4", "file", "video/mp4", 424_000_000, title = "Newton")), { _, _ -> }, { _, _ -> }).show()
         drawSheet("options-simple")
         val files = listOf(2160 to 2_400_000_000L, 1080 to 900_000_000L, 720 to 424_000_000L, 480 to 210_000_000L, 360 to 98_000_000L).map { (height, size) -> Version("https://media.example/$height.mp4", height, size, "video/mp4") }
@@ -721,7 +790,7 @@ abstract class ScreensTest(private val theme: String) {
             .show(listOf(Row(activity.getString(R.string.look_harder), "First tries without tracking protection on archive.org", R.drawable.ic_search, onClick = {})))
         drawSheet("look-harder")
         Sheet(activity, "Night of the Living Dead", "No video found yet. Play it on the page for a moment.")
-            .setTools(Sheet.Tool("Forward", R.drawable.ic_forward, isOn = false) {}, Sheet.Tool("Reload", R.drawable.ic_reload) {}, Sheet.Tool("Add to start screen", R.drawable.ic_add) {}, Sheet.Tool("Find", R.drawable.ic_find) {}, Sheet.Tool("Share", R.drawable.ic_share) {})
+            .setTools(Sheet.Tool("Forward", R.drawable.ic_forward, isOn = false) {}, Sheet.Tool("Reload", R.drawable.ic_reload) {}, Sheet.Tool("Add to Home", R.drawable.ic_add) {}, Sheet.Tool("Find", R.drawable.ic_find) {}, Sheet.Tool("Share", R.drawable.ic_share) {})
             .show(listOf(Row("31", "ads and trackers blocked here", kind = Row.Kind.BANNER, onClick = {}), Row("Desktop site", "Show archive.org as on a computer", R.drawable.ic_desktop, isOn = true, onClick = {}),
                 Row("tabs", kind = Row.Kind.PAIR, pair = listOf(Row("New tab", "Start fresh", R.drawable.ic_add, onClick = {}), Row("Private tab", "Keeps no history", R.drawable.ic_private, onClick = {}))),
                 Row("places", kind = Row.Kind.PAIR, pair = listOf(Row("Videos", "Saved and on phone", R.drawable.ic_film, onClick = {}), Row("History", "Pages you visited", R.drawable.ic_clock, onClick = {}))),

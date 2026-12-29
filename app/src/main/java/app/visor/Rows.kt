@@ -65,6 +65,12 @@ class Row(
     val onClick: (() -> Unit)? = null,
     /** For [Kind.PAIR]: two large tiles that stand side by side. */
     val pair: List<Row> = emptyList(),
+    /** A bar under the words, for something that is on its way. */
+    val percent: Int? = null,
+    /** A button before [action], for a row that can be paused as well as given up. */
+    val second: Int = 0,
+    val secondLabel: String = "",
+    val onSecond: () -> Unit = {},
 ) {
     enum class Kind { ITEM, HEADING, WELCOME, PAIR, BANNER }
 }
@@ -140,6 +146,8 @@ fun RowBinding.fill(row: Row) {
     detail.text = row.detail
     detail.isVisible = row.detail.isNotEmpty()
     detail.maxLines = if (row.letter.isEmpty()) 4 else 1
+    along.isVisible = row.percent != null
+    row.percent?.let { along.background.level = it * 100 }
     tile.isVisible = row.icon != 0 || row.letter.isNotEmpty()
     icon.isVisible = row.icon != 0
     if (row.icon != 0) icon.setImageResource(row.icon)
@@ -159,6 +167,10 @@ fun RowBinding.fill(row: Row) {
     action.importantForAccessibility = if (hasAction) View.IMPORTANT_FOR_ACCESSIBILITY_YES else View.IMPORTANT_FOR_ACCESSIBILITY_NO
     action.setOnClickListener { row.onAction() }
     action.isClickable = hasAction
+    extra.isVisible = row.second != 0
+    if (row.second != 0) extra.setImageResource(row.second)
+    extra.contentDescription = row.secondLabel
+    extra.setOnClickListener { row.onSecond() }
     toggle.isVisible = row.isOn != null
     toggle.isChecked = row.isOn == true
     // A screen reader reads the row as one thing, and this with it.

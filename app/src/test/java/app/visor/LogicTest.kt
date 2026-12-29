@@ -609,6 +609,14 @@ class LogicTest {
         Found.forget(67)
     }
 
+    @Test fun `one file under two spellings of its address is listed once`() {
+        fun video(url: String) = tell("""{"event":"video","tab":96,"url":"$url","kind":"file","type":"video/mp4","size":61878609}""")
+        tell("""{"event":"page","tab":96,"url":"https://a.example/film"}""")
+        video("https://one.example/0/items/Bunny/Content/bunny.mp4")
+        video("https://two.example/0/items/Bunny/Content%2Fbunny.mp4")
+        assertEquals(1, Found.of(96).size)
+    }
+
     @Test fun `two videos stay two when only their size is the same`() {
         tell("""{"event":"page","tab":61,"url":"https://a.example/clips"}""")
         tell("""{"event":"video","tab":61,"url":"https://a.example/first.mp4","kind":"file","size":3000000}""")

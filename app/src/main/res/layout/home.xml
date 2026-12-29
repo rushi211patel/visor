@@ -16,7 +16,7 @@
             <ImageButton android:id="@+id/home_paste" style="@style/Tool" android:background="@drawable/round_accent" android:stateListAnimator="@animator/press" android:src="@drawable/ic_link" android:tint="@color/on_accent" android:contentDescription="@string/paste_open" />
         </LinearLayout>
 
-        <LinearLayout android:id="@+id/sites" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="20dp" />
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/sites" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="20dp" android:nestedScrollingEnabled="false" android:clipChildren="false" android:clipToPadding="false" />
 
         <!-- What is kept to watch later, in one line. It is there only when something is. -->
         <LinearLayout android:id="@+id/later" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="@dimen/gutter" android:layout_marginTop="16dp" android:layout_marginBottom="8dp" android:minHeight="72dp" android:gravity="center_vertical" android:paddingStart="12dp" android:paddingEnd="14dp" android:paddingVertical="12dp" android:background="@drawable/card"

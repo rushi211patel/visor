@@ -130,10 +130,11 @@ object Found {
         if (video.kind == "file" && video.size in 1 until SMALLEST_FILE || video.host.endsWith("googlevideo.com")) return
         // The page went to another quality of the same film.
         page.entries.firstOrNull { old -> old.video.versions.any { entry.isAt(it.url) } }?.let { old -> page.entries.remove(old); page.entries.add(0, old); return }
-        // A website may have one file at several addresses, on several servers or with a new pass each time. Its size, its name and the
-        // way to it on the server then agree, while two videos can easily be of one size and both be called "video.mp4".
+        // A website may have one file at several addresses, on several servers or with a new pass each time. Its size and the way to it
+        // on the server, its name included, then agree, while two videos can easily be of one size and both be called "video.mp4".
+        // The way is compared as it reads, since one address may write "/" where another writes "%2F".
         fun way(of: Video) = android.net.Uri.parse(of.url).path
-        val same = page.entries.filter { it.video.url == video.url || it.video.kind == "file" && video.kind == "file" && it.video.size > 0 && it.video.size == video.size && it.video.fileName == video.fileName && way(it.video) == way(video) }
+        val same = page.entries.filter { it.video.url == video.url || it.video.kind == "file" && video.kind == "file" && it.video.size > 0 && it.video.size == video.size && way(it.video) == way(video) }
         page.entries.removeAll(same)
         // The website hands it over again, which says nothing new about how long it is.
         page.entries.add(0, entry.with(video.copy(heights = video.heights.ifEmpty { same.firstOrNull { it.video.kind == video.kind }?.video?.heights.orEmpty() }, duration = video.duration.takeIf { it > 0 } ?: same.maxOfOrNull { it.video.duration } ?: 0, versions = video.versions.ifEmpty { same.firstOrNull()?.video?.versions.orEmpty() }, isTall = video.isTall || same.any { it.video.isTall }), entry.isPreview && same.all { it.isPreview }))

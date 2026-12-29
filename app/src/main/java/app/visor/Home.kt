@@ -8,8 +8,6 @@ import android.net.Uri
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.LinearLayout
-import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.core.view.setPadding
 import androidx.core.view.updateLayoutParams
@@ -64,6 +62,8 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
         /** A link was held: open it elsewhere, copy it, share it. */
         fun hold(title: String, url: String) {}
         fun addSite() {}
+        /** The websites were dragged into another order. */
+        fun arrange(sites: List<Memory.Visit>) {}
         /** Without a film, the large card and the search line start a search. */
         fun play(film: Memory.Film?) {}
         /** The link that was copied is opened. */
@@ -80,6 +80,7 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
     }
 
     private val visits = view.visits.showRows(asCards = true)
+    private val siteGrid = SiteGrid(view.sites, actions)
     private var shownSites: Triple<List<Memory.Visit>, Int, List<Bitmap?>>? = null
     private var shownFilms: List<Pair<Memory.Film, Bitmap?>>? = null
 
@@ -221,32 +222,9 @@ class Home(private val view: HomeBinding, private val actions: Actions) {
         val inLine = if (screen >= 576) 8 else if (view.root.resources.configuration.isNarrow) 4 else 5
         // A website's picture may arrive later than the screen.
         val next = Triple(sites, inLine, sites.map { SiteIcons.of(it.url) })
-        if (shownSites == next) return
+        if (siteGrid.isBusy || shownSites == next) return
         shownSites = next
-        view.sites.removeAllViews()
-        // The first and the last tile stand on the same edges as everything else.
-        val edge = ((20 + TILE / 2 - screen / (2f * inLine)) * inLine / (inLine - 1)).coerceAtLeast(0f) * view.root.resources.displayMetrics.density
-        view.sites.setPadding(edge.toInt(), 0, edge.toInt(), 0)
-        val inflater = LayoutInflater.from(view.root.context)
-        // The last tile of all adds another website.
-        (sites + null).chunked(inLine).forEach { part ->
-            val line = LinearLayout(view.root.context).also(view.sites::addView)
-            repeat(inLine) { place ->
-                val tile = SiteBinding.inflate(inflater, line, true)
-                if (place >= part.size) { tile.root.isInvisible = true; return@repeat }
-                val site = part[place]
-                tile.name.text = site?.title ?: "Add site"
-                tile.name.squeezeToFit()
-                if (site == null) tile.tile.setBackgroundResource(R.drawable.round_card) else tile.showSite(site)
-                tile.tile.contentDescription = tile.name.text
-                tile.name.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                listOf(tile.tile, tile.root).forEach {
-                    it.setOnClickListener { if (site == null) actions.addSite() else actions.open(site.url) }
-                    if (site != null) it.setOnLongClickListener { actions.hold(site.title, site.url); true }
-                }
-                tile.root.isFocusable = false
-            }
-        }
+        siteGrid.show(sites, inLine)
     }
 
     companion object {

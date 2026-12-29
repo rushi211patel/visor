@@ -6,7 +6,7 @@ A browser for Android with strong ad blocking that finds the videos on a page, p
 
 1. Open a website from the start screen, or tap "Search or paste a link" and type. The orange button beside it opens a link you copied.
 2. Start the video on the page if it does not start by itself. An orange card with Play and Save rises above the address.
-3. Tap Play or Save. A tap on the words above them has the quality with its size, the languages and the other videos of the page. While a video is saving, the Save button moves and fills with the percent, so there is no need to tap it again.
+3. Tap Play or Save. A tap on the words above them has the quality with its size, the languages and the other videos of the page, each with its length where Oriel knows it. While a video is saving, the Save button moves and fills with the percent, so there is no need to tap it again.
 
 When no video is found, "Look harder" tries more ways: protection off for this website, the computer version, the page's own player, and then yt-dlp. On YouTube, "Get video" asks yt-dlp, which also saves a whole playlist. Settings can update yt-dlp, as websites change often. It never gets your Google account.
 
@@ -16,7 +16,7 @@ A live stream can be recorded. Where a website has subtitles in files of their o
 
 Scrolling down folds the orange card into a small button. Tap that to open it again.
 
-The large card on the start screen continues the film watched last, and "Continue watching" has up to nine more. The cross removes one, and "Clear" removes all of them, with the one at the top. Undo brings them back. With nothing to continue, a card in its place leads into the search. The shield beside the question opens Protection, and turns orange when protection is off. "Add site" puts a website on the start screen. Hold one there to rename it, change its address or move it. Before anything is typed or visited, the open address field offers these websites and the link that was copied. Settings, under "Home screen", leaves out any of the four parts: Continue watching, Watch later, the websites and Recently visited. Holding a film there also offers "Start over".
+The large card on the start screen continues the film watched last, and "Continue watching" has up to nine more. The cross removes one, and "Clear" removes all of them, with the one at the top. Undo brings them back. With nothing to continue, a card in its place leads into the search. The shield beside the question opens Protection, and turns orange when protection is off. "Add site" puts a website on the start screen. Hold one there and drag it to another place. Let go without moving it to rename it or change its address. Before anything is typed or visited, the open address field offers these websites and the link that was copied. Settings, under "Home screen", leaves out any of the four parts: Continue watching, Watch later, the websites and Visited lately. Holding a film there also offers "Start over".
 
 ### Watch later
 
@@ -53,7 +53,7 @@ On mobile data, Oriel asks before it saves a video over 50 MB: now, or once ther
 
 Unfinished saving goes on by itself after the phone was restarted, when there is a connection. Settings has how many videos are saved at once, a speed limit, and saving only while charging. The notification can pause everything.
 
-Files that websites hand over (documents, archives and such) download in the background too, with a notification and Cancel. "Downloaded files" under More lists them. Those taken in a private tab are not listed.
+Files that websites hand over (documents, archives and such) download in the background too, with a notification, Pause and Cancel. One that stops partway, also because Oriel was closed, can be resumed where the website allows it. "Downloads", always in the same place in the ⋮ menu, lists them with size, speed and time left. A finished file can be opened, shared, renamed or deleted there, one or several at once, and Oriel says so before it downloads one you already have. Those taken in a private tab are not listed.
 
 While a video is being saved, its card shows the speed and the time that is left. It can be paused, and it goes on by itself after a lost connection or a restart. When something stops it, the card says what:
 

@@ -198,6 +198,11 @@ class BrowserActivity : ComponentActivity() {
     /** Links from other apps, and web addresses shared to Oriel. The notifications open the saved videos. */
     private fun openLink(intent: Intent) {
         val wish = intent.action
+        if (wish == SHOW_FILES) {
+            intent.action = Intent.ACTION_MAIN
+            stopTyping()
+            return openFiles()
+        }
         if (wish == SHOW_SAVED || wish == NEW_TAB || wish == PRIVATE_TAB) {
             intent.action = Intent.ACTION_MAIN
             stopTyping()
@@ -583,6 +588,7 @@ class BrowserActivity : ComponentActivity() {
         override fun open(url: String) = openInNewTab(url)
         override fun hold(title: String, url: String) = showPage(title, url)
         override fun addSite() = this@BrowserActivity.addSite()
+        override fun arrange(sites: List<Memory.Visit>) = keepSites(sites)
         override fun play(film: Memory.Film?) = if (film == null) startTyping() else continueFilm(film)
         override fun paste() = pasteLink()
         override fun hold(film: Memory.Film) = showFilm(film)
@@ -1354,23 +1360,42 @@ class BrowserActivity : ComponentActivity() {
             val offered = Export.nameOf(Export.header(response, "content-disposition"), response.uri)
             val name = if (offered == "download") cleanTitle(tab.name, tab.url) else offered.substringBeforeLast('.')
             val video = Found.of(tab.number).firstOrNull { it.url == response.uri } ?: Video(response.uri, "file", type, Export.header(response, "content-length").toLongOrNull() ?: 0, referer = Network.refererFor(tab.url, response.uri))
-            return tell(name, "Save") { save(video.copy(title = name, page = tab.url, isPrivate = tab.isPrivate)) }
+            return askToSave(name, video.size) { save(video.copy(title = name, page = tab.url, isPrivate = tab.isPrivate)) }
         }
         val name = Export.nameOf(Export.header(response, "content-disposition"), response.uri)
-        // The file waits for an answer, and is let go when there is none. A question of its own, which no passing message covers.
-        fileQuestion?.close()
-        var isKept = false
-        fileQuestion = Sheet(this, "Save file?").onClose { if (!isKept) runCatching { response.body?.close() } }.apply {
-            question(this@BrowserActivity, name, "Save", "Cancel") { isKept = true; tell("Saving"); keep(response, tab.isPrivate) }
+        val length = Export.header(response, "content-length").toLongOrNull()?.takeIf { Export.header(response, "content-encoding").isEmpty() } ?: 0
+        // The file waits for an answer, and is let go when there is none.
+        // Taking the same file twice fills the phone without a word.
+        val has = Memory.files.any { it.name == name && (length == 0L || it.size == length) && runCatching { contentResolver.openFileDescriptor(Uri.parse(it.uri), "r")!!.close() }.isSuccess }
+        askToSave(name, length, has, otherwise = { runCatching { response.body?.close() } }) {
+            askForNotifications()
+            tell("Downloading", "Show", onAction = ::openFiles)
+            keep(response, tab.isPrivate, Network.refererFor(tab.url, response.uri))
         }
     }
 
     private var fileQuestion: Sheet? = null
 
+    /** A question of its own, which no passing message covers. It waits for as long as it takes. */
+    private fun askToSave(name: String, bytes: Long, has: Boolean = false, otherwise: () -> Unit = {}, onYes: () -> Unit) {
+        fileQuestion?.close()
+        var isKept = false
+        fileQuestion = Sheet(this, "Save file?").onClose { if (!isKept) otherwise() }.apply {
+            question(this@BrowserActivity, listOfNotNull("You already have this file.".takeIf { has }, name, bytes.takeIf { it > 0 }?.let(::readableSize)).joinToString("\n"), if (has) "Download again" else "Save", "Cancel") { isKept = true; onYes() }
+        }
+    }
+
+    private var filesSheet: Sheet? = null
+
+    private fun openFiles() {
+        filesSheet?.close()
+        filesSheet = showFiles(this, tab.isPrivate, ::showSavedList) { tell(it) }
+    }
+
     /** Saves a file that a website handed over, and then offers to open it. */
-    private fun keep(response: WebResponse, isPrivate: Boolean) {
+    private fun keep(response: WebResponse, isPrivate: Boolean, referrer: String = "") {
         var place: Uri? = null
-        Export.save(response, { place = it }, isPrivate) { if (!isDestroyed) tellSaved(it, place) }
+        Export.save(response, { place = it }, isPrivate, referrer.orEmpty()) { if (!isDestroyed) tellSaved(it, place) }
     }
 
     /** With "Open", so that nobody has to go looking. An app's installer is left to the phone's own files, never one tap from a website. */
@@ -1482,7 +1507,7 @@ class BrowserActivity : ComponentActivity() {
             sheet.setTools(
                 Sheet.Tool("Forward", R.drawable.ic_forward, isOn = tab.canGoForward) { tab.session.goForward() },
                 if (tab.progress < 100) Sheet.Tool("Stop", R.drawable.ic_close) { tab.session.stop() } else Sheet.Tool("Reload", R.drawable.ic_reload) { tab.prepare(tab.url); tab.session.reload() },
-                Sheet.Tool(if (kept == null) "Add to start screen" else "On start screen", if (kept == null) R.drawable.ic_add else R.drawable.ic_check) {
+                Sheet.Tool(if (kept == null) "Add to Home" else "On Home", if (kept == null) R.drawable.ic_add else R.drawable.ic_check) {
                     if (kept != null) return@Tool removeSite(kept)
                     val sites = Memory.sites
                     keepSites(sites + Memory.Visit(tab.url, Home.siteName(tab.url)))
@@ -1504,9 +1529,14 @@ class BrowserActivity : ComponentActivity() {
                 Row("New tab", "Start fresh", R.drawable.ic_add, onClick = choose { goHome(false) }),
                 Row("Private tab", "Keeps no history", R.drawable.ic_private, onClick = choose { goHome(true) }),
             )),
-            Row("places", kind = Row.Kind.PAIR, pair = listOf(
+            // What was saved, then where one has been. Each keeps its place, whatever is going on.
+            Row("saved", kind = Row.Kind.PAIR, pair = listOf(
                 Row("Videos", "Saved and on phone", R.drawable.ic_film, onClick = choose { go(Screen.VIDEOS) }),
+                Row("Downloads", "Files from websites", R.drawable.ic_download, onClick = choose(::openFiles)),
+            )),
+            Row("places", kind = Row.Kind.PAIR, pair = listOf(
                 Row("History", "Pages you visited", R.drawable.ic_clock, onClick = choose(history::show)),
+                Row("Bookmarks", "Pages you kept", R.drawable.ic_star, onClick = choose(::showBookmarks)),
             )),
         )
         fun fill() { sheet.show(if (isPage) tiles + listOfNotNull(
@@ -1536,11 +1566,7 @@ class BrowserActivity : ComponentActivity() {
             else Row(getString(R.string.look_harder), "No video found here yet. Try what may bring it out", R.drawable.ic_search, onClick = choose(::lookHarder)),
             if (!tab.url.startsWith("http")) null
             else Row("This site does not work?", if (tab.isUnprotected) "Tracking protection is off here" else "Switch off what may break it, for this site only", R.drawable.ic_shield_off, onClick = choose(::helpWithSite)),
-            Row("more places", kind = Row.Kind.PAIR, pair = listOf(
-                bookmarks,
-                Row("Home", "Where you search", R.drawable.ic_home, onClick = choose(::goHome)),
-            )),
-            if (hasFiles(tab.isPrivate)) Row("Downloaded files", "What websites handed over", R.drawable.ic_folder, onClick = choose { showFiles(this, tab.isPrivate) { tell(it) } }) else null,
+            Row("Home", "Where you search", R.drawable.ic_home, onClick = choose(::goHome)),
             // Also by holding Back, which nothing on the screen says.
             if ((tab.state?.size ?: 0) < 2) null else Row("Pages in this tab", "Go back several pages at once", R.drawable.ic_back, onClick = choose(::showWay)),
             textSize,
@@ -1549,7 +1575,7 @@ class BrowserActivity : ComponentActivity() {
             Updates.next?.let { Row("Update to Oriel ${it.name}", readableSize(it.toGet), R.drawable.ic_download, onClick = choose { showUpdate(it) }) },
             pages,
             bookmarks,
-            if (hasFiles(tab.isPrivate)) Row("Downloaded files", "What websites handed over", R.drawable.ic_folder, onClick = choose { showFiles(this, tab.isPrivate) { tell(it) } }) else null,
+            Row("Downloads", "Files from websites", R.drawable.ic_download, onClick = choose(::openFiles)),
             Row("Clear history", icon = R.drawable.ic_delete, onClick = choose(history::chooseClear)),
             Row("Protection", "Ads, trackers, pop-ups and private tabs", R.drawable.ic_shield, onClick = choose { go(Screen.PROTECTION) }),
             Row("Your websites", "Change what is on the start screen", R.drawable.ic_globe, onClick = choose(::addSite)),

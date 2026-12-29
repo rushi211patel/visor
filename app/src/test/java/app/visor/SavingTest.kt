@@ -590,9 +590,58 @@ class SavingTest {
         saveAt(4)
         assertEquals(null, placed)
         assertEquals("Saved in the Download folder", save(10, 10))
-        assertEquals("The website did not send all of the file. Try again.", save(10, 4))
+        assertEquals("Kept to be gone on with", "The download stopped. You can resume it in Downloads.", save(10, 4))
+        Unfinished.clear()
         // The length of a packed answer is that of the parcel, so it says nothing about the file.
         assertEquals("Saved in the Download folder", save(10, 40, packed = true))
+    }
+
+    /** The downloads of the phone, as far as a file that is gone on with needs them. */
+    class Folder : android.content.ContentProvider() {
+        val file: java.io.File = java.io.File.createTempFile("part", "bin")
+        var removed = 0
+        override fun onCreate() = true
+        override fun insert(uri: Uri, values: android.content.ContentValues?): Uri = Uri.parse("content://media/external/downloads/9")
+        override fun update(uri: Uri, values: android.content.ContentValues?, where: String?, args: Array<out String>?) = 1
+        override fun delete(uri: Uri, where: String?, args: Array<out String>?) = 1.also { removed++ }
+        override fun getType(uri: Uri) = "application/pdf"
+        override fun query(uri: Uri, columns: Array<out String>?, selection: String?, args: Array<out String>?, order: String?) = null
+        override fun openFile(uri: Uri, mode: String): android.os.ParcelFileDescriptor = android.os.ParcelFileDescriptor.open(file, android.os.ParcelFileDescriptor.parseMode(mode))
+    }
+
+    @Test fun `a file that stopped partway goes on where it was, and only as the same file`() {
+        val folder = org.robolectric.Robolectric.setupContentProvider(Folder::class.java, "media")
+        val whole = ByteArray(10) { it.toByte() }
+        folder.file.writeBytes(whole.copyOf(4))
+        val part = Part("file 1", "paper.pdf", "https://a.example/paper.pdf", "", "application/pdf", 10, "\"v1\"", false, "content://media/external/downloads/9", 4, Unfinished.PAUSED)
+        val usual = Unfinished.fetch
+        var asked = -1L
+        var status = 403
+        Unfinished.fetch = { _, from, answer ->
+            asked = from
+            answer(org.mozilla.geckoview.WebResponse.Builder(part.url).statusCode(status).addHeader("Content-Range", "bytes 4-9/10").body(java.io.ByteArrayInputStream(whole.copyOfRange(4, 10))).build())
+        }
+        try {
+            Unfinished.keep(part)
+            assertEquals(part, Unfinished.of("file 1"))
+            Unfinished.resume("file 1")
+            assertEquals(4L, asked)
+            assertTrue("The website said no, so it stays", Unfinished.of("file 1")!!.why.startsWith("The website would not"))
+            status = 206
+            var said = ""
+            Unfinished.resume("file 1") { said = it }
+            waitFor("it to be whole") { said.isNotEmpty() }
+            assertEquals("Saved in the Download folder", said)
+            assertArrayEquals(whole, folder.file.readBytes())
+            assertNull(Unfinished.of("file 1"))
+            // Given up, what had arrived goes too.
+            Unfinished.keep(part)
+            Unfinished.drop(part)
+            assertNull(Unfinished.of("file 1"))
+            assertEquals(1, folder.removed)
+        } finally {
+            Unfinished.fetch = usual
+        }
     }
 
     @Test fun `the saving notification has one Pause, however often it is brought up to date`() {

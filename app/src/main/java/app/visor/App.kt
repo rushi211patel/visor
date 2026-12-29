@@ -253,7 +253,7 @@ object Memory {
         WATCHING("Continue watching", "The films stopped partway"),
         LATER("Watch later", "What you kept for later"),
         SITES("Websites", "Your websites, and the way to add one"),
-        VISITED("Recently visited", "The pages opened lately"),
+        VISITED("Visited lately", "The pages opened lately"),
     }
 
     fun shows(part: HomePart) = store.getBoolean("home_${part.name}", true)
@@ -447,6 +447,7 @@ object Memory {
         films = emptyList()
         later = emptyList()
         store.edit { remove("desktop_others"); remove("protected"); remove("files") }
+        Unfinished.clear()
         positions.edit { positions.all.keys.filter { !it.startsWith("length ") && !it.startsWith("trouble ") && !it.startsWith("copy ") && !it.startsWith("converted ") && !it.startsWith("whole sound ") && !it.startsWith("words ") && !it.startsWith("name ") && !it.startsWith("fav ") && !it.startsWith("seen ") && !(it.startsWith("marks ") && !it.startsWith("marks http")) && !(it.startsWith("choices ") && !it.startsWith("choices http")) }.forEach(::remove) }
     }
 

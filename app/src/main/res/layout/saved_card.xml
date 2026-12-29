@@ -9,12 +9,12 @@
     </FrameLayout>
     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
         <TextView android:id="@+id/title" style="@style/Text.Item" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="17sp" android:textFontWeight="800" android:maxLines="2" android:ellipsize="end" />
-        <TextView android:id="@+id/detail" style="@style/Text.Detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:textFontWeight="600" />
-        <View android:id="@+id/bar" android:layout_width="match_parent" android:layout_height="5dp" android:layout_marginTop="8dp" android:background="@drawable/card_progress" android:importantForAccessibility="no" />
     </LinearLayout>
     <ImageButton android:id="@+id/action" android:contentDescription="@string/options" android:layout_width="52dp" android:layout_height="52dp" android:layout_marginStart="6dp" android:scaleType="center" android:stateListAnimator="@animator/press" />
     <ImageButton android:id="@+id/menu" android:layout_width="40dp" android:layout_height="52dp" android:scaleType="center" android:src="@drawable/ic_more" android:tint="@color/soft" android:background="?android:attr/selectableItemBackgroundBorderless" />
     </LinearLayout>
-    <!-- What went wrong, over the whole width, where a sentence does not turn into a narrow column. -->
+    <!-- Over the whole width, where the numbers or a sentence do not turn into a narrow column. -->
+    <TextView android:id="@+id/detail" style="@style/Text.Detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:textFontWeight="600" />
+    <View android:id="@+id/bar" android:layout_width="match_parent" android:layout_height="5dp" android:layout_marginTop="8dp" android:background="@drawable/card_progress" android:importantForAccessibility="no" />
     <TextView android:id="@+id/reason" style="@style/Text.Detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:textFontWeight="600" android:visibility="gone" />
 </LinearLayout>
